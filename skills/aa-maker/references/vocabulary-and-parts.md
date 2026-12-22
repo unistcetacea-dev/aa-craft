@@ -28,6 +28,7 @@ All widths below are exact pixel/dot advance widths at `16px` (`12pt`, line-heig
 | `ニ` `そ` | Fullwidth | **15** | Fullwidth katakana tone `ニ` (`15d`, **exact +5d** over `ﾆ` `10d`!) |
 | `／` `＼` `￣` `＿` `―` `…` `冖` `宀` `八` `人` `乂` `∧` `∨` `⌒` `彡` `㍉` `二` `′` `丶` `丿` `√` | Fullwidth | **16** | Fullwidth structural strokes (`√` = steep `-4d/row` straight edge!) |
 
+<!-- part: hair, body, bust, ear, ornament -->
 ### 1.3 Multi-Character Slope Tokens (`1–75 dot` Curated Ladder — Cross-Checked Against 340+ Masterworks)
 | Dot / Row (`dx`) | Down-Left (`/` direction) | Down-Right (`＼` direction) | Notes & Selection Rule |
 | :---: | :--- | :--- | :--- |
@@ -43,6 +44,9 @@ All widths below are exact pixel/dot advance widths at `16px` (`12pt`, line-heig
 | **`39–55d`** | **`_ -=ﾆ￣`**, **`_ 　-=ﾆ￣`** | **`｀`～､、`**, **`~''～ ,,`**, **`~''～ ,,_`**, **`￣ﾆ=- _`** | Trailing `￣` / leading `￣` keeps wide slopes visually connected |
 | **`56–72d`** | *(realign or split into 2 rows)* | **`´"''～　,,`**, **`~^''～　,,`** | Ultra-low sweeps (`119` uses); avoid gappy `,,　　''^~` which dissolves into dust |
 
+- **A long shallow line (shoulder, sleeve, hem) takes one group from this table per row**: read how many dots the source line crosses in a row, then take that line of the table. Works of `309` in which the group stands free: falling `｀`～､、` `52`, `￣-_` `50`, `｀`～､` `16`; rising `､丶｀` `98`, `_-￣` `69`, `_､ ''｀` `39`. Groups made up on the spot are not there: `｀丶､` `2`, `￣￣-＿_` `0`.
+<!-- /part -->
+
 ### 1.4 Encyclopedia Trap Filter ("대각선 모음집에 있어도 쓰면 안 되는 파츠")
 Reference collections list every theoretically alignable character from `1dot` to `75dot`, **most of which ruin modern line-art AA if used indiscriminately**:
 1. **Hiragana / High-Ego Katakana (`た`, `ャ`, `や`, `仏`, `寸L`, `ﾔ`, `ｬ`, `ﾏ`, `ﾑ`, `_ｱ`, `_ｧ`, `__ア`, `∠`)**: Read as literal text characters rather than strokes (`0–3` uses in portfolio). Never use as generic contour lines.
@@ -56,7 +60,7 @@ Never place two halfwidth spaces (`  `) together and never use Unicode thin spac
 - **Left-Margin Phase Shift (`테라진 3 #3–6`)**: Put a single `.` at column 0 (`.　...`, ` .　...`, `　.　...`) to add `+3d` invisibly in the left background margin:
   - `8d` = `. ` (`3+5`) | `11d` = `　` | **`13d` = ` . ` (`5+3+5`, zero `  `!)** | `14d` = `.　` (`3+11`) | `16d` = `　 ` (`11+5`) | `17d` = `.　.` (`3+11+3`) | `19d` = `.　 ` (`3+11+5`) | `21d` = ` 　 ` (`5+11+5`) | `22d` = `　　` | **`24d` = ` . 　` (`5+3+5+11`)** | `25d` = `.　　` (`3+22`) | `27d` = `　 　` | `28d` = `.　.　` | **`29d` = ` . 　 ` (`5+3+5+11+5`)** | `30d` = `.　 　` (`3+27`) | `32d` = ` 　 　` | `33d` = `　　　` | **`35d` = ` . 　　` (`13+22`)** | `36d` = `.　　　`.
 - **Interior Dot Adjustment, Row Steps & Clean Zones**:
-  - `.` (`3d`) tucked directly adjacent to a stroke, or at column 0 (`". 　"`), IS standard Shift-JIS dot adjustment (`#420`, `#473`, `#474`, `#482`); banning it forces `±2–4d` coordinate warping. It hides against baseline-touching strokes (`.|`, `./`, `.／`, `＼.`). `.＼` / `.‘i,` are legal (masterworks put a dot before `~9%` of indented `＼`) but show as a speck, so take a `±1d` offset first.
+  - `.` (`3d`) tucked directly adjacent to a stroke, or at column 0 (`". 　"`), IS standard Shift-JIS dot adjustment (`#420`, `#473`, `#474`, `#482`); banning it forces `±2–4d` coordinate warping. It hides against baseline-touching strokes (`./`, `.／`, `.√`, `＼.`). Before `|` and `l` the diary writes `:` instead (`89%`, `87%`); `:` is also `3d` and melts into the upright. `.＼` / `.‘i,` are legal (masterworks put a dot before `~9%` of indented `＼`) but show as a speck, so take a `±1d` offset first.
   - Reserve `clean_zones` strictly for open facial skin around nose/mouth ticks; **forbid** bare leading halfwidth space `' '` at column 0, floating mid-air `.` (`[ 　]\.[ 　]`), and interior double periods (`..` / `.　.`).
   - **Row steps for straight runs** (median same-token step in 3+ row runs of published works; 10th–90th percentile in brackets): `|`/`l` `0d`, `√` `-4d`, `‘,` `+6d` [5–7], `V/` `+6d` [5–8], `/` `-8d` [7–9], `‘i,` `+8d` [5–10], `` `､ `` `+11d` [9–12], `＼` `+17d` [16–18], `／` `-18d` [17–19].
   - Do not derive steps from a glyph's own ink width (`＼` ink is `~12px` wide): ink stops short of the row edge, and the stroke keeps travelling through that blank strip.
@@ -74,7 +78,7 @@ Never place two halfwidth spaces (`  `) together and never use Unicode thin spac
 - **Gentle low-angle & parabolic volume curves**:
   - Up-right upper swell: **`､丶｀`** (`31d`), **`_､ ''｀`** (`31d`), **`_ -￣`** (`34d`), **`_ -=ﾆ￣`** (`52d`), **`_､＜⌒`** (`44d`, use once with `⌒`, never stack `_､＜` twice).
   - Parabolic underbust / rounded bottom closure:
-    - Close weighty round bottom curves with **`⌒〕Iｯ｡,,_ __,,.､vヽ``** (`112d`), **`⌒〕Iｯ｡,,_`** (`54d`), or **`ﾉ＼＿＿,. ィ(`** — **always** precede `〕I` horizontally with `⌒` or `√` (never bare `[ 　]〕I` in mid-air), **never** flatten a round underbust into `＼＿＿＿＿` concrete floors (`직선빌런` octagon breasts), and **never** use convex-upward `､丶｀` (`╭`) upside-down on a convex-downward lower-right underbust (`╯`, where `__,,.､vヽ`` / `ノ` / `_,. ィ´` belong)!
+    - Close weighty round bottom curves with **`⌒〕Iｯ｡,,_ __,,.､vヽ``** (`112d`), **`⌒〕Iｯ｡,,_`** (`54d`) — **always** precede `〕I` horizontally with `⌒` or `√` (never bare `[ 　]〕I` in mid-air), **never** flatten a round underbust into `＼＿＿＿＿` concrete floors (`직선빌런` octagon breasts), and **never** use convex-upward `､丶｀` (`╭`) upside-down on a convex-downward lower-right underbust (`╯`, where `__,,.､vヽ`` / `ノ` / `_,. ィ´` belong)!
   - Vary the slope row by row on the way up the outer side (`／` → `ノ` → `/` → `)` or `|`); two or more equal `／` ending in a `|` wall is what makes the octagon.
   - Side-apex curve softeners: **`√`** (`16d`, `-4d/row`), **`′`** (`16d`), **`叭`** (`16d`), **`八`** (`16d`), **`人`** (`16d`), **`)>｡`** (`20d`).
 - **Crown and other gentle arcs**: `''"ﾟ~￣~ﾟ"''` (`66d`) is the artist's most used arc (`139` diary works, a third of the time as the top of the head); widen it with more `￣`. Smaller ones: `''"~~"''` (`42d`), `-‐━‐-` (`48d`), `''^~￣` (`36d`) for brows, hems and folds.
@@ -95,6 +99,7 @@ Never place two halfwidth spaces (`  `) together and never use Unicode thin spac
 
 ## 3. Eyes, Face & Profile Construction
 
+<!-- part: eyes -->
 ### 3.1 Two-Line Eyes (두줄눈), Built From The Artist's Diary
 Source: `51` two-line faces of the diary (percentages are approximate). The older lecture list taught only the first two parts; draw all four.
 
@@ -151,6 +156,8 @@ Fix the lid line first, then decide these separately.
 
 - Heavy lash and little room usually come together (diary `r = -0.86`), so a heavy lash over a small iris makes the eye smaller than intended: widen the lower part. Lash weight and iris darkness are chosen independently (`r = 0.10`): lash from the lash, iris from the eye colour.
 - **Where the lid keeps falling to the lower right past `ミ`, close the iris with `心` or `沁`**: their dots step down along the lid and the bottom hook closes the floor, so lash and iris become one line. `ツ` `り` `ｿ` end toward the lower left and break it. `沁` is darker than `心` and carries more strokes on its left. Only the eye that falls needs it; the other one keeps `Vじｿ` / `Vrソ` (diary pair `抖尖ミ` / `V沁` | `抖尖ミ` / `Vrソ`).
+- **When the lid falls on past the iris, let its tail go into the lower row** (candidate C22): the lash row stops at `ミ`, and the lower row carries the rest of the lid beside the iris: `,,尖ミ` over `ん沁x､､`, `抖劣羔尖ミ` over `ん_)沁ヾ`. A tail that still fits in the lash row is `ﾐx､､` (`抒劣ﾐx､､`, `,,xぅ羔ﾐx､､`). Four diary faces (nos. 240, 347, 146, 407), so compare it at real size with a plain `ミ` before choosing.
+<!-- /part -->
 
 ### 3.2 Nose, Mouth, Chin & Ear
 - **3/4 & Front Chin (`2~3단 점진 조임 + 예각 마감`)**: Step cheek width progressively inward (`込､ ... .ｲ` → `)>｡ ... イ`) and close the chin apex crisply with **`＞　-く`** (`44d`), **`)>＜`** (`29d`), **`)>｡ 　＜`** (`52d`), **`.＞＜`** (`35d`), **`＞.　_／`** (`51d`), or on large faces **`＞　 __ 　＜`** (`74d`; or an empty `＞ … ＜` row with `＞＜` right below it). Pick and place it against the finished eyes by eye at `1x` (SKILL.md §2.2). Right cheek uses halfwidth **`.ｲ`** (`12d`, setting jaw angle + vertical neck/choker stem). Never place `_,.` crumbs (`_,. ＜`, `_,. イ`, `､_,.／`, `｀`～､`) on the chin tip, and keep mouths light (`丶　 ,`, `､ 　 ′`, `' '`, `＇ ｀`, `ｰ`).
@@ -180,6 +187,15 @@ Fix the lid line first, then decide these separately.
     | `` `､ `` | `＼` `+13` |
 
     The most useful one is the split: a vertical lock ends in `八` at `-8`, then goes on as `＼` or `/`, or both. About half of the `八` in the diary simply end there as a tip.
+  - **Where the next gentle curve goes** (`268` diary works; gap in dots between the end of the upper group and the start of the lower one on the side the line runs to, `-` = overlap):
+
+    | runs to | upper → lower and gap |
+    |---|---|
+    | lower left | `_､ ''｀` → itself `+3`, `／` `-3`; `､丶｀` → itself `-2`, `／` `-4`; `,,. 　　''^｀` → itself `-2`; `／` → `､丶｀` `0`, `__,,.､vヽ`` `-2`, `_､ ''｀` `-3` |
+    | lower right | `｀`～､、` → itself `0`, `＼` `+5`; `´"''～　,,` → itself `0`, `＼` `0`; `~''＜_` → itself `-2`; `⌒)iｯ｡,` → itself `-6`; `＼` → `｀`～､、` `-1` |
+    | bands | `_ -=ﾆ￣` → itself `-15`; `￣ﾆ=- _` → itself `-14`; `_､＜⌒` overlaps itself by `11` |
+
+    In one line: a gentle curve starts where the row above ended, within `0–5d`; only bands overlap by `11–15d`. Bowls (`´^''=‐- -‐=''^｀`) hang between two strokes and have no fixed offset: fit both ends by eye.
   - **Tips the diary uses** (share of works with at least one): `八` `99%`, `＿_／` `85%`, `乂` `81%`, `＿_彡` `57%`, `人` `54%`, `乂_` `41%`, `＼＿_丿` `24%`. A work has about `12` tip glyphs, so close many locks, not only the last one.
 <!-- /part -->
 <!-- part: ornament, ear, body -->

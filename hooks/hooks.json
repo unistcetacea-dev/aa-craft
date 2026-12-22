@@ -1,0 +1,20 @@
+{
+  "description": "Keeps an AA canvas from being edited by hand, and keeps an unfinished AA from being handed over as finished.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\"", "timeout": 20 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\"", "timeout": 20 }
+        ]
+      }
+    ]
+  }
+}

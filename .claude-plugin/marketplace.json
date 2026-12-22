@@ -1,0 +1,14 @@
+{
+  "name": "aa-craft",
+  "description": "테라의 AA 스킬: 그림을 보고 선화 아스키 아트를 그립니다",
+  "owner": {
+    "name": "Terazine AA Craft"
+  },
+  "plugins": [
+    {
+      "name": "aa-craft",
+      "source": "./",
+      "description": "참치어장·2ch식 선화 아스키 아트를 그림에서 그리고 검사합니다. Draws and checks East Asian line-art ASCII art from a picture."
+    }
+  ]
+}

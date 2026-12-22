@@ -31,12 +31,15 @@ Zero-dependency beyond Pillow (PIL) + Python 3 stdlib:
      rules were not read, were changed since, or were read too long ago.
  15. `canvas set` refuses a new cluster that joins two glyphs the artist never joined, unless `--new` gives the reason.
  16. `face`: measures nose, mouth and chin against the eyes, and says where the nose and mouth belong.
- 17. `eyespot`: tries turns, sizes and row positions of the picture and lists where both eyelids can be drawn well.
+ 17. `eyespot`: tries sizes, heights and turns of the picture with whole eyes (lash, iris, corner) and shows where they can be drawn
+     well; `--move` shows one size moved up and down. Eyes are refused on a canvas that was not framed from such a place.
  18. `frame`: puts the picture on the canvas at that place; draws the line-art out of a colour picture when there is none.
  19. `steps` / `pick` / `done` / `skip` / `review` / `report`: numbered rules (resources/steps.json). A form is chosen before drawing,
      `canvas set` refuses a part that lacks it or breaks a rule, later parts wait, and the check list shows what was skipped.
  20. Each token on the canvas belongs to a part (`--part hair:bangs`): a patch only touches its own part. `canvas zoom`
      shows source, AA and 1x side by side, and `--try` compares variants without saving.
+ 21. `canvas tidy` moves strokes by 1-2 dots to places that need no width dot, and leaves eyes, jaw and mouth alone.
+ 22. Every canvas carries a seal. One that was changed outside this tool is refused until `canvas adopt` puts that on the record.
 """
 
 import argparse
@@ -44,9 +47,11 @@ from collections import deque
 from functools import lru_cache
 import hashlib
 import heapq
+import itertools
 import json
 import math
 from pathlib import Path
+import random
 import re
 import sys
 import time
@@ -454,7 +459,7 @@ def render_contour_only_row(font: ImageFont.FreeTypeFont, line: str, width: int)
         if ch in ".:":
             prev_c = line[i - 1] if i > 0 else " "
             next_c = line[i + 1] if i + 1 < n else " "
-            if (prev_c in " 　.:" and next_c in " 　.:") or (ch == "." and prev_c in " 　"):
+            if (prev_c in " 　.:" and next_c in " 　.:") or prev_c in " 　":
                 cx += cw
                 i += 1
                 continue
@@ -714,6 +719,7 @@ def open_right_edges(font: ImageFont.FreeTypeFont, lines: list[str], need: int =
     return out
 
 
+BOX_INK = 6  # `│` is 16 dots wide and draws the same line as a `|` that starts 6 dots further right
 STEADY_STROKES = {"|": ("|lｉ", -3, 3), "/": ("/", -12, -4), "／": ("／", -22, -13), "＼": ("＼", 12, 22), "√": ("√", -8, 0)}
 
 
@@ -723,7 +729,7 @@ def stroke_runs(font: ImageFont.FreeTypeFont, lines: list[str], need: int = 4) -
     for ln in lines:
         x, row = 0, []
         for ch in ln:
-            row.append((ch, x))
+            row.append(("|", x + BOX_INK) if ch == "│" else (ch, x))
             x += str_width(font, ch)
         cols.append(row)
     for glyphs, lo, hi in STEADY_STROKES.values():
@@ -776,6 +782,27 @@ STROKE_NEXT = {
     ("|", "八"): (-8, .037), ("八", "＼"): (17, .255), ("八", "/"): (-9, .127), ("八", "／"): (-17, .033),
     ("人", "＼"): (17, .236), ("|", "乂"): (-1, .010),
 }
+# Rarer handovers, for `strand` only: too few (0.5-4%) to call another place wrong, but the peak stands at the same dot in both
+# halves of the 268 works and at least twice above its surroundings. `|` straight into `／` or `＼` is left out: that bend takes `八`.
+STROKE_TURN = {
+    ("＼", "‘,"): (13, .008), ("＼", "`､"): (15, .011), ("‘,", "＼"): (11, .017),
+    ("`､", "|"): (10, .039), ("‘i,", "|"): (10, .038), ("`､", "‘,"): (8, .042), ("八", "‘,"): (12, .010), ("八", "`､"): (14, .007),
+}
+# Gentle curves: groups that cross 28-59 dots in one row, for hair and cloth that flows sideways. `FLOW_NEXT` = (upper, lower,
+# gap between the end of the upper and the start of the lower one, share); measured in the same 268 works. A pair that is not
+# listed joins end to end (0). The bands `_ -=ﾆ￣` overlap instead.
+FLOW_LEFT = ("_､ ''｀", "､丶｀", "_､＜⌒", "__,,.､vヽ`", ",,. 　　''^｀", "_ -=ﾆ￣")
+FLOW_RIGHT = ("~''＜_", "⌒)iｯ｡,", "｀`～､、", "´\"''～　,,", "￣ﾆ=- _")
+FLOW_NEXT = [
+    ("_､ ''｀", "_､ ''｀", 3, .22), ("_､ ''｀", "／", -3, .14), ("､丶｀", "､丶｀", -2, .16), ("､丶｀", "／", -4, .16),
+    ("_､＜⌒", "_､＜⌒", 11, .27), (",,. 　　''^｀", ",,. 　　''^｀", -2, .11), ("_ -=ﾆ￣", "_ -=ﾆ￣", 15, .05),
+    ("_ -=ﾆ￣", "／", -1, .16), ("_ -=ﾆ￣", "/", -1, .07), ("／", "､丶｀", 0, .02), ("／", "__,,.､vヽ`", -2, .02),
+    ("／", "_､ ''｀", -3, .02), ("／", "_ -=ﾆ￣", 8, .02), ("｀`～､、", "｀`～､、", 0, .11), ("｀`～､、", "＼", 5, .23),
+    ("´\"''～　,,", "´\"''～　,,", 0, .11), ("´\"''～　,,", "＼", 0, .25), ("⌒)iｯ｡,", "⌒)iｯ｡,", -6, .40),
+    ("~''＜_", "~''＜_", -2, .60), ("￣ﾆ=- _", "￣ﾆ=- _", -14, .11), ("￣ﾆ=- _", "＼", 0, .19), ("＼", "｀`～､、", -1, .02),
+]
+GENTLE_CURVE = re.compile(r"_[､、] ?''｀|､丶｀|_[､、][＜<]⌒|__,,\.､v|,,\.[ 　]*''\^｀|~''[＜<]_|⌒\)[iｉ][ｯッ]|｀`～､|´\"''～|´\^''[=冖]|_ -=ﾆ￣|￣ﾆ=- ?_|≦⌒|うぅ=")
+LOCK_TIP = re.compile("[八人乂彡叭]")
 STROKE_TOKEN = re.compile(r"‘i,|‘,|`､|.")
 LIGHT_STROKES = ("‘,", "‘i,", "`､")
 
@@ -783,7 +810,7 @@ LIGHT_STROKES = ("‘,", "‘i,", "`､")
 def stroke_tokens(font: ImageFont.FreeTypeFont, line: str) -> list[tuple[int, str]]:
     out, x = [], 0
     for tok in STROKE_TOKEN.findall(line):
-        out.append((x, tok))
+        out.append((x + BOX_INK, "|") if tok == "│" else (x, tok))
         x += str_width(font, tok)
     return out
 
@@ -813,16 +840,122 @@ def joint_report(font: ImageFont.FreeTypeFont, lines: list[str]) -> dict:
     return {"joints": len(gaps), "within1": 100.0 * sum(d <= 1 for d in gaps) / len(gaps) if gaps else 100.0, "off": off}
 
 
-def plan_strand(font: ImageFont.FreeTypeFont, points: list[tuple[float, float]], strokes=("|", "/", "／", "＼", "‘,", "‘i,", "`､", "八")):
+CHAIN_TOKEN = re.compile(r"‘i,|‘,|`､|/∧|V/|_ ?-￣|￣-_|_､＜⌒|__ア|[|l│／＼/√′∧V}{ﾉノ]")
+
+
+@lru_cache(maxsize=None)
+def stroke_ends(font: ImageFont.FreeTypeFont, tok: str) -> tuple[float, float]:
+    """Where the ink of a stroke enters its row and where it leaves: (mean X of the top ink row, of the bottom one)."""
+    ink = render_token_bitmap(font, tok, 150)["pts"]
+    ys = [y for _, y in ink]
+    top, foot = [[x for x, y in ink if y == e] for e in (min(ys), max(ys))]
+    return sum(top) / len(top), sum(foot) / len(foot)
+
+
+def stroke_chains(font: ImageFont.FreeTypeFont, lines: list[str]) -> list[list[tuple[int, int, str]]]:
+    """Lines that run down the rows, whatever glyphs they are made of: [[(row, x, glyph), ...], ...]"""
+    rows = []
+    for ln in lines:
+        at = [0, *itertools.accumulate(str_width(font, ch) for ch in ln)]
+        rows.append([(at[m.start()] + BOX_INK, "|") if m.group() == "│" else (at[m.start()], m.group()) for m in CHAIN_TOKEN.finditer(ln)])
+    follows, taken = {}, set()
+    for r, (upper, lower) in enumerate(zip(rows, rows[1:])):
+        near = sorted((abs(z + stroke_ends(font, b)[0] - x - stroke_ends(font, a)[1]) + 2 * (a != b), i, j)
+                      for i, (x, a) in enumerate(upper) for j, (z, b) in enumerate(lower))
+        for d, i, j in near:
+            if d <= 9 + 2 * (upper[i][1] != lower[j][1]) and (r, i) not in follows and (r + 1, j) not in taken:
+                follows[r, i] = j
+                taken.add((r + 1, j))
+    out = []
+    for r, row in enumerate(rows):
+        for i in range(len(row)):
+            if (r, i) not in taken:
+                q, k, run = r, i, [(r, *row[i])]
+                while (q, k) in follows:
+                    q, k = q + 1, follows[q, k]
+                    run.append((q, *rows[q][k]))
+                out.append(run)
+    return out
+
+
+def upright(tok: str) -> str:
+    return "|" if tok == "l" else tok
+
+
+def steady_report(font: ImageFont.FreeTypeFont, lines: list[str]) -> dict:
     """
-    Strokes for one hair strand through a few bend points (x in dots, y in rows): straight between the points, each row
-    placed where the artist's diary continues the stroke above. Returns [(row, x, token)].
+    The two habits that make a line look crumpled.
+    `slides` = (row, x, better x) where an upright stroke stands 2+ dots beside the one above it, out of `uprights` such pairs
+    (the artist's diary: usually 0-7 in 100). `blips` = (row, x, glyph, glyph above) where a line of 5+ rows changes its glyph
+    for one row only, out of `strokes` (usually 1-5 in 100). `lean` = (first row, last row, X at the top, X at the foot) of each
+    run of uprights that slides. `uprights` and `strokes` hold (row, x).
+    """
+    out = {"slides": [], "uprights": [], "blips": [], "strokes": [], "lean": []}
+    for run in stroke_chains(font, lines):
+        out["strokes"] += [(r, x) for r, x, _ in run]
+        ink = [x + sum(stroke_ends(font, t)) / 2 for _, x, t in run]
+        start = slid = None
+        for i in range(1, len(run) + 1):
+            if i < len(run) and upright(run[i][2]) == upright(run[i - 1][2]) == "|":
+                r, x, _ = run[i]
+                start = i - 1 if start is None else start
+                out["uprights"].append((r, x))
+                if abs(ink[i] - ink[i - 1]) > 1:
+                    out["slides"].append((r, x, round(x + ink[i - 1] - ink[i])))
+                    slid = True
+            else:
+                if slid:
+                    out["lean"].append((run[start][0], run[i - 1][0], round(ink[start]), round(ink[i - 1])))
+                start = slid = None
+        if len(run) >= 5:
+            for (_, _, a), (r, x, b), (_, _, c) in zip(run, run[1:], run[2:]):
+                if upright(b) not in (upright(a), upright(c)):
+                    out["blips"].append((r, x, b, a))
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def flow_steps(font: ImageFont.FreeTypeFont) -> dict:
+    """`{(upper, lower): (X offset of the lower group, share)}` for gentle curves, in the form of STROKE_NEXT."""
+    def step(a, b, gap):
+        return gap - str_width(font, b) if a in FLOW_LEFT or b in FLOW_LEFT else str_width(font, a) + gap
+    out = {}
+    for side, near in ((FLOW_LEFT, ("／", "/")), (FLOW_RIGHT, ("＼", "`､", "‘i,", "‘,"))):
+        for a in side + near:
+            for b in side + near:
+                if a in side or b in side:
+                    out[a, b] = (step(a, b, 0), .004)
+    out.update({(a, b): (step(a, b, gap), share) for a, b, gap, share in FLOW_NEXT})
+    return out
+
+
+def smooth_points(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """The same bend points joined by one soft curve, a point every quarter row; it never swings out past a bend point."""
+    slope = [(b[0] - a[0]) / (b[1] - a[1]) for a, b in zip(points, points[1:])]
+    lean = [slope[0]] + [2 * p * q / (p + q) if p * q > 0 else 0.0 for p, q in zip(slope, slope[1:])] + [slope[-1]]
+    out = []
+    for (xa, ya), (xb, yb), m, n in zip(points, points[1:], lean, lean[1:]):
+        h, k = yb - ya, max(1, round((yb - ya) * 4))
+        for i in range(k):
+            s = i / k
+            out.append((xa * (1 + 2 * s) * (1 - s) ** 2 + h * m * s * (1 - s) ** 2 + xb * s * s * (3 - 2 * s) - h * n * s * s * (1 - s), ya + h * s))
+    return out + [points[-1]]
+
+
+ONE_ROW = 1.5  # what a glyph used for one row only costs a planned line: about two dots of distance from the path
+
+
+def plan_strand(font: ImageFont.FreeTypeFont, points: list[tuple[float, float]], strokes=("|", "/", "／", "＼", "‘,", "‘i,", "`､", "八"), curve: bool = False):
+    """
+    Strokes for one hair strand through a few bend points (x in dots, y in rows): straight between the points (one soft
+    curve with `curve`), each row placed where the artist's diary continues the stroke above. It keeps one glyph over several
+    rows even when that leaves the path by some dots. Where the strand crosses more than 24 dots in a row it takes the
+    gentle-curve groups. Returns [(row, x, token)].
     """
     def center(tok):
-        im = Image.new("L", (40, LINE_HEIGHT), 255)
+        im = Image.new("L", (80, LINE_HEIGHT), 255)
         ImageDraw.Draw(im).text((4, 1), tok, fill=0, font=font)
         px = im.load()
-        xs = [x - 4 for y in range(LINE_HEIGHT) for x in range(40) if px[x, y] < 150]
+        xs = [x - 4 for y in range(LINE_HEIGHT) for x in range(80) if px[x, y] < 150]
         return sum(xs) / len(xs)
 
     def at(y):
@@ -833,37 +966,365 @@ def plan_strand(font: ImageFont.FreeTypeFont, points: list[tuple[float, float]],
 
     if len(points) < 2 or any(b[1] <= a[1] for a, b in zip(points, points[1:])):
         raise ValueError("A strand needs two or more points, each lower than the one before")
+    if curve:
+        points = smooth_points(points)
     top, end = points[0][1], points[-1][1]
     rows = [r for r in range(math.floor(top), math.ceil(end)) if min(end, r + 1) - max(top, r) >= 0.5]
-    mid = {t: center(t) for t in strokes}
-    faint = {"‘,": 1.2, "‘i,": 0.6}  # light strokes fade in a long line (lecture 2-37)
-    best = {}
+    joints = {**STROKE_NEXT, **STROKE_TURN}
+    if any(abs(at(r + 1) - at(r)) > 24 for r in rows):
+        joints.update(flow_steps(font))
+        strokes = tuple(strokes) + FLOW_LEFT + FLOW_RIGHT
+    mid = {t: str_width(font, t) / 2 if t in FLOW_LEFT + FLOW_RIGHT else center(t) for t in strokes}
+    faint = {"‘,": 1.2, "‘i,": 0.6, "_ -=ﾆ￣": 1.5, "￣ﾆ=- _": 1.5}  # light strokes fade in a long line (lecture 2-37); bands are for ribbons
+    best = {}  # (stroke, x, it has just changed to this stroke) -> (cost, plan)
     for i, r in enumerate(rows):
         now = {}
         for t in strokes:
             want, slope = at(r + 0.5) - mid[t], at(r + 1) - at(r)
-            lean = STROKE_NEXT[t, t][0] if (t, t) in STROKE_NEXT else slope  # 八 turns either way
-            for x in range(round(want) - 4, round(want) + 5):
+            lean = joints[t, t][0] if (t, t) in joints else slope  # 八 turns either way
+            flows = t in FLOW_LEFT + FLOW_RIGHT
+            if flows and (abs(slope) < 20 or slope * lean < 0):
+                continue
+            for x in range(round(want) - (9 if flows else 4), round(want) + (10 if flows else 5)):
                 cost = 0.6 * abs(x - want) ** 1.3 + 0.06 * abs(slope - lean) + faint.get(t, 0)
                 if i == 0:
                     if t != "八":
-                        now[t, x] = (cost, [(r, x, t)])
+                        now[t, x, False] = (cost, [(r, x, t)])
                     continue
-                prev = []
-                for (a, z), (c, path) in best.items():
-                    if (a, t) not in STROKE_NEXT:
+                prev = {}
+                for (a, z, lone), (c, path) in best.items():
+                    if (a, t) not in joints:
                         continue
-                    dx, share = STROKE_NEXT[a, t]
+                    dx, share = joints[a, t]
                     miss = abs(x - z - dx)
-                    if miss <= 1:
-                        prev.append((c + 1.6 * miss + (0 if a == t else 1.0 - 0.35 * math.log(share)), path))
-                if prev:
-                    c, path = min(prev, key=lambda q: q[0])
-                    now[t, x] = (c + cost, path + [(r, x, t)])
+                    loose = flows or a in FLOW_LEFT + FLOW_RIGHT  # a wide group hides 2-3 dots
+                    if miss <= (3 if loose else 1):
+                        turn = 0 if a == t else 1.0 - 0.35 * math.log(share) + (ONE_ROW if lone else 0)
+                        total, fresh = c + (0.5 if loose else 1.6) * miss + turn, a != t and t != "八" and not flows
+                        if fresh not in prev or total < prev[fresh][0]:
+                            prev[fresh] = (total, path)
+                for fresh, (c, path) in prev.items():
+                    now[t, x, fresh] = (c + cost, path + [(r, x, t)])
         if not now:
             raise ValueError(f"No stroke joins at row {r}: end this strand above it and restart beside it")
         best = now
     return min(best.values(), key=lambda q: q[0])[1] if best else []
+
+
+LINE_DATA = SKILL_DIR / "resources" / "diary_lines.json"
+LINE_FAINT = {"‘,": 0.9, "'，": 0.9, "'": 0.9, "‘": 0.9, "’": 0.9, "′": 0.9, ",": 0.9, "‘i,": 0.45, "`､": 0.45,
+              "L": 1.0, "┐": 1.0, "┘": 1.0, "┌": 1.0, "└": 1.0, "ﾚ": 1.0}  # faint marks, and corners that stand out in a soft curve
+
+
+def line_pieces(font, without: dict[str, int] | None = None) -> list[dict]:
+    """The diary's contour pieces with their ink. `without` lowers the work counts (tests leave one work out)."""
+    out, usual = [], json.loads(LINE_DATA.read_text(encoding="utf-8"))["pieces"]
+    for bar in "￣＿":  # a flat line takes as many bars as it is long
+        usual.update({bar * n: usual[bar * 2] for n in range(2, 8)})
+    for tok, works in usual.items():
+        works -= (without or {}).get(tok, 0)
+        if works < 2:
+            continue
+        ink = render_token_bitmap(font, tok, 150)["pts"]
+        if len(ink) >= 3:
+            xs = [x for x, _ in ink]
+            out.append({"tok": tok, "works": works, "ink": ink, "x0": min(xs), "x1": max(xs)})
+    return out
+
+
+def follow_line(im: Image.Image | None, pts: list[tuple[float, float]], reach: int = 6) -> tuple[list[tuple[float, float]], float]:
+    """
+    Pulls a hand-pointed polyline (dots) onto the darkest path of the line-art within `reach` dots.
+    Returns points about one dot apart and the share of them that lie on ink.
+    """
+    base = []
+    for (xa, ya), (xb, yb) in zip(pts, pts[1:]):
+        n = max(1, round(math.hypot(xb - xa, yb - ya)))
+        nx, ny = -(yb - ya) / n, (xb - xa) / n
+        base += [(xa + (xb - xa) * i / n, ya + (yb - ya) * i / n, nx, ny) for i in range(n)]
+    base.append((*pts[-1], *base[-1][2:]))
+    if im is None:
+        return [(x, y) for x, y, _, _ in base], 0.0
+    px, (w, h) = im.load(), im.size
+
+    def dark(b, d):
+        x, y = round(b[0] + d * b[2]), round(b[1] + d * b[3])
+        return px[x, y] / 255 if 0 <= x < w and 0 <= y < h else 1.0
+
+    best, back = {d: dark(base[0], d) + 0.03 * abs(d) for d in range(-reach, reach + 1)}, []
+    for b in base[1:]:
+        now, frm = {}, {}
+        for d in best:
+            c, e = min((best[e] + 0.25 * abs(d - e), e) for e in (d - 1, d, d + 1) if e in best)
+            now[d], frm[d] = c + dark(b, d) + 0.03 * abs(d), e
+        best = now
+        back.append(frm)
+    ds = [min(best, key=best.get)]
+    for frm in reversed(back):
+        ds.append(frm[ds[-1]])
+    ds.reverse()
+    on = sum(min(dark(b, d + k) for k in (-1, 0, 1)) < 0.6 for b, d in zip(base, ds)) / len(base)
+    return [(b[0] + d * b[2], b[1] + d * b[3]) for b, d in zip(base, ds)], on
+
+
+def line_cells(path: list[tuple[float, float]], shortest: int = 5, widest: int = 100) -> list[tuple[int, int, int]]:
+    """Cuts a path into stretches that one piece can draw: (row, first index, last index + 1), in path order."""
+    runs = []
+    for i, (_, y) in enumerate(path):
+        r = int(y // LINE_HEIGHT)
+        if runs and runs[-1][0] == r:
+            runs[-1][2] = i + 1
+        else:
+            runs.append([r, i, i + 1])
+    cells = []
+    for r, a, b in runs:
+        if b - a < shortest:
+            continue
+        if cells and cells[-1][0] == r and a - cells[-1][2] < shortest:  # it only grazed the next row
+            cells[-1][2] = b
+        else:
+            cells.append([r, a, b])
+    out = []
+    for i, (r, a, b) in enumerate(cells):
+        if i in (0, len(cells) - 1) and b - a < 9 and len(cells) > 2:
+            continue  # a few dots at an open end would only be a speck
+        n = max(1, math.ceil(abs(path[b - 1][0] - path[a][0]) / widest))
+        out += [(r, a + (b - a) * k // n, a + (b - a) * (k + 1) // n) for k in range(n)]
+    return out
+
+
+def bend_points(marks: list[tuple[float, float]], reach: float = 5.0) -> list[tuple[float, float]]:
+    """The few points that keep a line within `reach` dots: what a hand would mark as its bends."""
+    if len(marks) < 3:
+        return marks
+    (xa, ya), (xb, yb) = marks[0], marks[-1]
+    far, k = max((abs(x - xa - (xb - xa) * (y - ya) / (yb - ya)), i) for i, (x, y) in enumerate(marks[1:-1], 1))
+    return [marks[0], marks[-1]] if far <= reach else bend_points(marks[:k + 1], reach)[:-1] + bend_points(marks[k:], reach)
+
+
+def steep_strokes(font, path, cells) -> dict[int, tuple[int, str]]:
+    """
+    Stretches of 4+ rows that cross at most 20 dots a row, drawn as `strand` draws them: {cell number: (x, stroke)}. Pieces picked
+    row by row for closeness slide uprights sideways and swap glyphs every row; the artist keeps the glyph and leaves the path a little.
+    """
+    out, run = {}, []
+
+    def close():
+        order = sorted(run, key=lambda k: cells[k][0])
+        if len(order) < 4:
+            return
+        (r0, a0, b0), (r1, a1, b1) = cells[order[0]], cells[order[-1]]
+        top, foot = min((path[a0], path[b0 - 1]), key=lambda q: q[1]), max((path[a1], path[b1 - 1]), key=lambda q: q[1])
+        mids = [(path[(a + b) // 2][0], r + 0.5) for r, a, b in (cells[k] for k in order[1:-1])]
+        try:
+            plan = plan_strand(font, bend_points([(top[0], r0), *mids, (foot[0], r1 + 1)]))
+        except ValueError:
+            return  # no stroke joins there: the pieces draw it
+        if len(plan) == len(order):
+            out.update({k: (x, t) for k, (_, x, t) in zip(order, plan)})
+
+    for k, (r, a, b) in enumerate(cells):
+        steep = abs(path[b - 1][0] - path[a][0]) <= 20
+        if run:
+            step = r - cells[run[-1]][0]
+            if not steep or abs(step) != 1 or (len(run) > 1 and step != cells[run[1]][0] - cells[run[0]][0]):
+                close()
+                run = []
+        if steep:
+            run.append(k)
+    close()
+    return out
+
+
+def fit_cell(path, cell, pieces, keep: int = 18) -> list[tuple[float, int, str]]:
+    """Best (cost, x, piece) for one stretch: ink on the line, line under ink, and how many works use the piece."""
+    r, a, b = cell
+    top, goal = r * LINE_HEIGHT, path[a:b]
+    near = [(x, y - top) for x, y in path[max(0, a - 12):b + 12]]
+    lo, hi = min(x for x, _ in goal), max(x for x, _ in goal)
+    ox, wide = int(lo) - 26, int(hi - lo) + 53
+    far = [[min(8.0, min(math.hypot(x + ox - u, y - v) for u, v in near)) for x in range(wide)] for y in range(LINE_HEIGHT)]
+    goal = [(x, y - top) for x, y in goal[:: 2 if len(goal) > 30 else 1]]
+    rough = []
+    for p in pieces:
+        size = p["x1"] - p["x0"]
+        if not 0.6 * (hi - lo) - 6 <= size <= 1.25 * (hi - lo) + 10:
+            continue
+        a0, b0 = sorted((round(lo) - p["x0"], round(hi) - p["x1"]))
+        for x in range(a0 - 4, b0 + 5):
+            cols = [(x + i - ox, j) for i, j in p["ink"]]
+            if x >= 0 and all(0 <= i < wide for i, _ in cols):
+                off = [far[j][i] for i, j in cols]
+                stray = sum(d > 3.5 for d in off)  # a leg or corner that leaves the line shows more than an even drift
+                rough.append((sum(off) / len(off) + min(4, 0.15 * stray) - 0.25 * math.log(p["works"]) + LINE_FAINT.get(p["tok"], 0), x, p))
+    rough.sort(key=lambda q: q[0])
+    out, seen = [], {}
+    for c, x, p in rough[:260]:
+        miss = sum(min(8.0, min(math.hypot(u - x - i, v - j) for i, j in p["ink"])) for u, v in goal) / len(goal)
+        out.append((c + miss, x, p["tok"]))
+    out.sort()
+    best = []
+    for q in out:
+        seen[q[2]] = seen.get(q[2], 0) + 1
+        if seen[q[2]] <= (7 if upright(q[2]) == "|" else 3):  # an upright has to be able to stay in its column
+            best.append(q)
+        if len(best) == keep:
+            break
+    return best
+
+
+def fit_line(font, path, pieces, count: int = 3) -> list[list[tuple[int, int, str]]]:
+    """
+    Up to `count` different ways to draw the path with diary pieces: [[(row, x, piece), ...], ...]. The first draws its steep
+    stretches as `strand` does, in blocks of one glyph; the others follow the path more closely with pieces only.
+    """
+    cells = [c for c in line_cells(path) if c[0] >= 0]
+    options = [(c, fit_cell(path, c, pieces)) for c in cells]
+    options = [(c, o) for c, o in options if o]
+    joints = {**STROKE_NEXT, **STROKE_TURN, **flow_steps(font)}
+    steep = steep_strokes(font, path, [c for c, _ in options])
+    used, plans = {}, []
+    for turn in range(count + bool(steep)):
+        if len(plans) == count:
+            break
+        best = {}
+        for k, ((r, a, b), opts) in enumerate(options):
+            if turn == 0 and k in steep:
+                opts = [(0.0, *steep[k])]
+            now = {}
+            for i, (c, x, t) in enumerate(opts):
+                c += 0.9 * used.get((k, t), 0)
+                if not best:
+                    now[i] = (c, [(r, x, t)])
+                    continue
+                prev = []
+                for total, plan in best.values():
+                    r0, x0, t0 = plan[-1]
+                    extra = 0.0
+                    if r == r0 + 1 and upright(t) == upright(t0) == "|":  # an upright stays in its column, whatever the path does
+                        extra = 1.5 * abs(x + sum(stroke_ends(font, t)) / 2 - x0 - sum(stroke_ends(font, t0)) / 2)
+                    elif r == r0 + 1 and t == t0 and (t, t) in STROKE_NEXT:  # a slash keeps the step it always takes
+                        extra = 0.7 * max(0, abs(x - x0 - STROKE_NEXT[t, t][0]) - 1)
+                    elif r == r0 + 1 and t == t0 and len(t) == 1:  # any other stroke repeated steps as evenly as the line itself
+                        mid = path[(a + b) // 2][0] - path[sum(options[k - 1][0][1:]) // 2][0]
+                        extra = 0.35 * abs(x - x0 - mid)
+                    elif r == r0 + 1 and (t0, t) in joints:
+                        extra = 0.3 * min(4, max(0, abs(x - x0 - joints[t0, t][0]) - 1))
+                    if len(t) > 3 and t == t0 and "=ﾆ" not in t and "ﾆ=" not in t:  # the same wide piece again and again reads as barbs; a hat brim is built that way
+                        extra += 0.5 if len(plan) < 2 or plan[-2][2] != t else 1.5
+                    prev.append((total + extra, plan))
+                p, plan = min(prev, key=lambda q: q[0])
+                now[i] = (p + c, plan + [(r, x, t)])
+            best = now
+        if not best:
+            break
+        plan = min(best.values(), key=lambda q: q[0])[1]
+        if plan not in plans:
+            plans.append(plan)
+        for k, (_, _, t) in enumerate(plan):
+            used[k, t] = used.get((k, t), 0) + 1
+    return plans
+
+
+def line_gap(font, path, plan) -> float:
+    """Share of the path with no ink of the plan within 4 dots."""
+    ink = {}
+    for r, x, t in plan:
+        for i, j in render_token_bitmap(font, t, 150)["pts"]:
+            ink.setdefault((x + i) // 8, []).append((x + i, r * LINE_HEIGHT + j))
+    bare = [1 for x, y in path if not any(math.hypot(x - u, y - v) <= 4 for k in (-1, 0, 1) for u, v in ink.get(int(x) // 8 + k, []))]
+    return len(bare) / len(path)
+
+
+def cmd_line(args):
+    """Finds diary pieces that lie on long source lines: up to three ways each, a sheet to look at and a patch."""
+    f_hk, _ = load_fonts()
+    state = load_state(args.file)
+    try:
+        art = canvas_picture(state, "lineart").convert("L")
+    except (OSError, ValueError, SystemExit):
+        art = None
+    if art is not None:
+        art = art.resize((round(art.width * state["rows_count"] * LINE_HEIGHT / art.height), state["rows_count"] * LINE_HEIGHT), Image.LANCZOS)
+    pieces, picks = line_pieces(f_hk), args.use.upper().split(",") if args.use else []
+    rows, tiles = {}, []
+    for n, spec in enumerate(args.points, 1):
+        pts = [(float(a), float(b) * LINE_HEIGHT) for a, b in (p.split(",") for p in spec.split())]
+        if len(pts) < 2:
+            print(f"line {n}: needs two or more points 'x,row'")
+            continue
+        path, on = follow_line(art, pts)
+        plans = fit_line(f_hk, path, pieces)
+        print(f"line {n}: {spec}" + (f" | {on:.0%} of it lies on line-art ink" + ("  <- the points may miss the line, look at the sheet" if on < 0.7 else "") if art is not None else ""))
+        for name, plan in zip("ABC", plans):
+            print(f"  {name}: " + "  ".join(f"R{r:02d} {t}@{x}" for r, x, t in plan) + f"  | bare {line_gap(f_hk, path, plan):.0%}")
+        pick = "ABC".find(picks[n - 1]) if n <= len(picks) else 0
+        if plans and 0 <= pick < len(plans):
+            for r, x, t in plans[pick]:
+                rows.setdefault(str(r), []).append([x, t])
+        tiles.append((n, path, plans))
+    def mine(p):
+        return bool(args.part) and (p == args.part or p.startswith(args.part + ":"))
+
+    if args.part:  # the patch replaces the part's rows, so what stays there has to be in it
+        spots = {(round(x) // 8, round(y) // 8): [] for _, path, plans in tiles if plans for x, y in path}
+        for _, path, plans in tiles:
+            for x, y in path if plans else ():
+                spots[round(x) // 8, round(y) // 8].append((x, y))
+
+        def on_path(r, x, t):
+            ink = [(x + i, r * LINE_HEIGHT + j) for i, j in render_token_bitmap(f_hk, t, 150)["pts"]]
+            hit = sum(any(math.hypot(u - a, v - b) <= 8 for i in (-1, 0, 1) for j in (-1, 0, 1) for a, b in spots.get((int(u) // 8 + i, int(v) // 8 + j), ())) for u, v in ink)
+            return bool(ink) and hit >= 0.6 * len(ink)
+
+        gone = []
+        for r, owned in state.get("owner", {}).items():
+            r, items = int(r), sorted((x, t) for x, t, p in owned if mine(p))
+            old = [[x, t] for x, t in items if not on_path(r, x, t)]
+            if len(old) < len(items):
+                gone += [f"R{r:02d} {t}@{x}" for x, t in items if [x, t] not in old]
+            if len(old) < len(items) or str(r) in rows:
+                rows[str(r)] = old + rows.get(str(r), [])
+        print(f"taken out of {args.part}: " + ("  ".join(gone) or "nothing"))
+    for r, items in rows.items():
+        items.sort(key=lambda p: p[0])
+        others = [[p[0], p[1]] for p in state["row_items"].get(r, []) if not mine(owner_of(state, r, p[0], p[1]))]
+        both = sorted(items + others, key=lambda p: p[0])
+        for (xa, ta), (xb, tb) in zip(both, both[1:]):
+            if xa + str_width(f_hk, ta) > xb + 1:
+                print(f"  [OVERLAP] R{int(r):02d} {ta!r} ends at x={xa + str_width(f_hk, ta)}, {tb!r} starts at x={xb}")
+    if args.out_patch:
+        Path(args.out_patch).write_text(json.dumps({"rows": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
+        print("Saved", args.out_patch)
+    if args.out and tiles:
+        strips = []
+        for n, path, plans in tiles:
+            x0, x1 = int(min(x for x, _ in path)) - 30, int(max(x for x, _ in path)) + 30
+            y0, y1 = int(min(y for _, y in path)) - 24, int(max(y for _, y in path)) + 24
+            cell = Image.new("RGB", (x1 - x0, y1 - y0), "white")
+            if art is not None:
+                cell.paste(art.convert("RGB"), (-x0, -y0))
+            ImageDraw.Draw(cell).line([(x - x0, y - y0) for x, y in path], fill=(225, 0, 0))
+            panels = [(f"line {n}", cell)]
+            for name, plan in zip("ABC", plans):
+                cell = Image.new("RGB", (x1 - x0, y1 - y0), "white")
+                for r, x, t in plan:
+                    ImageDraw.Draw(cell).text((x - x0, r * LINE_HEIGHT + 1 - y0), t, fill=0, font=f_hk)
+                panels.append((name, cell))
+            strip = Image.new("RGB", (sum(c.width + 12 for _, c in panels), y1 - y0 + 24), (225, 225, 225))
+            x = 0
+            for name, c in panels:
+                ImageDraw.Draw(strip).text((x + 4, 4), name, fill=(200, 0, 0))
+                strip.paste(c, (x, 20))
+                x += c.width + 12
+            strips.append(strip)
+        sheet = Image.new("RGB", (max(s.width for s in strips), sum(s.height for s in strips)), (225, 225, 225))
+        y = 0
+        for s in strips:
+            sheet.paste(s, (0, y))
+            y += s.height
+        sheet.save(args.out)
+        print("Saved", args.out, "- choose at real size, one letter per line: --use A,C,B")
 
 
 def faint_share(lines: list[str]) -> float:
@@ -877,7 +1338,7 @@ def faint_share(lines: list[str]) -> float:
 def print_one_dot(font: ImageFont.FreeTypeFont, lines: list[str], rows=None):
     rep = one_dot_report(font, lines)
     hits = [w for w in rep["wobbles"] if rows is None or any(abs(w[0] - r) <= 1 for r in rows)]
-    joints = joint_report(font, lines)
+    joints, steady = joint_report(font, lines), steady_report(font, lines)
     if rows is None:
         even = f"{rep['within1']:.0f}% of {rep['pairs']} steps even within 1 dot (artist 87%)" if rep["pairs"] else "no stroke repeats over 4+ rows, nothing to judge"
         print(f"1-dot line: {even} | wobbles: {len(hits)}")
@@ -885,9 +1346,27 @@ def print_one_dot(font: ImageFont.FreeTypeFont, lines: list[str], rows=None):
         print(f"Long strokes (4+ rows): {len(runs)}, longest {max(runs, default=0)} rows (artist's diary: usually 9-16, longest 6-10)")
         print(f"Faint strokes: {faint_share(lines):.0%} of slanted and upright strokes (artist's diary: usually 1-5%)")
         print(f"Joints between strokes: {joints['within1']:.0f}% of {joints['joints']} within 1 dot of the diary's place (artist 61%)")
+        ups, turns = 100 * len(steady["slides"]) / max(1, len(steady["uprights"])), 100 * len(steady["blips"]) / max(1, len(steady["strokes"]))
+        print(f"Upright strokes that slide 2+ dots under the one above: {len(steady['slides'])} of {len(steady['uprights'])}, {ups:.0f}% (artist's diary: usually 0-7%)")
+        print(f"Glyphs that change for one row only: {len(steady['blips'])}, {turns:.0f} in 100 strokes (artist's diary: usually 1-5)")
+        text = "\n".join(lines)
+        dots = re.findall(r"(?:^|(?<=[ 　]))([.:])[|l]", text, re.M)
+        print(f"Closed ends (八 人 乂 彡): {len(LOCK_TIP.findall(text))} (artist's diary: usually 8-17, under 3 in 3% of works)")
+        print(f"Gentle curves (_､ ''｀ ､丶｀ ｀`～､、 ´^''=): {len(GENTLE_CURVE.findall(text))} (artist's diary: usually 6-15)")
+        if dots:
+            print(f"Width dot in front of an upright stroke: `:` in {dots.count(':')} of {len(dots)} places (artist 89%; a `.` there leaves a speck)")
     for r, x, better in hits:
-        ch = next(c for c, cx in zip(lines[r], glyph_starts(font, lines[r])) if cx == x)
+        ch = next((c for c, cx in zip(lines[r], glyph_starts(font, lines[r])) if cx == x), "│")
         print(f"  [1DOT] R{r:02d} {ch!r} x={x} jumps out of its line: move to x={better} ({better - x:+d}d)")
+    for r0, r1, x0, x1 in steady["lean"]:
+        if rows is None or any(r0 <= r <= r1 for r in rows):
+            fix = "put them in one column" if abs(x1 - x0) <= 3 else f"draw the lean in blocks such as `/ / / | |`: strand \"{x0},{r0} {x1},{r1 + 1}\""
+            print(f"  [SLIDE] R{r0:02d}-R{r1:02d} `|` drifts sideways, x={x0} to {x1}: {fix}")
+    blips = [b for b in steady["blips"] if rows is None or any(abs(b[0] - r) <= 1 for r in rows)]
+    for r, x, b, a in blips[:12]:
+        print(f"  [BLIP] R{r:02d} {b!r} x={x} stands alone in its line, {a!r} is above it: keep one glyph for several rows, or turn there for good")
+    if len(blips) > 12:
+        print(f"  [BLIP] ... and {len(blips) - 12} more")
     for r, x, a, b, better in joints["off"]:
         if rows is None or r in rows or r - 1 in rows:
             print(f"  [JOIN] R{r:02d} {b!r} x={x} under {a!r}: the diary puts it at x={better} ({better - x:+d}d). Hint: skip if they are not one line")
@@ -1408,11 +1887,16 @@ def cmd_tilt(args):
 def cmd_strand(args):
     """Plans one or more strands through bend points and writes them as a patch; with a canvas, warns where they touch other ink."""
     f_hk, _ = load_fonts()
-    old = json.loads(Path(args.file).read_text(encoding="utf-8"))["row_items"] if args.file else {}
-    rows = {}
+    old = load_state(args.file)["row_items"] if args.file else {}
+    rows, failed = {}, 0
     for spec in args.points:
-        pts = [tuple(float(v) for v in p.split(",")) for p in spec.split()]
-        plan = plan_strand(f_hk, pts)
+        try:
+            pts = [tuple(float(v) for v in p.split(",")) for p in spec.split()]
+            plan = plan_strand(f_hk, pts, curve=args.curve)
+        except ValueError as e:  # one bad strand must not cost the others
+            failed += 1
+            print(f"{spec} -> [NO PLAN] {e}")
+            continue
         print(spec, "->", "  ".join(f"R{r:02d} {t}@{x}" for r, x, t in plan))
         for r, x, t in plan:
             rows.setdefault(str(r), []).append([x, t])
@@ -1424,7 +1908,9 @@ def cmd_strand(args):
                 print(f"  [OVERLAP] R{int(r):02d} {ta!r} ends at x={xa + str_width(f_hk, ta)}, {tb!r} starts at x={xb}")
     if args.out_patch:
         Path(args.out_patch).write_text(json.dumps({"rows": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
-        print("Saved", args.out_patch)
+        print("Saved", args.out_patch + (f" without the {failed} strand(s) marked [NO PLAN]" if failed else ""))
+    if failed:
+        sys.exit(1)
 
 
 def cmd_suggest(args):
@@ -1823,6 +2309,242 @@ def shift_stroke(stroke: dict, dx: float) -> dict:
     return {**stroke, "x": stroke["x"] + dx, "lo": stroke["lo"] + dx, "hi": stroke["hi"] + dx}
 
 
+# `:` is as wide as `.` (3 dots). Beside these strokes the artist takes `:`, which melts into the line, where a `.` leaves a speck at
+# its foot: `|` 89% of 2632 places (89% and 88% in the two halves of the diary), `l` 87%, `＼` 62%, `‘` 59%; `√` only 10%, `V` 20%.
+SOFT_BEFORE, SOFT_AFTER = tuple("|l}{[]L＼‘ﾉ"), tuple("|l")
+
+
+def soften_dot(pad: str, before: str, after: str) -> str:
+    """The same padding with its width dot written as `:` where it touches an upright stroke."""
+    if pad.endswith(".") and after.startswith(SOFT_BEFORE):
+        return pad[:-1] + ":"
+    if pad.startswith(".") and before.endswith(SOFT_AFTER):
+        return ":" + pad[1:]
+    return pad
+
+
+# --- Moving the dots of a finished picture without touching its shape ---------------------------------------------
+
+def glyph_runs(font: ImageFont.FreeTypeFont, line: str) -> list[tuple[int, str]]:
+    """
+    `(x, text)` of every run between blanks. A lone width dot (a `.` or `:` with a blank on one side and an upright stroke or
+    a blank on the other) counts as blank. Uprights stand alone, and `│` becomes the thinner `|` at the same ink.
+    """
+    chars, x = [], 0
+    for ch in line:
+        chars.append((x, ch))
+        x += str_width(font, ch)
+    blank, runs, run, at = " 　", [], "", 0
+    for i, (x, ch) in enumerate(chars):
+        a, b = (chars[i - 1][1] if i else "　"), (chars[i + 1][1] if i + 1 < len(chars) else "　")
+        pad = ch in blank or (ch in ".:" and ((a in blank and b in blank + "|l│") or (b in blank and a in "|l│") or (a in "|l│" and b in "|l│")))
+        upright = ch in "|l│"
+        if (pad or upright) and run:
+            runs.append((at, run))
+            run = ""
+        if upright:
+            runs.append((x + BOX_INK, "|") if ch == "│" else (x, ch))
+        elif not pad:
+            at, run = (at, run + ch) if run else (x, ch)
+    return runs + ([(at, run)] if run else [])
+
+
+def align_rows(font: ImageFont.FreeTypeFont, lines: list[str], dist=None, keep=(), clean=(), reach: int = 3, tries: int = 300):
+    """
+    Slides whole glyph runs sideways by at most `reach` dots and changes nothing else. Each row is solved exactly over the blanks
+    Shift-JIS allows, with the rows around it held still, then the next row, until nothing moves. A place costs its distance from
+    the source line (`dist`, a 2D map), the miss at every joint with the rows above and below (the diary's step where it is known,
+    the drawn direction elsewhere) and the bend of repeated strokes past 1 dot. `tries` nudges follow, seeded, so the same
+    picture always gives the same result. `keep` = {row: [(x0, x1)]} stays where it is.
+    Returns (new lines, [(row, text, old x, new x)]).
+    """
+    rows = [glyph_runs(font, ln) for ln in lines]
+    size = [[str_width(font, t) for _, t in row] for row in rows]
+    pos = [[x for x, _ in row] for row in rows]
+    fixed = [[any(a < x + w and x < b for a, b in dict(keep).get(r, ())) for (x, _), w in zip(rows[r], size[r])] for r in range(len(rows))]
+
+    def ends(text):
+        """Tops and bottoms of the strokes in a run, each with the stroke's own name and offset."""
+        toks = stroke_tokens(font, text)
+        name = lambda k: min(toks, key=lambda t: max(t[0] - k["x"], k["x"] - t[0] - str_width(font, t[1]), 0))  # noqa: E731
+        return [[(k, *name(k)) for k in side] for side in get_token_band_strokes(font, text)]
+
+    ink = [[ends(t) for _, t in row] for row in rows]
+
+    def miss(up, x, low, z):
+        (ku, ou, a), (kl, ol, b) = up, low
+        if (a, b) in STROKE_NEXT:
+            return (z + ol) - (x + ou) - STROKE_NEXT[a, b][0]
+        return stroke_join_error(shift_stroke(ku, x), shift_stroke(kl, z))
+
+    links = []  # (upper row, run, its bottom, lower run, its top): the joints of the picture as it stands
+    for r in range(len(rows) - 1):
+        found = []
+        for i, (x, _) in enumerate(rows[r]):
+            for up in ink[r][i][1]:
+                for j, (z, _) in enumerate(rows[r + 1]):
+                    for low in ink[r + 1][j][0]:
+                        d = abs(miss(up, x, low, z))
+                        if d <= 5:
+                            found.append((d, i, j, up[1], low[1], up, low))
+        used_up, used_low = set(), set()
+        for d, i, j, a, b, up, low in sorted(found, key=lambda f: f[:5]):
+            if (i, a) not in used_up and (j, b) not in used_low:
+                used_up.add((i, a))
+                used_low.add((j, b))
+                links.append((r, i, up, j, low))
+    above, below = {}, {}
+    for r, i, up, j, low in links:
+        above.setdefault((r + 1, j), []).append((i, up, low))
+        below.setdefault((r, i), []).append((j, up, low))
+
+    def source(r, i):
+        if dist is None:
+            return [0.0] * (2 * reach + 1)
+        pts, x0 = render_token_bitmap(font, rows[r][i][1])["pts"], rows[r][i][0]
+        h, w = len(dist), len(dist[0])
+        cell = lambda x, y: min(dist[y][x], 6) ** 2 if 0 <= y < h and 0 <= x < w else 36  # noqa: E731
+        return [sum(cell(x0 + d + a, r * LINE_HEIGHT + b) for a, b in pts) / max(1, len(pts)) for d in range(-reach, reach + 1)]
+
+    pull = [[source(r, i) for i in range(len(rows[r]))] for r in range(len(rows))]
+
+    joint = lambda up, low, x, z: 1.2 * max(0.0, abs(miss(up, x, low, z)) - 0.5) ** 2 / (1 if (up[2], low[2]) in STROKE_NEXT else 2)  # noqa: E731
+    bend = lambda a, b, c: 6.0 * max(0, abs(a - 2 * b + c) - 1) ** 2  # noqa: E731
+    triples = {}  # the same stroke over three rows: (row, run, offset) three times
+    for (r, i), ups in below.items():
+        for j, up, low in ups:
+            for k, up2, low2 in below.get((r + 1, j), ()):
+                if up[2] == low[2] == low2[2] and up2[1] == low[1]:
+                    t = ((r, i, up[1]), (r + 1, j, low[1]), (r + 2, k, low2[1]))
+                    for q in t:
+                        triples.setdefault(q[:2], []).append(t)
+
+    def own(r, i, x):
+        x0 = rows[r][i][0]
+        return 0.7 * pull[r][i][x - x0 + reach] + 0.05 * (x - x0) ** 2
+
+    def cost(r, i, x):
+        c = own(r, i, x)
+        c += sum(joint(up, low, pos[r - 1][j], x) for j, up, low in above.get((r, i), ()))
+        c += sum(joint(up, low, x, pos[r + 1][j]) for j, up, low in below.get((r, i), ()))
+        return c + sum(bend(*((x if q[:2] == (r, i) else pos[q[0]][q[1]]) + q[2] for q in t)) for t in triples.get((r, i), ()))
+
+    @lru_cache(maxsize=None)
+    def gap(width, before, after, skin):
+        """Cheapest blank of exactly this width between two runs: (cost, text) or None."""
+        best = None
+        for pad, w, dots in enumerate_clean_blanks(width, width, left_margin=not before, allow_dots=not before or not skin) if width else [("", 0, 0)]:
+            if w != width or dots > 1:
+                continue
+            pad, c = soften_dot(pad, before, after) if before else pad, 0.02 * len(pad)
+            if dots and before:  # dear on purpose: at half this price the lines were more even, yet a blind reviewer liked the untouched picture better
+                front = pad[-1] in ".:"
+                near = baseline_ink_gaps(font, after)[0] if front else baseline_ink_gaps(font, before)[1]
+                c += (5 if near <= 4 else 13) * (1 if front else 2) if ":" in pad else (12 if near <= 2 else 40)
+            elif dots:
+                c += 8
+            if best is None or c < best[0]:
+                best = (c, pad)
+        return best
+
+    def solve(r):
+        state = {(0, ""): (0.0, [], "")}
+        for i, (x0, text) in enumerate(rows[r]):
+            still = fixed[r][i]
+            now = {}
+            for x in (x0,) if still else range(max(0, x0 - reach), x0 + reach + 1):
+                own = cost(r, i, x)
+                for (end, before), (c, xs, out) in state.items():
+                    if x < end:
+                        continue
+                    skin = any(end < b and a < x for a, b in dict(clean).get(r, ()))
+                    g = gap(x - end, before, text, skin)
+                    if g:
+                        key, total = (x + size[r][i], text), c + own + g[0]
+                        if key not in now or total < now[key][0]:
+                            now[key] = (total, xs + [x], out + g[1] + text)
+            if not now:
+                return None
+            state = now
+        return min(state.values(), key=lambda s: s[0])
+
+    out, blanks = list(lines), [0.0] * len(rows)
+
+    def settle(some):
+        """Solves these rows again and again, down and up, until they rest."""
+        for turn in range(6):
+            moved = 0
+            for r in (some if turn % 2 == 0 else some[::-1]):
+                got = solve(r) if rows[r] else None
+                if got:
+                    moved += got[1] != pos[r]
+                    held = sum(cost(r, i, x) for i, x in enumerate(got[1]))
+                    blanks[r], pos[r], out[r] = got[0] - held, got[1], got[2]
+            if not moved and turn:
+                break
+
+    def total():
+        c = sum(blanks) + sum(own(r, i, x) for r, row in enumerate(pos) for i, x in enumerate(row))
+        c += sum(joint(up, low, pos[r][i], pos[r + 1][j]) for r, i, up, j, low in links)
+        return c + sum(bend(*(pos[q[0]][q[1]] + q[2] for q in t)) for t in {t for ts in triples.values() for t in ts})
+
+    settle(list(range(len(rows))))
+    best, dice, long = total(), random.Random(0), [t for t in {t for ts in triples.values() for t in ts}]
+    for _ in range(tries if long else 0):  # one row at a time gets stuck: nudge a line over a few rows, keep it only when the whole gets better
+        t, d = dice.choice(sorted(long)), dice.choice((-2, -1, 1, 2))
+        some = list(range(max(0, t[0][0] - 1), min(len(rows), t[2][0] + 2)))
+        saved = [(r, pos[r], out[r], blanks[r]) for r in some]
+        for r, i, _ in t[:dice.choice((1, 2, 3))]:
+            x = pos[r][i] + d
+            if not fixed[r][i] and abs(x - rows[r][i][0]) <= reach:
+                pos[r] = pos[r][:i] + [x] + pos[r][i + 1:]
+        settle(some if dice.random() < 0.5 else some[::-1])
+        c = total()
+        if c < best - 1e-9:
+            best = c
+        else:
+            for r, a, b, e in saved:
+                pos[r], out[r], blanks[r] = a, b, e
+    moves = [(r, t, x, z) for r in range(len(rows)) for (x, t), z in zip(rows[r], pos[r]) if x != z]
+    return out, moves
+
+
+def cmd_align(args):
+    f_hk, f_msp = load_fonts()
+    lines = Path(args.aa).read_text(encoding="utf-8").rstrip("\n").split("\n")
+    zones = {}
+    for name in ("keep", "clean"):
+        zones[name] = {}
+        for z in filter(None, getattr(args, name).split(";")):
+            rows, xs = z.split(":")
+            r0, r1 = (int(v) for v in (rows.split("..") if ".." in rows else (rows, rows)))
+            for r in range(r0, r1 + 1):
+                zones[name].setdefault(r, []).append(tuple(int(v) for v in xs.split("..")))
+    dist = None
+    if args.lineart:
+        im = Image.open(args.lineart).convert("L")
+        wide = args.width or max(str_width(f_hk, ln) for ln in lines)
+        tall = len(lines) * LINE_HEIGHT
+        if abs(im.width / im.height - wide / tall) > 0.03 * wide / tall:
+            raise SystemExit(f"The line art is {im.width}x{im.height}, the picture {wide}x{tall} dots: frame it to the same box first (`frame`, or --width)")
+        dist = build_2d_distance_map(im.resize((wide, tall), Image.LANCZOS))
+    new, moves = align_rows(f_hk, lines, dist, zones["keep"], zones["clean"], args.reach)
+    for r, (old, now) in enumerate(zip(lines, new)):  # only blanks and width dots may differ
+        if not re.fullmatch("[ 　.:]*" + "[ 　.:]*".join(re.escape(t) for _, t in glyph_runs(f_hk, old)), now):
+            raise SystemExit(f"REFUSED, nothing saved: a glyph changed in R{r:02d}")
+    Path(args.out).write_text("\n".join(new) + "\n", encoding="utf-8")
+    total = sum(len(glyph_runs(f_hk, ln)) for ln in lines)
+    print(f"{len(moves)} of {total} glyph runs moved ({sum(abs(b - a) == 1 for *_, a, b in moves)} by 1 dot, at most {max((abs(b - a) for *_, a, b in moves), default=0)}); every glyph is the same")
+    for title, rows in (("before", lines), ("after", new)):
+        one, joint = one_dot_report(f_hk, rows), joint_report(f_hk, rows)
+        errs = [k["abs_err"] for k in analyze_bitmap_continuity(f_hk, rows)[0]]
+        print(f"  {title:6s} 1-dot line {one['within1']:.0f}% of {one['pairs']}, wobbles {len(one['wobbles'])} | joints {joint['within1']:.0f}% of {joint['joints']} | "
+              f"rows meeting within 2 dots {100 * sum(e <= 2 for e in errs) / max(1, len(errs)):.0f}% of {len(errs)}")
+    if args.moves:
+        for r, t, a, b in moves:
+            print(f"  R{r:02d} {t!r} {a} -> {b} ({b - a:+d}d)")
+
+
 VERTICAL_WIDTH_SWAPS = {"|": ["|", "l"], "l": ["l", "|"], "||": ["||", "|l", "l|"]}
 
 
@@ -1876,6 +2598,7 @@ def assemble_canvas_rows(f_hk, f_msp, state: dict) -> tuple[list[str], list[str]
     row_map = state.get("row_items", {})
     clean_map = state.get("clean_zones", {})
     pin_map = state.get("locked_pins", {})
+    soft = state.get("soft_dots", False)  # canvases from before 2026-12-22 keep their `.`
 
     lines = []
     shift_warnings = []
@@ -1952,6 +2675,8 @@ def assemble_canvas_rows(f_hk, f_msp, state: dict) -> tuple[list[str], list[str]
                         for pad, pw, d_used in blanks:
                             if not is_left and d_used > 2:
                                 continue
+                            if soft and not is_left:
+                                pad = soften_dot(pad, prev_tok, v_tok)
                             act_x = prev_x + pw
                             err = act_x - tx
                             if tx >= prev_x and abs(err) > max_tol:
@@ -1972,7 +2697,7 @@ def assemble_canvas_rows(f_hk, f_msp, state: dict) -> tuple[list[str], list[str]
                                 dot_cost = 3.0 if d_used == 1 else (900.0 if d_used == 2 else 0.0)
                             else:
                                 dot_cost = 9.0 if d_used == 1 else (28.0 if d_used == 2 else 0.0)
-                                if d_used and pw > 3:
+                                if d_used and pw > 3 and ":" not in pad:
                                     # A dot away from baseline ink is a visible speck: worse than a 1d offset
                                     if pad.endswith("."):
                                         ink_gap = baseline_ink_gaps(f_hk, v_tok)[0]
@@ -2071,14 +2796,14 @@ def rules_problem(state: dict, part: str) -> str:
 def cmd_rules(args):
     if rules_list(args.part):
         print(f"=== {args.part}: rules by number, and forms to choose from ===\n{rules_list(args.part)}\n")
-        if args.sheet:
+        if args.sheet and steps()["parts"][args.part]["slots"]:
             forms_sheet(load_fonts()[0], args.part, args.sheet)
     print(f"=== {args.part}: what the skill says ===\n{part_rules(args.part)}")
     if args.file:
         path = Path(args.file)
-        state = json.loads(path.read_text(encoding="utf-8"))
+        state = load_state(path)
         state.setdefault("rules_read", {})[args.part] = rules_stamp(args.part)
-        path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        save_state(path, state)
         print(f"=== {path.name}: `{args.part}` may be drawn for the next {RULES_HOURS} hours ===")
 
 
@@ -2155,7 +2880,13 @@ def measure_face(font, lines: list[str], eyes: dict) -> dict:
         near = [k for k in face_marks(font, lines[r]) if abs((k[0] + k[1]) / 2 - mid) <= 0.4 * span]
         if any(re.search("[＞く＜]", k[3]) for k in near):
             tip = [k for k in near if set(k[3]) <= {"_"}]
-            chin = {"row": r, "y": r * LINE_HEIGHT + (16 if tip else 8), "closed": bool(CHIN_CLOSED.search(lines[r]))}
+            here = {"row": r, "y": r * LINE_HEIGHT + (16 if tip else 8), "closed": bool(CHIN_CLOSED.search(lines[r]))}
+            if chin and not here["closed"]:
+                break
+            chin = here
+            if chin["closed"]:
+                break  # an open `＞ … イ` is only the row above the tip when the next row closes
+        elif chin:
             break
     marks = []
     for r in range(low + 1, chin["row"] if chin else min(len(lines), low + 6)):
@@ -2168,7 +2899,8 @@ def measure_face(font, lines: list[str], eyes: dict) -> dict:
     mouth = [k for k in marks if k["row"] != top]
     if not mouth and len(nose) > 1:
         nose, mouth = [], nose
-    return {"mid": mid, "span": span, "eye_y": eye_y, "chin": chin, "nose": nose[0] if nose else None, "mouth": mouth}
+    eye_w = sum(eyes[k][1] - eyes[k][0] for k in ("le", "re")) / 2
+    return {"mid": mid, "span": span, "eye_w": eye_w, "eye_y": eye_y, "chin": chin, "nose": nose[0] if nose else None, "mouth": mouth}
 
 
 def row_at(y: float) -> str:
@@ -2177,54 +2909,87 @@ def row_at(y: float) -> str:
     return f"R{r:02d}, {off} dots down ({marks})"
 
 
-def print_face(font, lines: list[str], eyes: dict):
+FACE_BIG_EYE = 70  # one eye this wide has three rows or more: 9 of 10 two-row diary eyes stay under 67 dots, three-row ones are about 80
+FACE_REACH = 5  # dots a nose or mouth may sit from its place before the tool speaks up
+
+
+def face_place(f: dict, shares=None) -> tuple[float, float]:
+    """Where the nose and the mouth belong (y in dots): the source face's own proportions if they were measured, else the diary's."""
+    nose, mouth = shares or (FACE_NOSE[1], FACE_MOUTH[1])
+    h = f["chin"]["y"] - f["eye_y"]
+    return f["eye_y"] + nose * h, f["eye_y"] + mouth * h
+
+
+def face_faults(f: dict, shares=None) -> list[str]:
+    """What is off about the nose and mouth of a measured face, in dots."""
+    if not f["chin"]:
+        return []
+    out, h, (nose_y, mouth_y) = [], f["chin"]["y"] - f["eye_y"], face_place(f, shares)
+
+    def off(name, y, want):
+        if abs(y - want) > FACE_REACH:
+            low = y > want
+            out.append(f"{name} {abs(y - want):.0f} dots too {'low' if low else 'high'} ({(y - f['eye_y']) / h:.2f} of the way from the eyes to the chin, its place is {(want - f['eye_y']) / h:.2f}): "
+                       + ("take marks that sit high in the row (' ‘ ’ ｀ ´) or the row above" if low else "take marks that sit low in the row (, ､ ，) or the row below"))
+
+    if not f["chin"]["closed"]:
+        out.append(f"R{f['chin']['row']:02d}: the chin is not closed with one of the forms of SKILL.md 2.2")
+    if f["nose"]:
+        off("nose", f["nose"]["y"], nose_y)
+    if f["mouth"]:
+        m = f["mouth"]
+        x0, x1, y = min(k["x0"] for k in m), max(k["x1"] for k in m), sum(k["y"] for k in m) / len(m)
+        side = ((x0 + x1) / 2 - f["mid"]) / f["span"]
+        off("mouth", y, mouth_y)
+        if abs(side) > FACE_SIDE:
+            out.append(f"mouth {side * f['span']:+.0f}d off the middle of the eyes: centre it on the eyes, not on the nose")
+        if len(m) == 1 and x1 - x0 >= 12 and f.get("eye_w", 0) < FACE_BIG_EYE:
+            out.append(f"mouth {m[0]['t']!r} is one closed line on a small face: keep only its corners and let the eye join them")
+        if f["nose"] and f["chin"]["y"] > y:
+            ph = (y - f["nose"]["y"]) / (f["chin"]["y"] - y)
+            if ph > 1:
+                out.append(f"nose to mouth is {ph:.2f} times mouth to chin: in 18 of 19 diary faces it is no longer than that")
+    return out
+
+
+def print_face(font, lines: list[str], eyes: dict, shares=None):
     f = measure_face(font, lines, eyes)
     if not f["chin"]:
         print("[FACE] no chin tip found below the eyes: place it first (it fits the eyes), then the nose and mouth")
         return f
-    h = f["chin"]["y"] - f["eye_y"]
-    at = lambda share: f["eye_y"] + share * h  # noqa: E731
+    nose_y, mouth_y = face_place(f, shares)
     half = FACE_WIDTH[1] * f["span"] / 2
-    print(f"[FACE] middle of the eyes x={f['mid']:.0f} | nose about {row_at(at(FACE_NOSE[1]))} | mouth about {row_at(at(FACE_MOUTH[1]))}, "
-          f"corners near x={f['mid'] - half:.0f} and {f['mid'] + half:.0f}, nothing between them")
-    if not f["chin"]["closed"]:
-        print(f"  [FACE] R{f['chin']['row']:02d}: the chin is not closed with one of the forms of SKILL.md 2.2")
-    if f["nose"]:
-        v = (f["nose"]["y"] - f["eye_y"]) / h
-        if not 0.06 <= v <= 0.50 or (f["mouth"] and not FACE_NOSE[0] - 0.06 <= v <= FACE_NOSE[2] + 0.08):
-            print(f"  [FACE] nose at {v:.2f} of the way from the eyes to the chin (artist usually {FACE_NOSE[0]:.2f}-{FACE_NOSE[2]:.2f})")
-    if f["mouth"]:
-        m = f["mouth"]
-        x0, x1, y = min(k["x0"] for k in m), max(k["x1"] for k in m), sum(k["y"] for k in m) / len(m)
-        v, side = (y - f["eye_y"]) / h, ((x0 + x1) / 2 - f["mid"]) / f["span"]
-        if not FACE_MOUTH[0] - 0.06 <= v <= FACE_MOUTH[2] + 0.04:
-            print(f"  [FACE] mouth at {v:.2f} of the way from the eyes to the chin (artist usually {FACE_MOUTH[0]:.2f}-{FACE_MOUTH[2]:.2f})")
-        if abs(side) > FACE_SIDE:
-            print(f"  [FACE] mouth {side * f['span']:+.0f}d off the middle of the eyes: centre it on the eyes, not on the nose")
-        if len(m) == 1 and x1 - x0 >= 12:
-            print(f"  [FACE] mouth {m[0]['t']!r} is one closed line: keep only its corners and leave the middle blank")
-        if f["nose"] and f["chin"]["y"] > y:
-            ph = (y - f["nose"]["y"]) / (f["chin"]["y"] - y)
-            if ph > 1:
-                print(f"  [FACE] nose to mouth is {ph:.2f} times mouth to chin: in 18 of 19 diary faces it is no longer than that")
+    print(f"[FACE] middle of the eyes x={f['mid']:.0f} | nose about {row_at(nose_y)} | mouth about {row_at(mouth_y)}, "
+          f"corners near x={f['mid'] - half:.0f} and {f['mid'] + half:.0f}, nothing between them | " + ("proportions of the source face" if shares else "the diary's usual proportions: measure the source with `face --src` for its own"))
+    for w in face_faults(f, shares):
+        print(f"  [FACE] {w}")
     return f
 
 
 def cmd_face(args):
     f_hk, f_msp = load_fonts()
     path = Path(args.file)
+    shares = None
+    if args.src:
+        eye, nose, mouth, chin = (float(v) for v in args.src.split(","))
+        if not eye < nose < mouth < chin:
+            raise SystemExit("--src takes the heights in the source picture from top to bottom: bottom of the irises, nose tip, middle of the mouth, chin tip")
+        shares = [round((nose - eye) / (chin - eye), 3), round((mouth - eye) / (chin - eye), 3)]
     if path.suffix == ".json":
-        state = json.loads(path.read_text(encoding="utf-8"))
+        state = load_state(path)
         if args.eye_l and args.eye_r:
             parse_eyes(args.eye_l, args.eye_r)
             state["eyes"] = [args.eye_l, args.eye_r]
-            path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-        eyes, lines = state.get("eyes"), assemble_canvas_rows(f_hk, f_msp, state)[0]
+        if shares:
+            state["face_shares"] = shares
+        if shares or (args.eye_l and args.eye_r):
+            save_state(path, state)
+        eyes, lines, shares = state.get("eyes"), assemble_canvas_rows(f_hk, f_msp, state)[0], state.get("face_shares")
     else:
         eyes, lines = [args.eye_l, args.eye_r], path.read_text(encoding="utf-8").splitlines()
     if not eyes or not all(eyes):
         raise SystemExit("Give both eyes once: --eye-l x0,x1,lower_row --eye-r x0,x1,lower_row")
-    print_face(f_hk, lines, parse_eyes(*eyes))
+    print_face(f_hk, lines, parse_eyes(*eyes), shares)
 
 
 # --- Steps: choose a form, draw it, answer for every rule ---------------------------------------------------------
@@ -2248,13 +3013,13 @@ def part_tokens(state: dict, part: str) -> dict[int, list[tuple[int, str]]]:
     return dict(sorted(out.items()))
 
 
-def part_text(font, tokens: dict[int, list[tuple[int, str]]]) -> dict[int, str]:
-    """What one part writes in each row; pieces that do not touch are parted by a blank."""
+def part_text(font, tokens: dict[int, list[tuple[int, str]]], keep=lambda x, t: True) -> dict[int, str]:
+    """What one part writes in each row; pieces that do not touch are parted by a blank, pieces not kept become blanks."""
     out = {}
     for r, items in tokens.items():
         s, end = "", None
         for x, t in items:
-            s, end = s + ("　" if end is not None and x - end > 2 else "") + t, x + str_width(font, t)
+            s, end = s + ("　" if end is not None and x - end > 2 else "") + (t if keep(x, t) else "　" * len(t)), x + str_width(font, t)
         out[r] = s
     return out
 
@@ -2273,6 +3038,20 @@ def form_places(rows: dict[int, str], patterns: list[str], span=None) -> set[tup
 
 def find_form(rows: dict[int, str], patterns: list[str], span=None):
     return min((r for r, _ in form_places(rows, patterns, span)), default=None)
+
+
+def slot_text(font, state: dict, part: str, slot: str) -> dict[int, str]:
+    """`part_text` with everything blanked that lies on the wrong side of the eyes for this slot (`where` in steps.json)."""
+    tokens = part_tokens(state, part)
+    where = next((r.get("where") for r in steps()["parts"][part]["rules"] if r.get("slot") == slot), None)
+    if where and state.get("eyes"):
+        eyes = parse_eyes(*state["eyes"])
+        lo, hi = (eyes["le"][0] - 24, eyes["re"][1] + 24) if where == "between" else (eyes["le"][0] + 8, eyes["re"][1] - 8)
+
+        def right_place(x, t):
+            return (lo <= x + str_width(font, t) / 2 <= hi) == (where == "between")
+        return part_text(font, tokens, right_place)
+    return part_text(font, tokens)
 
 
 def slot_span(state: dict, part: str, slot: str):
@@ -2298,18 +3077,28 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
     tokens = part_tokens(state, part)
     rows, check = part_text(font, tokens), rule.get("check")
     if rule["kept"] == "pick":
+        if rule["slot"] not in state.get("picks", {}).get(part, {}):  # drawn before this choice existed
+            return f"no form chosen for {rule['slot']}: aa_tool.py pick {part}"
         form, picks = picked_form(part, rule["slot"], state["picks"][part][rule["slot"]]), state["picks"][part]
         if not form["match"]:
             return ""
         span = slot_span(state, part, rule["slot"])
-        mine = form_places(rows, form["match"], span)
+        mine = form_places(slot_text(font, state, part, rule["slot"]), form["match"], span)
         if not mine:
-            return f"the chosen form {form['show']!r} ({rule['slot']}) is not in the drawing" + (f" between R{span[0]:02d} and R{span[1]:02d}" if span else "")
+            return f"the chosen form {form['show']!r} ({rule['slot']}) is not in the drawing" + (" beside the eyes" if rule.get("where") == "beside" else "") + (f" between R{span[0]:02d} and R{span[1]:02d}" if span else "")
         for s in picks:  # one 八 cannot part the hair and end a lock as well
             other = picked_form(part, s, picks[s])
-            if s != rule["slot"] and len(mine) == 1 and other["match"] and form_places(rows, other["match"], slot_span(state, part, s)) == mine:
+            if s != rule["slot"] and len(mine) == 1 and other["match"] and form_places(slot_text(font, state, part, s), other["match"], slot_span(state, part, s)) == mine:
                 return f"{form['show']!r} at R{min(mine)[0]:02d} already serves as {s}; {rule['slot']} needs its own"
         return ""
+    if check == "spot":
+        spot, fr = state.get("spot"), state.get("framing") or {}
+        if not spot:
+            return "this canvas was not framed from an eye spot: eyespot -> look -> eyespot --move N -> look -> frame --spot spots.json --take N --why '...'"
+        same = all(abs(fr.get(k, 0) - spot["place"][k]) < 1e-6 for k in ("turn", "scale")) and abs((fr.get("dy", 0) - spot["place"]["dy"]) % LINE_HEIGHT) < 1e-6
+        return "" if same else "the picture was moved after the eye spot was taken"
+    if check in ("lid", "iris"):
+        return "; ".join(w for w in (eye_fault(side, q, check) for side, q in zip(("left", "right"), eye_measures(font, state))) if w)
     if check == "eyes_first":
         return "" if state.get("eyes") else "the eyes are not registered (`face --eye-l --eye-r`)"
     if check == "crumbs":
@@ -2331,19 +3120,32 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
         return ""
     if check == "blunt":
         return next((f"R{r:02d} {s!r}" for r, s in rows.items() if re.search(r"\{_+[／/]|[＜<]／", s)), "")
+    if check == "tips":
+        tips = sum(len(LOCK_TIP.findall(s)) for s in rows.values())
+        return f"only {tips} lock(s) end in 八, 人, 乂 or 彡" if len(rows) > 10 and tips < 3 else ""
+    if check == "faint_share":
+        share = faint_share(["　".join(s for _, s in i) for i in tokens.values()])
+        return f"{share:.0%} of its slanted and upright strokes are the faint `‘,` `‘i,` `` `､ ``" if len(rows) > 10 and share > .15 else ""
     if check == "faint_run":
         faint = {r: {x + str_width(font, t[:m.start()]) for x, t in items for m in re.finditer("‘,", t)} for r, items in tokens.items()}
 
         def length(r, x, n=1):
             return max((length(r + 1, z, n + 1) for z in faint.get(r + 1, ()) if abs(z - x - 6) <= 3), default=n)
-        return next((f"`‘,` runs over {length(r, x)} rows from R{r:02d} x={x}" for r in faint for x in sorted(faint[r]) if length(r, x) > 5), "")
-    if check in ("one_dot", "long_lines"):
+        return next((f"`‘,` runs over {length(r, x)} rows from R{r:02d} x={x}" for r in faint for x in sorted(faint[r]) if length(r, x) > 10), "")
+    if check in ("one_dot", "long_lines", "slides", "blips"):
         lines = assemble_canvas_rows(font, load_fonts()[1], state)[0]
 
         def mine(r, x):
             return any(a - 2 <= x < a + str_width(font, t) + 2 for a, t in tokens.get(r, []))
         if check == "one_dot":
             return "; ".join(f"R{r:02d} x={x} should be x={to}" for r, x, to in one_dot_report(font, lines)["wobbles"] if mine(r, x))
+        if check in ("slides", "blips"):
+            rep = steady_report(font, lines)
+            hits, of = [h for h in rep[check] if mine(h[0], h[1])], sum(mine(r, x) for r, x in rep["uprights" if check == "slides" else "strokes"])
+            spots = "; ".join(f"R{h[0]:02d} x={h[1]}" for h in hits[:8]) + (" ..." if len(hits) > 8 else "")
+            if check == "slides":
+                return f"{len(hits)} of {of} upright strokes stand 2+ dots beside the one above: {spots}" if len(hits) > max(2, .15 * of) else ""
+            return f"{len(hits)} of {of} strokes change for one row only: {spots}" if of >= 40 and len(hits) > .08 * of else ""
         runs = sum(sum(mine(r0 + i, x) for i, x in enumerate(xs)) >= 4 for r0, xs in stroke_runs(font, lines))
         return f"only {runs} stroke(s) run over 4 rows or more" if len(rows) > 10 and runs < 3 else ""
     if check == "floor":
@@ -2412,6 +3214,8 @@ def step_gate(state: dict, parts: list[str], early: str, path: str):
     for p in parts:
         for need in steps()["needs"].get(p, []):
             why = part_open(state, need)
+            if not why and need in steps()["seen_first"] and need not in state.get("skipped", {}) and not last_review(state, need):
+                why = f"finished, but nobody else has looked at it yet (`review {need}`: the user, or someone who did not draw it)"
             if why and not early:
                 raise SystemExit(f"{REFUSED}`{p}` comes after `{need}`, which is {why}.\n  See: aa_tool.py steps --file {path}\n"
                                  "  If the picture really has no such part: aa_tool.py skip. To draw out of order: --early 'reason' (both are shown to the user)")
@@ -2444,6 +3248,8 @@ def rules_list(part: str) -> str:
         return ""
     how = {"tool": "어기면 저장 안 됨", "pick": "골라야 함", "answer": "그린 뒤 답해야 함"}
     out = [f"{r['id']} [{how[r['kept']]}] {r['say']}" for r in me["rules"]]
+    if part in steps()["seen_first"]:
+        out.append("이 부위는 `done` 뒤에 사용자나 그리지 않은 사람의 `review`까지 통과해야 다음 부위를 그릴 수 있다")
     for slot, forms in me["slots"].items():
         out.append(f"\n{me['slot_names'][slot]} ({slot}=번호)")
         for i, f in enumerate(forms, 1):
@@ -2471,12 +3277,36 @@ def forms_sheet(font, part: str, out: str):
     print(f"Saved the pieces -> {out} (look at it before choosing)")
 
 
-def load_state(path: str) -> dict:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+def seal_of(state: dict) -> str:
+    """Fingerprint of a canvas as this tool wrote it."""
+    plain = json.loads(json.dumps({k: v for k, v in state.items() if k != "seal"}))
+    return hashlib.sha256(json.dumps(plain, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
-def save_state(path: str, state: dict):
+def load_state(path) -> dict:
+    """Every command reads the canvas here, so rules, answers and reviews on it cannot be written in by hand unnoticed."""
+    state = json.loads(Path(path).read_text(encoding="utf-8"))
+    if "seal" in state and state["seal"] != seal_of(state):  # canvases from before 2026-12-22 have no seal
+        raise SystemExit(f"{REFUSED}{Path(path).name} was changed outside this tool, so its rules, answers and reviews no longer count.\n"
+                         f"  Put the last good copy back, or keep the change on the record: aa_tool.py canvas adopt --file {path} --why 'reason'")
+    return state
+
+
+def save_state(path, state: dict):
+    state["seal"] = seal_of(state)
     Path(path).write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def cmd_adopt(args):
+    if len(args.why.strip()) < 4:
+        raise SystemExit("--why needs a reason; the user sees it in the check list")
+    state = json.loads(Path(args.file).read_text(encoding="utf-8"))
+    state.setdefault("hand_edits", []).append(args.why.strip())
+    for k in ("done", "reviews", "looked", "review_looked", "rules_read", "broken"):
+        state.pop(k, None)
+    assemble_canvas_rows(*load_fonts(), state)  # stops here when the hand-made rows hold a glyph that is not allowed
+    save_state(args.file, state)
+    print(f"{args.file} is in use again. Every part has to be read, answered (`done`) and reviewed again; the check list names the change")
 
 
 def cmd_pick(args):
@@ -2532,8 +3362,27 @@ def parse_answers(items: list[str], rules: list[dict], rows: dict[int, str]) -> 
     return out
 
 
+def eye_measures(font, state: dict) -> list[dict]:
+    points = spot_points(state)
+    return drawn_eyes(font, part_tokens(state, "eyes"), points) if points else []
+
+
+def eye_fault(side: str, q: dict, check: str) -> str:
+    """The lash line of an eye of three rows and more is built from several strings, so only its iris is judged."""
+    if not q:
+        return f"the {side} eye has no lash with an iris below it" if check == "lid" else ""
+    if check == "lid" and q["rows"] == 1 and q["lid"] > EYE_LID:
+        return f"the {side} lash lies {q['lid']:.1f} dots from the lid (outer to inner thirds {q['ends'][0]:+.0f}, {q['ends'][1]:+.0f}; + = too low): other pieces, or another size or height"
+    if check == "iris" and abs(q["floor"]) > EYE_FLOOR:
+        return f"the {side} iris ends {abs(q['floor']):.0f} dots {'below' if q['floor'] > 0 else 'above'} the one in the picture: a smaller or different lower row, or another size or height"
+    return ""
+
+
 def cheek_steps(font, state: dict, part: str) -> str:
-    """How far each cheek comes in from row to row, by ink; uneven steps show up as a kink."""
+    """Numbers to look at together with the picture. Jaw: how far each cheek comes in per row. Eyes: distance from the picture."""
+    if part == "eyes":
+        return "; ".join(f"{side} eye: lash {q['lid']:.1f}d from the lid (left end {q['ends'][0]:+.0f}, right end {q['ends'][1]:+.0f}, + = too low), iris floor {q['floor']:+.0f}d, iris middle {q['side']:+.0f}d"
+                         for side, q in zip(("left", "right"), eye_measures(font, state)) if q)
     if part != "jaw" or not state.get("eyes"):
         return ""
     eyes, side = parse_eyes(*state["eyes"]), {"left": [], "right": []}
@@ -2558,8 +3407,16 @@ def part_sheet(f_hk, f_msp, state: dict, part: str, path: str) -> str:
         r0 = min(r0, parse_eyes(*state["eyes"])["row"] - 1)
     box = (max(0, x0 - 40), x1 + 40, max(0, r0 - 1), min(state["rows_count"] - 1, r1 + 1))
     try:
-        picture = canvas_picture(state, "lineart")
+        picture = canvas_picture(state, "color" if part == "eyes" else "lineart")
+        if part == "eyes":
+            dots, k = picture.info["dots"], picture.width / picture.info["dots"]
+            picture = picture.copy()
+            picture.info["dots"] = dots
+            for e in spot_points(state):
+                for v in e.values():
+                    ImageDraw.Draw(picture).line([(x * k, y * k) for x, y in v], fill=(0, 150, 60), width=2)
     except (OSError, AttributeError, TypeError):  # no source picture on this canvas
+        print("[NO SOURCE] the canvas names no picture that can be opened: the sheet shows the AA alone, so do not judge it against the source")
         picture = Image.new("RGB", (box[1] + 1, state["rows_count"] * LINE_HEIGHT), "white")
         picture.info["dots"] = picture.width
     w = box[1] - box[0]
@@ -2582,6 +3439,8 @@ def cmd_done(args):
     tokens = part_tokens(state, args.part)
     if not tokens:
         raise SystemExit(f"{REFUSED}nothing is drawn as `{args.part}`; if the picture has none, use `skip`")
+    if args.part == "eyes" and not state.get("eyes"):
+        raise SystemExit(f"{REFUSED}register where the eyes are first, jaw and mouth are fitted to them: aa_tool.py face --file {args.file} --eye-l x0,x1,lower_row --eye-r x0,x1,lower_row")
     rows, sha = part_text(f_hk, tokens), part_sha(state, args.part)
     ask = [r for r in me["rules"] if r["kept"] == "answer"]
     broken = state.get("broken", {}).get(args.part, {})
@@ -2604,7 +3463,7 @@ def cmd_done(args):
     for r in me["rules"]:
         if r["kept"] == "pick":
             form = picked_form(args.part, r["slot"], state["picks"][args.part][r["slot"]])
-            where[r["id"]] = {"row": find_form(rows, form["match"], slot_span(state, args.part, r["slot"])) if form["match"] else None, "shape": form["show"], "why": form.get("why", "")}
+            where[r["id"]] = {"row": find_form(slot_text(f_hk, state, args.part, r["slot"]), form["match"], slot_span(state, args.part, r["slot"])) if form["match"] else None, "shape": form["show"], "why": form.get("why", "")}
     state.setdefault("done", {})[args.part] = {"sha": sha, "answers": answers, "forms": where, "eyes": eye_tokens(state)}
     save_state(args.file, state)
     print(f"`{args.part}` is finished: {len(me['rules'])} rules accounted for. Still open: a reviewer who did not draw it (`review {args.part}`)")
@@ -2674,23 +3533,44 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
             open_.append(f"{name}: 그리지 않은 사람의 검수가 없음")
         for old in state.get("reviews", {}).get(p, []):
             if old is not seen:
-                out += [f"- 앞선 검수({old['by']})에서 고치라고 한 것: {i} {v['note']}" for i, v in old["verdicts"].items() if not v["ok"]]
+                out += [f"- 앞선 검수({old['by']})에서 고치라고 한 것: {i} {v['note']}" + (" → 다시 그린 뒤 검수 통과" if seen and seen["verdicts"].get(i, {}).get("ok") else " → 아직 다시 검수받지 않음")
+                        for i, v in old["verdicts"].items() if not v["ok"]]
         if seen:
             out.append(f"- 검수한 이: {seen['by']}")
+    if state.get("eyes") and all(state["eyes"]):
+        rows, shares = assemble_canvas_rows(font, load_fonts()[1], state)[0], state.get("face_shares")
+        f = measure_face(font, rows, parse_eyes(*state["eyes"]))
+        if f["chin"] and (f["nose"] or f["mouth"]):
+            out.append("\n## 코와 입 자리")
+            h, want = f["chin"]["y"] - f["eye_y"], face_place(f, shares)
+            for name, y, w in (("코", f["nose"] and f["nose"]["y"], want[0]), ("입", f["mouth"] and sum(k["y"] for k in f["mouth"]) / len(f["mouth"]), want[1])):
+                if y:
+                    out.append(f"- {name}: 눈 밑에서 턱끝까지의 {(y - f['eye_y']) / h:.2f} 자리, {'원본 얼굴' if shares else '다이어리 보통'}은 {(w - f['eye_y']) / h:.2f} ({abs(y - w):.0f}도트 차이)")
+            bad = face_faults(f, shares)
+            if bad:
+                open_.append("코와 입: 자리나 모양이 어긋남")
+                out += [f"- 고칠 것: {b}" for b in bad]
     for p, e in state.get("early", {}).items():
         out.append(f"\n- 순서를 앞당김: {p}를 {e['before']}보다 먼저 그림. {e['why']}")
     drawn = [part_text(font, {r: sorted((x, t) for x, t, _ in items)})[r] for r, items in state.get("owner", {}).items() if items]
     for shape, why in state.get("new_shapes", {}).items():
         if any(shape in row for row in drawn):  # a reason outlives the shape it was given for
             out.append(f"\n- 작가가 쓴 적 없는 모양: {shape} · {why}")
-    head = "# 확인표: 통과" if not open_ else "# 확인표: 미완성\n" + "\n".join(f"- {o}" for o in open_)
+    out += [f"\n- 도구 밖에서 손으로 고친 적이 있음: {why}" for why in state.get("hand_edits", [])]
+    known = state.get("new_shapes", {})
+    odd = [(r, c) for r, ln in enumerate(assemble_canvas_rows(font, load_fonts()[1], state)[0]) for c in clusters_of(ln) if unknown_pairs(c) and not any(k in c for k in known)]
+    if odd:  # joins that only arise where two tokens meet are not refused when drawn
+        out.append("\n- 작가가 쓴 적 없는 붙임 (이유를 적지 않음): " + ", ".join(f"R{r:02d} {c}" for r, c in odd))
+    names = ", ".join(me["name"] for p, me in steps()["parts"].items() if p not in state.get("skipped", {}))
+    out.append(f"\n이 표는 {names}만 봅니다. 코와 입은 자리만 재고, 장식, 손, 몸은 보지 않으니 그림 전체의 합격이 아닙니다. 1배 그림을 직접 보세요.")
+    head = f"# 확인표: 통과 ({names}만)" if not open_ else "# 확인표: 미완성\n" + "\n".join(f"- {o}" for o in open_)
     return head + "\n" + "\n".join(out) + "\n", open_
 
 
 def cmd_steps(args):
     state = load_state(args.file)
     todo = ""
-    print("eyes: " + ("registered" if state.get("eyes") else "not registered (`face --eye-l --eye-r`)"))
+    print("place of the eyes: " + ("registered" if state.get("eyes") else "not registered (`face --eye-l --eye-r`)"))
     for p in steps()["parts"]:
         why, later = part_open(state, p), [q for q, need in steps()["needs"].items() if p in need]
         note = f"skipped, {state['skipped'][p]}" if p in state.get("skipped", {}) else why or ("finished and reviewed" if last_review(state, p) else "finished, NOT REVIEWED")
@@ -2699,7 +3579,7 @@ def cmd_steps(args):
     if todo and not part_open(state, todo):
         print(f"Next: review {todo}, by someone who did not draw it")
     elif todo:
-        print(f"Next: rules {todo} --sheet -> pick {todo} -> canvas set --part {todo} -> done {todo} -> review {todo}")
+        print("Next: " + ("eyespot -> frame --spot -> rules eyes -> canvas set --part eyes -> face" if todo == "eyes" else f"rules {todo} --sheet -> pick {todo} -> canvas set --part {todo}") + f" -> done {todo} -> review {todo}")
 
 
 def cmd_report(args):
@@ -2747,7 +3627,29 @@ def extract_lines(im: Image.Image, scale: float) -> Image.Image:
     return ImageChops.invert(ImageChops.lighter(dark, thin)).convert("RGB")
 
 
+def take_spot(args) -> dict:
+    """The chosen place of `eyespot`, refused while the search was too narrow to have found it."""
+    log = json.loads(Path(args.spot).read_text(encoding="utf-8"))
+    if not 1 <= args.take <= len(log["places"]):
+        raise SystemExit(f"--take needs the number of a place, 1..{len(log['places'])}")
+    place = log["places"][args.take - 1]
+    if len(log["sizes"]) < SPOT_SIZES:
+        raise SystemExit(f"REFUSED: only {len(log['sizes'])} size(s) tried, {SPOT_SIZES} are the least. Run eyespot without --scales")
+    if [place["turn"], place["scale"]] not in log["moved"]:
+        raise SystemExit(f"REFUSED: this size was never moved up and down. Run: eyespot --move {args.take} --save {args.spot} --out moves.png, look at it, then take one of its places")
+    if len(args.why.strip()) < 15:
+        raise SystemExit("REFUSED: --why says what you saw on the sheets: why this size and height, and not a smaller, larger, higher or lower one")
+    if args.eye_row >= 0:
+        place = {**place, "dy": place["dy"] + (args.eye_row - 11) * LINE_HEIGHT}
+    args.image, args.turn, args.scale, args.dy = log["image"], place["turn"], place["scale"], place["dy"]
+    return {"place": place, "points": log["eyes"], "size": list(Image.open(log["image"]).size), "why": args.why.strip(),
+            "tried": {"sizes": log["sizes"], "turns": log["turns"], "looked": len(log["places"])}}
+
+
 def cmd_frame(args):
+    spot = take_spot(args) if args.spot else None
+    if not args.image or not args.scale:
+        raise SystemExit("frame takes --spot spots.json --take N --why '...', or --image with --scale")
     src = Image.open(args.image).convert("RGB")
     fr = {"turn": args.turn, "scale": args.scale, "dx": args.dx, "dy": args.dy}
     ends = [frame_point(x, y, src.size, fr) for x in (0, src.width) for y in (0, src.height)]
@@ -2768,9 +3670,9 @@ def cmd_frame(args):
         if path.exists():
             raise SystemExit(f"{path} exists already: the pictures were saved, the canvas was left alone")
         state = {"image": str(out / "color.png"), "lineart": str(out / "lineart.png"), "rows_count": rows, "eye_box": "", "eye_lines": 2,
-                 "eye_row": -1, "dy": 0, "rotate": 0.0, "pure_lineart_stage": True, "row_items": {}, "clean_zones": {}, "locked_zones": {},
-                 "framing": {**fr, "cols": cols}}
-        path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+                 "eye_row": -1, "dy": 0, "rotate": 0.0, "pure_lineart_stage": True, "soft_dots": True, "row_items": {}, "clean_zones": {}, "locked_zones": {},
+                 "framing": {**fr, "cols": cols}, **({"spot": spot} if spot else {})}
+        save_state(path, state)
         print(f"New canvas -> {path}")
 
 
@@ -2778,6 +3680,7 @@ LASH_BASE = ("xfぞ㍉", "抖尖ミ", "jI抖尖ミ", "jI斗劣ミ", "jI斗f‐-�
 LASH_RUN = re.compile(r"(?:x|r|xf|jI|j|xi)?[抖斗芥笊劣羔尖芯抒妥f‐\-ぞ灯宍ぅトr笏]{1,6}[㍉ミﾐ]")
 
 
+@lru_cache(maxsize=1)
 def lash_library(font) -> list[tuple[str, int, int, list[float]]]:
     """(string, how many diary faces use it, first ink column, eyelid height per column) of every upper lash that ships with the skill."""
     count = dict.fromkeys(LASH_BASE, 2)
@@ -2799,95 +3702,220 @@ def lash_library(font) -> list[tuple[str, int, int, list[float]]]:
     return out
 
 
-def fit_eye(library, lid: list[tuple[float, float]], floor: float, shift: float) -> list[tuple]:
-    """Best strings for one eyelid: (score, string, x, upper row, iris floor minus the floor a two-line eye has, distance from the lid)."""
+IRIS_BASE = ("Vり", "Vrり", "Vじｿ", "Vツ", "ﾋりリ", "乂うリ", "V心", "V沁", "Vしシ", "Vしｿ")
+IRIS_RUN = re.compile(r"[Vv乂ﾋ匕ん弋代癶][rしじりリﾘｿソツﾂシ心沁汐少沙炒うＵ;)]{1,5}")
+LOWER_TICK = re.compile(r"[´｀ﾞ'\"’‘ 　.]+")  # the lower lash; it is not part of the iris
+EYE_LID, EYE_FLOOR = 4.0, 5.0  # refused beyond this: the accepted pictures reach 3.8 and 3.5 (ledger R42)
+SPOT_SIZES = 5  # sizes that have to be tried before one is taken
+EYE_SIZES = (38, 76)  # dots the wider lid gets while searching; two-row diary eyes have a median of 43 and reach 76
+
+
+@lru_cache(maxsize=1)
+def iris_library(font) -> list[tuple[str, int, tuple[int, int, int]]]:
+    """(string, how many diary faces use it, its ink: left, right, lowest) of every lower iris that ships with the skill."""
+    count = dict.fromkeys(IRIS_BASE, 1)
+    for f in load_faces():
+        for row in f["rows"]:
+            for x, text, _ in row["cl"] if row["dr"] in (-1, 0, 1) else []:
+                for t in IRIS_RUN.findall(text) if abs(x) < 120 else []:
+                    count[t] = count.get(t, 0) + 1
+    return [(t, n, (ink[0], ink[1], ink[3])) for t, n in count.items() for ink in [ink_box(font, t)] if ink[1] - ink[0] >= 13]
+
+
+def lid_height(lid: list[tuple[float, float]], x: float) -> float:
+    k = 0
+    while k < len(lid) - 2 and x > lid[k + 1][0]:
+        k += 1
+    (xa, ya), (xb, yb) = lid[k], lid[k + 1]
+    return ya + (yb - ya) * min(1, max(0, (x - xa) / max(xb - xa, 1e-6)))
+
+
+def fit_lid(library, lid: list[tuple[float, float]], shift: float) -> list[tuple]:
+    """Best strings for one eyelid moved down by `shift`: (score, string, x, row, distance from the lid)."""
     x0, x1 = round(lid[0][0]), round(lid[-1][0])
-    ys, k = {}, 0
-    for x in range(x0, x1 + 1):
-        while k < len(lid) - 2 and x > lid[k + 1][0]:
-            k += 1
-        (xa, ya), (xb, yb) = lid[k], lid[k + 1]
-        ys[x] = ya + (yb - ya) * min(1, max(0, (x - xa) / max(xb - xa, 1e-6))) + shift
-    best = {}
-    top = math.floor((floor + shift - 32) / LINE_HEIGHT)
-    for row in (top, top + 1):
-        gap = floor + shift - (LINE_HEIGHT * row + 32)
-        if row < 0 or abs(gap) > 7:
-            continue
-        for text, count, first, hs in library:
-            w = len(hs)
-            if abs(w - (x1 - x0 + 1)) > 11:
-                continue
+    ys = {x: lid_height(lid, x) + shift for x in range(x0, x1 + 1)}
+    best, top = {}, math.floor(min(ys.values()) / LINE_HEIGHT)
+    fits = [(t, c, a, hs, len(hs)) for t, c, a, hs in library if abs(len(hs) - (x1 - x0 + 1)) <= 13]
+    for row in (top - 1, top):
+        for text, count, first, hs, w in fits if row >= 0 else []:
             for st in range(x0 - 6, x1 - w + 8):
                 a, b = max(st, x0), min(st + w, x1 + 1)
                 if b - a < 12:
                     continue
                 d = [abs(hs[x - st] + LINE_HEIGHT * row - ys[x]) for x in range(a, b, 3)]
                 off = sum(d) / len(d)
-                score = off + 0.07 * (x1 + 1 - x0 - (b - a)) + 0.04 * (w - (b - a)) + 0.15 * max(0, abs(gap) - 1.5) + 0.25 / math.sqrt(count)
+                score = off + 0.07 * (x1 + 1 - x0 - (b - a)) + 0.04 * (w - (b - a)) + 0.25 / math.sqrt(count)
                 if text not in best or score < best[text][0]:
-                    best[text] = (score, text, st - first, row, gap, off)
+                    best[text] = (score, text, st - first, row, off)
     return sorted(best.values())[:3]
 
 
-def cmd_eyespot(args):
-    """Where can both eyes be drawn well? Sweeps turn, size and row position; the overlay sheet decides, not the number."""
-    f_hk, _ = load_fonts()
-    im = Image.open(args.lineart).convert("RGB")
+def fit_iris(library, iris: list[tuple[float, float]], shift: float, row: int) -> tuple:
+    """Best lower iris for `row`: (score, string, x, how far its floor lies below the drawn one, width difference)."""
+    x0, x1, floor = min(x for x, _ in iris), max(x for x, _ in iris), max(y for _, y in iris) + shift
+    out = []
+    for text, count, (a, b, low) in library:
+        drop, wide = row * LINE_HEIGHT + low - floor, (b - a) - (x1 - x0)
+        out.append((0.25 * max(0, abs(drop) - 1.5) + 0.07 * abs(wide) + 0.25 / math.sqrt(count), text, round((x0 + x1) / 2 - (a + b) / 2), drop, wide))
+    return min(out)
+
+
+def fit_eye(font, lid, iris, shift: float) -> dict:
+    """The whole eye at one place: lash along the lid, iris on the drawn iris. `score` only sorts places, the picture decides."""
+    best = None
+    for s, lash, x, row, off in fit_lid(lash_library(font), lid, shift):
+        q, low, lx, drop, wide = fit_iris(iris_library(font), iris, shift, row + 1)
+        if best is None or s + q < best["score"]:
+            best = {"score": s + q, "lash": lash, "x": x, "row": row, "off": off, "iris": low, "iris_x": lx, "drop": drop, "wide": wide}
+    return best
+
+
+def spot_points(state: dict) -> list[dict]:
+    """The lids and irises read off the picture, in canvas dots; empty when the canvas was not framed from an eye spot."""
+    spot, fr = state.get("spot"), state.get("framing")
+    return [{k: [frame_point(*p, spot["size"], fr) for p in v] for k, v in e.items()} for e in spot["points"]] if spot and fr else []
+
+
+def drawn_eyes(font, tokens: dict[int, list[tuple[int, str]]], points: list[dict]) -> list[dict]:
+    """How far each drawn eye lies from the picture: lash from the lid (mean, and at either end), iris floor and middle."""
+    mid, out = (points[0]["lid"][-1][0] + points[1]["lid"][0][0]) / 2, []
+    for side, e in enumerate(points):
+        mine = {r: [(x, t) for x, t in items if (x + str_width(font, t) / 2 < mid) == (side == 0)] for r, items in tokens.items()}
+        rows = [r for r in sorted(mine) if mine[r]]
+        if len(rows) < 2:
+            out.append({})
+            continue
+        top, hs = rows[0], {}
+        for x, t in mine[top]:
+            hs.update({x + k: LINE_HEIGHT * top + v for k, v in lash_heights(lash_line(font, t)).items()})
+        far = [(x, y - lid_height(e["lid"], x)) for x, y in hs.items() if e["lid"][0][0] <= x <= e["lid"][-1][0]]
+        ink = []
+        for r in rows[1:]:
+            for x, t in mine[r]:
+                body = re.sub(r"[ﾉノ^ 　.]+$", "", t)
+                lead = re.match(r"[⌒込､ 　.^]*", body).end()
+                if body[lead:] and not LOWER_TICK.fullmatch(body[lead:]):
+                    a, b, _, low = ink_box(font, body[lead:])
+                    ink.append((x + str_width(font, body[:lead]) + a, x + str_width(font, body[:lead]) + b, r * LINE_HEIGHT + low))
+        if not far or not ink:
+            out.append({})
+            continue
+        far.sort()
+        third = max(1, len(far) // 3)
+        xs = [x for x, _ in e["iris"]]
+        out.append({"lid": sum(abs(d) for _, d in far) / len(far), "ends": [sum(d for _, d in v) / len(v) for v in (far[:third], far[-third:])],
+                    "rows": len({i[2] // LINE_HEIGHT for i in ink}),
+                    "floor": max(i[2] for i in ink) - max(y for _, y in e["iris"]), "side": (min(i[0] for i in ink) + max(i[1] for i in ink) - min(xs) - max(xs)) / 2})
+    return out
+
+
+def read_points(text: str, least: int, what: str) -> list[tuple[float, float]]:
     try:
-        eyes = [([tuple(float(v) for v in p.split(":")) for p in lid.split(",")], tuple(float(v) for v in fl.split(":")))
-                for lid, fl in ((args.lid_l, args.floor_l), (args.lid_r, args.floor_r))]
+        pts = [tuple(float(v) for v in p.split(":")) for p in text.split(",")]
+        if len(pts) >= least and all(len(p) == 2 for p in pts):
+            return pts
     except ValueError:
-        raise SystemExit("--lid-l / --lid-r take 'x:y,x:y,...' left to right along the upper eyelid, --floor-l / --floor-r 'x:y' of the lowest iris point")
-    width = max(lid[-1][0] - lid[0][0] for lid, _ in eyes)
-    if args.scales:
-        lo, hi, step = (float(v) for v in args.scales.split(","))
+        pass
+    raise SystemExit(f"{what} takes at least {least} points 'x:y,x:y,...' in picture pixels, left to right")
+
+
+def eye_tokens_at(font, q: dict, side: int, shown: int = 0) -> list[tuple[int, int, str]]:
+    """(row, x, text) of a fitted eye with the usual outer corner and lower lash, so that a whole eye is judged and not a lash."""
+    end = q["iris_x"] + str_width(font, q["iris"])
+    corner = (q["iris_x"] - str_width(font, "込､"), "込､") if side == 0 else (max(end, q["x"] + str_width(font, q["lash"]) - 9), "ﾉ")
+    return [(q["row"] - shown, q["x"], q["lash"]), (q["row"] + 1 - shown, q["iris_x"], q["iris"]), (q["row"] + 1 - shown, *corner),
+            (q["row"] + 2 - shown, round((q["iris_x"] + end) / 2) - 8, "´´")]
+
+
+def cmd_eyespot(args):
+    """Where can both eyes be drawn well? Every size at its best height, or one size moved up and down (`--move`). Look at the sheet."""
+    f_hk, _ = load_fonts()
+    path = Path(args.save)
+    log = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    if args.move:
+        if not log or not 1 <= args.move <= len(log["places"]):
+            raise SystemExit(f"--move takes the number of a place in {path}; run the search over sizes first")
+        base = log["places"][args.move - 1]
+        turns, sizes = [base["turn"]], [base["scale"]]
     else:
-        lo, hi, step = 38 / width, 60 / width, 2 / width
-    library, found = lash_library(f_hk), []
-    for turn in (float(v) for v in args.turns.split(",")):
-        s, rows = lo, []
-        while s <= hi + 1e-9:
+        if not all((args.image, args.lid_l, args.iris_l, args.lid_r, args.iris_r)):
+            raise SystemExit("the search needs --image, --lid-l, --iris-l, --lid-r and --iris-r")
+        eyes = [{"lid": read_points(lid, 4, "--lid-l / --lid-r"), "iris": read_points(iris, 3, "--iris-l / --iris-r")}
+                for lid, iris in ((args.lid_l, args.iris_l), (args.lid_r, args.iris_r))]
+        if not log or json.dumps(log["eyes"]) != json.dumps(eyes) or log["image"] != str(Path(args.image).resolve()):
+            log = {"image": str(Path(args.image).resolve()), "eyes": json.loads(json.dumps(eyes)), "sizes": [], "turns": [], "moved": [], "places": []}
+        width = max(e["lid"][-1][0] - e["lid"][0][0] for e in eyes)
+        lo, hi, step = (float(v) for v in args.scales.split(",")) if args.scales else (EYE_SIZES[0] / width, EYE_SIZES[1] / width, 2 / width)
+        turns, sizes = [float(v) for v in args.turns.split(",")], [round(lo + i * step, 4) for i in range(int((hi - lo) / step + 1e-6) + 1)]
+    im = Image.open(log["image"]).convert("RGB")
+    found = []
+    for turn in turns:
+        for s in sizes:
             fr = {"turn": turn, "scale": s, "dx": 0, "dy": 0}
-            put = [([frame_point(*p, im.size, fr) for p in lid], frame_point(*fl, im.size, fr)[1]) for lid, fl in eyes]
+            put = [{k: [frame_point(*p, im.size, fr) for p in v] for k, v in e.items()} for e in log["eyes"]]
+            here = []
             for shift in range(0, LINE_HEIGHT, 2):
-                fits = [fit_eye(library, lid, floor, shift) for lid, floor in put]
-                if all(fits):
-                    rows.append((fits[0][0][0] + fits[1][0][0] + 0.03 * abs(turn), turn, s, shift, fits))
-            s += step
-        rows.sort(key=lambda t: t[0])
-        for score, _, s, shift, fits in rows[:2]:
-            print(f"turn {turn:+g}  scale {s:.3f}  | " + "  | ".join(
-                f"{side} R{q[0][3]} " + " ".join(f"{t[1]}({t[5]:.1f}d)" for t in q) + f" iris floor {q[0][4]:+.0f}d" for side, q in zip(("left", "right"), fits)))
-        found += rows[:2]
+                q = [fit_eye(f_hk, e["lid"], e["iris"], shift) for e in put]
+                if all(q):
+                    here.append({"turn": turn, "scale": s, "shift": shift, "score": q[0]["score"] + q[1]["score"], "eyes": q})
+            if here:
+                found += sorted(here, key=lambda h: h["shift"]) if args.move else [min(here, key=lambda h: h["score"])]
     if not found:
-        raise SystemExit("No place where both eyes fit two lines: check the points, or widen --scales / --turns")
-    found.sort(key=lambda t: t[0])
+        raise SystemExit("No place where both eyes can be built: check the points, or widen --scales / --turns")
+    if not args.move:
+        log["sizes"], log["turns"] = sorted({*log["sizes"], *sizes}), sorted({*log["turns"], *turns})
+        ranked = sorted(found, key=lambda h: h["score"])
+        if len(sizes) > 2 and ranked[0]["scale"] in (sizes[0], sizes[-1]):
+            print(f"[EDGE] the best size {ranked[0]['scale']:.3f} is the {'smallest' if ranked[0]['scale'] == sizes[0] else 'largest'} one tried: the real one may lie outside, go on in that direction")
+        found = sorted(ranked[: args.top], key=lambda h: (h["turn"], h["scale"]))
+    elif [turns[0], sizes[0]] not in log["moved"]:
+        log["moved"].append([turns[0], sizes[0]])
     sheets = []
-    for n, (score, turn, s, shift, fits) in enumerate(found[: args.top], 1):
-        fr = {"turn": turn, "scale": s, "dx": 0, "dy": shift}
-        pts = [frame_point(*p, im.size, fr) for lid, _ in eyes for p in lid]
-        x0, x1 = int(min(x for x, _ in pts)) - 18, int(max(x for x, _ in pts)) + 18
-        up = min(q[0][3] for q in fits)
-        r0, r1 = max(0, up - 1), max(q[0][3] for q in fits) + 2
-        area = apply_frame(im, im.size, {**fr, "dx": -x0, "dy": shift - r0 * LINE_HEIGHT}, x1 - x0, r1 - r0 + 1, 4)
-        area = Image.blend(area, Image.new("RGB", area.size, "white"), 0.35)
-        ink = Image.new("L", (x1 - x0, (r1 - r0 + 1) * LINE_HEIGHT), 255)
-        for q in fits:
-            ImageDraw.Draw(ink).text((q[0][2] - x0, (q[0][3] - r0) * LINE_HEIGHT + 1), q[0][1], fill=0, font=f_hk)
-        area.paste((210, 0, 45), mask=ink.resize(area.size, Image.NEAREST).point(lambda v: 255 if v < 150 else 0))
-        draw_ruler(area, (x0, x1, r0, r1), 4)
-        ImageDraw.Draw(area).text((40, area.height - 14), f"{n}: turn {turn:+g} scale {s:.3f}", fill=(200, 0, 0))
-        sheets.append(area)
-        dy = shift + (args.eye_row - up) * LINE_HEIGHT
-        print(f"{n}: frame --image <picture> --turn {turn:g} --scale {s:.3f} --dy {dy}   (upper eye row R{args.eye_row}, eyes at x {pts[0][0]:.0f}..{pts[-1][0]:.0f} before --dx)")
-    sheet = Image.new("RGB", (max(i.width for i in sheets), sum(i.height + 6 for i in sheets)), (60, 60, 60))
-    y = 0
-    for i in sheets:
-        sheet.paste(i, (0, y))
-        y += i.height + 6
+    for h in found:
+        up = min(q["row"] for q in h["eyes"])
+        h["dy"] = h["shift"] + (11 - up) * LINE_HEIGHT  # the higher lash in R11; `frame --eye-row` moves it by whole rows
+        log["places"].append({k: h[k] for k in ("turn", "scale", "dy", "score", "eyes")})
+        n = len(log["places"])
+        fr = {"turn": h["turn"], "scale": h["scale"], "dx": 0, "dy": h["shift"]}
+        put = [{k: [frame_point(*p, im.size, fr) for p in v] for k, v in e.items()} for e in log["eyes"]]
+        span = put[1]["lid"][-1][0] - put[0]["lid"][0][0]
+        sizes_say = " ".join(f"{e['lid'][-1][0] - e['lid'][0][0]:.0f}" for e in put)
+        words = [f"{side}: {q['lash']} / {q['iris']}  lid {q['off']:.1f}  floor {q['drop']:+.0f}  width {q['wide']:+.0f}" for side, q in zip(("left", "right"), h["eyes"])]
+        print(f"{n}: turn {h['turn']:+g}  scale {h['scale']:.3f}  dy {h['dy']}  | lids {sizes_say} dots wide, both {span:.0f} | " + " | ".join(words))
+        sheets.append(spot_panel(f_hk, im, fr, put, h["eyes"], f"{n}: turn {h['turn']:+g} scale {h['scale']:.3f}", words))
+    path.write_text(json.dumps(log, ensure_ascii=False, indent=1), encoding="utf-8")
+    cols = 2 if len(sheets) > 3 else 1
+    w, tall = max(i.width for i in sheets) + 6, [max(i.height for i in sheets[k:k + cols]) + 6 for k in range(0, len(sheets), cols)]
+    sheet = Image.new("RGB", (cols * w, sum(tall)), (60, 60, 60))
+    for k, i in enumerate(sheets):
+        sheet.paste(i, (k % cols * w, sum(tall[: k // cols])))
     sheet.save(args.out)
-    print(f"Saved overlay of the best {len(sheets)} -> {args.out}. The line-art shows the drawn eye, red is the lash: choose by looking, then weight and iris (vocabulary 3.1c)")
+    print(f"lid = mean distance of the lash from the lid; floor = iris floor below (+) or above (-) the drawn one; width = iris against the drawn one, all in dots.\n"
+          f"Saved {len(sheets)} places -> {args.out}, numbered in {path.name}. The numbers only sort: open the sheet and look at both eyes at real size.\n"
+          + ("Next: frame --spot ... --take N --why '...'" if args.move else "Next: eyespot --move N moves that size up and down; try other sizes or turns when no place looks right"))
+
+
+def spot_panel(font, im: Image.Image, fr: dict, put: list[dict], eyes: list[dict], name: str, words: list[str]) -> Image.Image:
+    """One place: the picture with the points that were read off (green) and the eyes (red), then the eyes alone at real size."""
+    pts = [p for e in put for p in e["lid"] + e["iris"]]
+    x0, x1 = int(min(x for x, _ in pts)) - 24, int(max(x for x, _ in pts)) + 24
+    r0, r1, k = max(0, min(q["row"] for q in eyes) - 1), max(q["row"] for q in eyes) + 3, 3
+    area = Image.blend(apply_frame(im, im.size, {**fr, "dx": fr["dx"] - x0, "dy": fr["dy"] - r0 * LINE_HEIGHT}, x1 - x0, r1 - r0, k), Image.new("RGB", ((x1 - x0) * k, (r1 - r0) * LINE_HEIGHT * k), "white"), 0.35)
+    ink, d = Image.new("L", (x1 - x0, (r1 - r0) * LINE_HEIGHT), 255), ImageDraw.Draw(area)
+    for side, q in enumerate(eyes):
+        for r, x, t in eye_tokens_at(font, q, side, r0):
+            ImageDraw.Draw(ink).text((x - x0, r * LINE_HEIGHT + 1), t, fill=0, font=font)
+    for e in put:
+        for v in (e["lid"], e["iris"]):
+            d.line([((x - x0) * k, (y - r0 * LINE_HEIGHT) * k) for x, y in v], fill=(0, 150, 60), width=2)
+    area.paste((210, 0, 45), mask=ink.resize(area.size, Image.NEAREST).point(lambda v: 255 if v < 150 else 0))
+    draw_ruler(area, (x0, x1, r0, r1 - 1), k)
+    out = Image.new("RGB", (area.width + ink.width + 12, area.height + 40), "white")
+    out.paste(area, (0, 40))
+    out.paste(ink.convert("RGB"), (area.width + 8, 40))
+    for i, t in enumerate((name, "   ".join(words))):
+        ImageDraw.Draw(out).text((4, 2 + i * LINE_HEIGHT), t, fill=(180, 0, 0), font=font)
+    return out
 
 
 def draw_ruler(im: Image.Image, box: tuple[int, int, int, int], k: int):
@@ -2923,9 +3951,18 @@ def region_panels(font, lines: list[str], picture: Image.Image, box: tuple[int, 
     return out
 
 
+CANVAS_DIR = Path()  # folder of the canvas in use, set in main()
+
+
+def picture_path(ref: str) -> str:
+    """A canvas may name its pictures relative to itself, or have moved together with them."""
+    near = [Path(ref), CANVAS_DIR / ref, CANVAS_DIR / Path(ref).name] if ref else []
+    return str(next((p for p in near if p.is_file()), ref or ""))
+
+
 def canvas_picture(state: dict, base: str) -> Image.Image:
     """The picture that lies under the canvas, remembering how many dots wide it is."""
-    ref = (state.get("image") if base == "color" else "") or state.get("lineart") or state.get("image")
+    ref = picture_path((state.get("image") if base == "color" else "") or state.get("lineart") or state.get("image"))
     if state.get("eye_box") or state.get("rotate") or state.get("dy"):
         im = prepare_reference_image(ref, rows=state["rows_count"], rotate=state.get("rotate", 0.0), eye_box=state.get("eye_box", ""),
                                      eye_lines=state.get("eye_lines", 2), target_eye_row=state.get("eye_row", -1), dy=state.get("dy", 0))[0].convert("RGB")
@@ -2934,6 +3971,131 @@ def canvas_picture(state: dict, base: str) -> Image.Image:
     im = Image.open(ref).convert("RGB")
     im.info["dots"] = im.width * state["rows_count"] * LINE_HEIGHT / im.height
     return im
+
+
+def dotless_gaps(widest: int = 1200) -> tuple[set[int], set[int]]:
+    """Gaps between two strokes, and gaps at the start of a row, that blanks alone can fill without a width dot."""
+    inside, lead = {0}, {0}
+    for wide in range(widest // 11 + 1):
+        for narrow in range(wide + 2):  # never two halfwidth blanks side by side, and none at the start of a row
+            inside.add(11 * wide + 5 * narrow)
+            if narrow <= wide:
+                lead.add(11 * wide + 5 * narrow)
+    return inside, lead
+
+
+FIT_TO_FACE = ("eyes", "jaw", "mouth")  # placed by eye, so `tidy` leaves them where they are
+LEANING = ("‘i,", "‘,", "/", "／", "＼", "`､")
+
+
+def tidy_rows(font, state: dict, parts: set[str], still: set[int] = frozenset()) -> dict[int, list[tuple[int, int, str]]]:
+    """
+    New places `{row: [(old x, new x, token)]}` that need fewer width dots. Strokes of `parts` move by 1 dot, leaning ones by up
+    to 2; everything else, locked ink and the rows in `still` stay. A stroke keeps its step from the same stroke one row above.
+    Both limits count from the place it was drawn at (`drawn_at`), so running this again does not carry a line away.
+    """
+    inside, lead = dotless_gaps()
+    out, above = {}, []
+    for r in range(int(state["rows_count"])):
+        row = sorted((int(x), t) for x, t in state["row_items"].get(str(r), []))
+        locks = state.get("locked_zones", {}).get(str(r), [])
+        drawn = {(x, t): x0 for x, t, x0 in state.get("drawn_at", {}).get(str(r), [])}
+        ways = {0: (0.0, 0, [])}  # shift of the last token -> (cost, where it ends, shifts so far)
+        for i, (x, t) in enumerate(row):
+            w = str_width(font, t)
+            free = (owner_of(state, r, x, t).partition(":")[0] in parts and r not in still
+                    and not any(x < b and x + w > a for a, b in locks))
+            reach = 0 if not free else 2 if t in LEANING else 1
+            near = [(new, old) for old, new, tok in above if tok == t and abs(old - x) <= 20] if free else []
+            now = {}
+            for d in {0} | {drawn.get((x, t), x) - x + k for k in range(-reach, reach + 1)} if free else (0,):
+                cost = 0.22 * abs(d) + (0.5 if abs(d) >= 2 else 0)
+                for new, old in near:
+                    off = abs((x + d - new) - (x - old))
+                    cost += 0.35 * off + (4 if off > 1 else 0)
+                for c, end, path in ways.values():
+                    gap = x + d - end
+                    if gap < 0:
+                        c += 9 if gap < -1 else 2
+                    elif gap not in (inside if i else lead):
+                        c += 1
+                    if d not in now or c + cost < now[d][0]:
+                        now[d] = (c + cost, x + d + w, path + [d])
+            ways = now
+        best = min(ways.values(), key=lambda q: q[0])[2]
+        above = [(x, x + d, t) for (x, t), d in zip(row, best)]
+        if row:
+            out[r] = above
+    return out
+
+
+def tidy_canvas(f_hk, f_msp, state: dict, parts: set[str]) -> tuple[dict, dict]:
+    """The canvas with its strokes on places that need fewer width dots, and what changed. Rows where a line would get less even stay as they were."""
+    def look(st):
+        lines = assemble_canvas_rows(f_hk, f_msp, st)[0]
+        steady = steady_report(f_hk, lines)
+        dots = [len(re.findall("[.:]", ln)) - sum(len(re.findall("[.:]", t)) for _, t in st["row_items"].get(str(r), [])) for r, ln in enumerate(lines)]
+        rough = {(k, w[0], w[1]) for k, found in (("jump", one_dot_report(f_hk, lines)["wobbles"]), ("slide", steady["slides"])) for w in found}
+        return lines, dots, rough
+
+    lines, dots, rough = look(state)
+    still, new = set(), state
+    for _ in range(8):
+        new = json.loads(json.dumps(state))
+        moved = 0
+        for r, items in tidy_rows(f_hk, state, parts, still).items():
+            to = {(old, t): x for old, x, t in items}
+            moved += sum(a != b for a, b, _ in items)
+            new["row_items"][str(r)] = [[x, t] for _, x, t in items]
+            drawn = {(x, t): x0 for x, t, x0 in state.get("drawn_at", {}).get(str(r), [])}
+            new.setdefault("drawn_at", {})[str(r)] = [[x, t, drawn.get((old, t), old)] for old, x, t in items if drawn.get((old, t), old) != x]
+            new.setdefault("owner", {})[str(r)] = [[to[x, t], t, p] for x, t, p in state.get("owner", {}).get(str(r), []) if (x, t) in to]
+        lines2, dots2, rough2 = look(new)
+        worse = {r for r in range(len(dots)) if dots2[r] > dots[r]}
+        worse |= {r + i for k, r, x in rough2 if not any(k == a and r == b and abs(x - c) <= 3 for a, b, c in rough) for i in (-1, 0, 1)}
+        if not worse - still:
+            break
+        still |= worse
+    return new, {"before": lines, "after": lines2, "dots": (sum(dots), sum(dots2)), "rough": (len(rough), len(rough2)), "moved": moved, "still": sorted(still)}
+
+
+def cmd_tidy(args):
+    f_hk, f_msp = load_fonts()
+    state = load_state(args.file)
+    names = {p.partition(":")[0] for row in state.get("owner", {}).values() for _, _, p in row}
+    if args.part:
+        parts = {p.strip().partition(":")[0] for p in args.part.split(",")}
+        if parts & set(FIT_TO_FACE) or not parts <= set(PARTS):
+            raise SystemExit(f"--part takes any of {', '.join(p for p in PARTS if p not in FIT_TO_FACE)}: eyes, jaw and mouth are placed by eye")
+    else:  # what is still open; a part that was finished or reviewed is only touched when it is named
+        parts = {p for p in names - set(FIT_TO_FACE) if p not in state.get("done", {}) or part_open(state, p)}
+    if not parts & names:
+        raise SystemExit("Nothing to move: no open part on this canvas. Name a finished one with --part (it has to be answered and reviewed again)")
+    was = {p: {r["id"] for r, _ in part_faults(f_hk, state, p)} for p in parts & names if p in steps()["parts"]}
+    new, rep = tidy_canvas(f_hk, f_msp, state, parts)
+    print(f"{', '.join(sorted(parts & names))}: width dots {rep['dots'][0]} -> {rep['dots'][1]}, {rep['moved']} stroke(s) moved by 1-2 dots | "
+          f"jumps and slides {rep['rough'][0]} -> {rep['rough'][1]}" + (f" | rows left alone: {', '.join(map(str, rep['still']))}" if rep["still"] else ""))
+    if rep["dots"][1] >= rep["dots"][0]:
+        print("Nothing saved: no place needs fewer dots.")
+        return
+    for p, old in was.items():
+        broke = {r["id"] for r, _ in part_faults(f_hk, new, p)} - old
+        if broke:
+            raise SystemExit(f"{REFUSED}`{p}` would break {', '.join(sorted(broke))}. Give the other parts with --part")
+    if args.out:
+        for name in ("before", "after"):
+            sheet = Image.new("RGB", (max(str_width(f_hk, ln) for ln in rep["before"] + rep["after"]) + 20, len(rep[name]) * LINE_HEIGHT + 20), "white")
+            for r, ln in enumerate(rep[name]):
+                ImageDraw.Draw(sheet).text((10, 10 + r * LINE_HEIGHT + 1), ln, fill="black", font=f_hk)
+            sheet.save(str(Path(args.out).with_suffix(f".{name}.png")))
+            print(f"{name}: {Path(args.out).with_suffix(f'.{name}.png')}")
+    if not args.save:
+        print("Nothing saved. Open both pictures at real size; if the lines look no worse, run it again with --save.")
+        return
+    save_state(args.file, new)
+    print(f"Saved {args.file}")
+    for p in sorted(p for p in parts & names if state.get("done", {}).get(p) and not part_open(state, p) and part_open(new, p)):
+        print(f"  `{p}` was finished and moved: run `done {p}` again, then the review")
 
 
 def owner_of(state: dict, row, x: int, tok: str) -> str:
@@ -2955,18 +4117,19 @@ def cmd_canvas(args):
             "dy": args.dy,
             "rotate": args.rotate,
             "pure_lineart_stage": not args.shaded,
+            "soft_dots": True,
             "row_items": {},
             "clean_zones": {},
             "locked_zones": {},
         }
         cpath.parent.mkdir(parents=True, exist_ok=True)
-        cpath.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        save_state(cpath, state)
         print(f"Initialized AA canvas ({args.rows} rows, dy={args.dy:+d}px, pure_stage={not args.shaded}) -> {cpath}")
         return
 
     if not cpath.exists():
         raise FileNotFoundError(f"Canvas file not found: {cpath}")
-    state = json.loads(cpath.read_text(encoding="utf-8"))
+    state = load_state(cpath)
     state.setdefault("locked_zones", {})
     state.setdefault("clean_zones", {})
 
@@ -3000,7 +4163,7 @@ def cmd_canvas(args):
         if args.clear:
             state["locked_zones"] = {}
             state["locked_pins"] = {}
-            cpath.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+            save_state(cpath, state)
             print(f"Cleared all locked_zones in {cpath.name}")
             return
         added = 0
@@ -3043,13 +4206,13 @@ def cmd_canvas(args):
         missing = record_lock_pins(f_hk, state, approved)
         if missing:
             raise ValueError(f"Cannot pin locked tokens: row(s) {missing} of the approved text do not match the canvas (+/-2d)")
-        cpath.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        save_state(cpath, state)
         print(f"Applied {added} lock entry/entries on {cpath.name}: {state['locked_zones']}")
         return
 
     if args.sub == "audit":
         lines, shifts = assemble_canvas_rows(f_hk, f_msp, state)
-        ref_path = state.get("lineart") or state.get("image")
+        ref_path = picture_path(state.get("lineart") or state.get("image"))
         dist_map = None
         nb_W, nb_H = 600, len(lines) * LINE_HEIGHT
         if ref_path and Path(ref_path).exists():
@@ -3215,7 +4378,7 @@ def cmd_canvas(args):
         if "pure_lineart_stage" in patch:
             state["pure_lineart_stage"] = bool(patch["pure_lineart_stage"])
 
-        cpath.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        save_state(cpath, state)
         lines, shifts = assemble_canvas_rows(f_hk, f_msp, state)
         changed = [r for r in range(len(lines)) if r >= len(before_lines) or lines[r] != before_lines[r]]
         print(
@@ -3230,7 +4393,7 @@ def cmd_canvas(args):
             print(f"  [ALIGN-SHIFT] {sw}")
         print_one_dot(f_hk, lines, changed)
         if state.get("eyes") and set(parts) & {"eyes", "jaw", "mouth"}:
-            print_face(f_hk, lines, parse_eyes(*state["eyes"]))
+            print_face(f_hk, lines, parse_eyes(*state["eyes"]), state.get("face_shares"))
         return
 
     if args.sub == "clear":
@@ -3251,8 +4414,21 @@ def cmd_canvas(args):
             if str(r) in state["row_items"]:
                 state["row_items"][str(r)] = left
                 state.setdefault("owner", {})[str(r)] = [o for o in state.get("owner", {}).get(str(r), []) if [o[0], o[1]] in left]
-        cpath.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        save_state(cpath, state)
         print(f"Removed {len(gone)} token(s) from {cpath.name}: " + " ".join(t for _, t in gone)[:200])
+        return
+
+    if args.sub == "spots":
+        row = state["row_items"].get(str(args.row), [])
+        at = [i for i, (x, _) in enumerate(row) if x == args.x]
+        if not at:
+            raise SystemExit(f"R{args.row:02d} has nothing at x={args.x}; it holds " + ", ".join(f"{t}@{x}" for x, t in row))
+        for d in sorted(range(-args.reach, args.reach + 1), key=abs):
+            tried = json.loads(json.dumps(state))
+            tried["row_items"][str(args.row)][at[0]][0] += d
+            line = assemble_canvas_rows(f_hk, f_msp, tried)[0][args.row]
+            print(f"  x={args.x + d:<4} ({d:+d}d) {len(re.findall('[.:]', line.lstrip('.')))} dot(s)  {line.strip(' 　')}")
+        print("Nothing saved. Take the fewest dots within 1d on an upright, 2d on a diagonal, and put the new x into the patch.")
         return
 
     if args.sub == "zoom":
@@ -3262,11 +4438,20 @@ def cmd_canvas(args):
         picture, scale, out_p = canvas_picture(state, args.base), args.scale, Path(args.out)
         cx0, cx1, box = x0, x1, (x0, x1, r0, r1)
         sheets = [("now", region_panels(f_hk, lines, picture, box, scale))]
-        if args.try_json:  # variants of this region, drawn without touching the canvas
-            for name, rows in json.loads(Path(args.try_json).read_text(encoding="utf-8")).items():
+        if args.try_json:  # variants of this region, or a whole patch, drawn without touching the canvas
+            tries = json.loads(Path(args.try_json).read_text(encoding="utf-8"))
+            patch = "rows" in tries
+            for name, rows in ({"patch": tries["rows"]} if patch else tries).items():
                 trial = json.loads(json.dumps(state))
                 for r, items in rows.items():
-                    keep = [[x, t] for x, t in state["row_items"].get(r, []) if x + str_width(f_hk, t) <= x0 or x >= x1]
+                    if patch:  # as `canvas set` would do it: out with what this part had here, everything else stays
+                        keep = [[x, t] for x, t in state["row_items"].get(r, []) if not args.part or owner_of(state, r, x, t) != args.part]
+                        for x, t in items:
+                            for a, u in keep:
+                                if x < a + str_width(f_hk, u) - 1 and x + str_width(f_hk, t) - 1 > a:
+                                    print(f"  [OVERLAP] R{int(r):02d} {t!r} at x={x} lies on {u!r} (x={a}) of `{owner_of(state, r, a, u) or 'no part'}`")
+                    else:
+                        keep = [[x, t] for x, t in state["row_items"].get(r, []) if x + str_width(f_hk, t) <= x0 or x >= x1]
                     trial["row_items"][r] = sorted(keep + [[int(x), t] for x, t in items], key=lambda p: p[0])
                     odd = [t for _, t in items if unknown_pairs(t)]
                     if odd:
@@ -3299,11 +4484,11 @@ def cmd_canvas(args):
             print_one_dot(f_hk, lines)
             print_new_shapes(lines, state.get("new_shapes", {}))
         if state.get("eyes"):
-            print_face(f_hk, lines, parse_eyes(*state["eyes"]))
+            print_face(f_hk, lines, parse_eyes(*state["eyes"]), state.get("face_shares"))
         report, open_ = check_report(f_hk, state)
         rep_path = out_aa.with_suffix(".check.md")
         rep_path.write_text(report, encoding="utf-8")
-        print(f"Check list -> {rep_path}: " + ("complete" if not open_ else "NOT FINISHED, say so to the user\n  " + "\n  ".join(open_)))
+        print(f"Check list -> {rep_path}: " + ("complete for " + ", ".join(p for p in steps()["parts"] if p not in state.get("skipped", {})) + " only; look at the rest at 1x yourself" if not open_ else "NOT FINISHED, say so to the user\n  " + "\n  ".join(open_)))
         if args.out_white:
             white = Image.new("RGB", (max(str_width(f_hk, ln) for ln in lines) + 20, len(lines) * LINE_HEIGHT + 24), (255, 255, 255))
             wd = ImageDraw.Draw(white)
@@ -3316,8 +4501,8 @@ def cmd_canvas(args):
             # Delegate to cmd_check for comprehensive report + preview
             chk_ns = argparse.Namespace(
                 aa=str(out_aa),
-                image=state.get("image") or state.get("lineart") or "",
-                lineart=state.get("lineart") or "",
+                image=picture_path(state.get("image") or state.get("lineart")),
+                lineart=picture_path(state.get("lineart")),
                 crop_top=0,
                 crop_bottom=0,
                 crop_left=0,
@@ -3700,24 +4885,29 @@ def main():
     p_phs.add_argument("--out", required=True)
     p_phs.set_defaults(func=cmd_phase)
 
-    p_spt = sub.add_parser("eyespot", help="Turn, size and row position at which both eyelids can be drawn well")
-    p_spt.add_argument("--lineart", required=True, help="Line-art, or the picture itself when there is none")
-    p_spt.add_argument("--lid-l", required=True, help="Upper eyelid of the screen-left eye, left to right, in picture pixels: 'x:y,x:y,...' (6-10 points)")
-    p_spt.add_argument("--floor-l", required=True, help="Lowest point of its iris: 'x:y'")
-    p_spt.add_argument("--lid-r", required=True)
-    p_spt.add_argument("--floor-r", required=True)
-    p_spt.add_argument("--turns", default="-6,-3,0,3,6", help="Degrees, + clockwise. Start with 0; use --turns=-12,... when the first value is negative")
-    p_spt.add_argument("--scales", default="", help="'low,high,step' in dots per picture pixel (default: eyes 38 to 60 dots wide)")
-    p_spt.add_argument("--eye-row", type=int, default=11, help="Upper row the higher eye should get in the printed `frame` line")
-    p_spt.add_argument("--top", type=int, default=4)
-    p_spt.add_argument("--out", required=True, help="PNG of the best places, lash over line-art")
+    p_spt = sub.add_parser("eyespot", help="Size, height and turn at which both whole eyes can be drawn well")
+    p_spt.add_argument("--image", default="", help="The picture (or its line-art)")
+    p_spt.add_argument("--lid-l", default="", help="Upper lid of the screen-left eye along the MIDDLE of the dark lash band, left to right, in picture pixels: 'x:y,x:y,...' (6-10 points)")
+    p_spt.add_argument("--iris-l", default="", help="Its iris: left edge, lowest point, right edge: 'x:y,x:y,x:y'")
+    p_spt.add_argument("--lid-r", default="")
+    p_spt.add_argument("--iris-r", default="")
+    p_spt.add_argument("--turns", default="0", help="Degrees, + clockwise. Start with 0; use --turns=-6,-3 when the first value is negative")
+    p_spt.add_argument("--scales", default="", help="'low,high,step' in dots per picture pixel (default: the wider lid from 38 to 76 dots)")
+    p_spt.add_argument("--move", type=int, default=0, metavar="N", help="Take the size and turn of place N and show it moved up and down in steps of 2 dots")
+    p_spt.add_argument("--save", required=True, help="spots.json: every place looked at, numbered; `frame --spot` reads it")
+    p_spt.add_argument("--top", type=int, default=6)
+    p_spt.add_argument("--out", required=True, help="PNG of the places, whole eyes over the picture and at real size")
     p_spt.set_defaults(func=cmd_eyespot)
 
     p_frm = sub.add_parser("frame", help="Put the picture on the canvas: colour, line-art and grid at the chosen turn, size and place")
-    p_frm.add_argument("--image", required=True)
+    p_frm.add_argument("--spot", default="", help="spots.json of `eyespot`: size, turn and height come from the place that is taken")
+    p_frm.add_argument("--take", type=int, default=0, metavar="N", help="Number of that place")
+    p_frm.add_argument("--why", default="", help="What was seen on the sheets: why this size and height and no other")
+    p_frm.add_argument("--eye-row", type=int, default=-1, help="With --spot: row of the higher lash (whole rows only, default 11)")
+    p_frm.add_argument("--image", default="", help="Without --spot: a canvas framed this way refuses eyes")
     p_frm.add_argument("--lineart", default="", help="Line-art of the same picture; drawn out of the colours when missing")
     p_frm.add_argument("--turn", type=float, default=0.0, help="Degrees, + clockwise")
-    p_frm.add_argument("--scale", type=float, required=True, help="Dots per picture pixel")
+    p_frm.add_argument("--scale", type=float, default=0.0, help="Dots per picture pixel")
     p_frm.add_argument("--dx", type=float, default=0.0)
     p_frm.add_argument("--dy", type=float, default=0.0)
     p_frm.add_argument("--cols", type=int, default=0, help="Canvas width in dots (default: right edge of the picture)")
@@ -3746,9 +4936,19 @@ def main():
 
     p_str = sub.add_parser("strand", help="Plan hair strands through a few bend points with the diary's stroke joints")
     p_str.add_argument("points", nargs="+", help="One strand each: 'x,row x,row ...' (x in dots, row may be fractional), top to bottom")
+    p_str.add_argument("--curve", action="store_true", help="Join the bend points with one soft curve instead of straight pieces")
     p_str.add_argument("--file", default="", help="Canvas to compare with: strokes that would touch other ink are listed")
     p_str.add_argument("--out-patch", default="", help="Write a patch for `canvas set --patch-json`")
     p_str.set_defaults(func=cmd_strand)
+
+    p_lin = sub.add_parser("line", help="Draw long source lines with the diary's own pieces: up to three ways each (A keeps one glyph for several rows where the line is steep, B and C follow it more closely)")
+    p_lin.add_argument("points", nargs="+", help="One line each: 'x,row x,row ...' (x in dots, row may be fractional) in the order the pen runs; it is pulled onto the line-art")
+    p_lin.add_argument("--file", required=True, help="Canvas .json (its line-art is followed)")
+    p_lin.add_argument("--part", default="", help="Part these lines belong to: its old strokes on the same path are taken out and the rest of its rows is kept in the patch")
+    p_lin.add_argument("--use", default="", help="One letter per line, for example A,C,B (default: A for all)")
+    p_lin.add_argument("--out", default="", help="Picture with the source line and every way to draw it")
+    p_lin.add_argument("--out-patch", default="", help="Write the chosen ways as a patch for `canvas set --patch-json`")
+    p_lin.set_defaults(func=cmd_line)
 
     p_sug = sub.add_parser("suggest", help="Bitmap-match all safe Shift-JIS glyphs/idioms against a line-art cell window")
     p_sug.add_argument("--lineart", required=True)
@@ -3829,13 +5029,33 @@ def main():
     c_set.add_argument("--force-unlock", action="store_true", help="Explicitly allow modifying locked_zones")
     c_set.set_defaults(func=cmd_canvas)
 
+    c_spt = cnv_sub.add_parser("spots", help="Try one glyph a few dots to each side and count the width dots each place needs (saves nothing)")
+    c_spt.add_argument("--file", required=True)
+    c_spt.add_argument("--row", type=int, required=True)
+    c_spt.add_argument("--x", type=int, required=True, help="Where the glyph stands now")
+    c_spt.add_argument("--reach", type=int, default=2)
+    c_spt.set_defaults(func=cmd_canvas)
+
+    c_adp = cnv_sub.add_parser("adopt", help="Take a canvas into use again that was changed outside this tool; clears its answers and reviews")
+    c_adp.add_argument("--file", required=True)
+    c_adp.add_argument("--why", required=True, help="What was changed and why; the user sees it in the check list")
+    c_adp.set_defaults(func=cmd_adopt)
+
+    c_tdy = cnv_sub.add_parser("tidy", help="Move finished strokes by 1-2 dots to places that need no width dot; eyes, jaw and mouth stay")
+    c_tdy.add_argument("--file", required=True)
+    c_tdy.add_argument("--part", default="", help="Parts to move, 'hair,body'; default: every part that is not finished yet")
+    c_tdy.add_argument("--out", default="", help="Write <name>.before.png and <name>.after.png at real size")
+    c_tdy.add_argument("--save", action="store_true", help="Keep the new places; without it nothing is saved")
+    c_tdy.set_defaults(func=cmd_tidy)
+
     c_zm = cnv_sub.add_parser("zoom")
     c_zm.add_argument("--file", required=True)
     c_zm.add_argument("--rows", required=True, help="'r0,r1' 0-based inclusive row range to zoom")
     c_zm.add_argument("--x", required=True, help="'x0,x1' dot range to zoom")
     c_zm.add_argument("--scale", type=int, default=3)
     c_zm.add_argument("--base", choices=["lineart", "color"], default="lineart", help="Picture under the AA")
-    c_zm.add_argument("--try", dest="try_json", default="", help="JSON {'name': {'15': [[x, tok], ...]}}: draw variants of this region below the current one, without saving")
+    c_zm.add_argument("--try", dest="try_json", default="", help="JSON {'name': {'15': [[x, tok], ...]}}: draw variants of this region below the current one, without saving. A patch file for `canvas set` works too")
+    c_zm.add_argument("--part", default="", help="With a patch file in --try: the part or layer it would replace")
     c_zm.add_argument("--out", required=True)
     c_zm.set_defaults(func=cmd_canvas)
 
@@ -3874,9 +5094,11 @@ def main():
             p_stp.add_argument("--why", required=True)
         if name == "done":
             p_stp.add_argument("--answer", action="append", default=[], help="'J8=R17 ＞　 __ 　＜ => what you see'")
+            p_stp.add_argument("--from", dest="from_file", help="The same, one per line in a UTF-8 text file: use it when a shape holds a quote or a backtick")
         if name == "review":
             p_stp.add_argument("--by", required=True, help="Who looked: 'aa-reviewer', 'another chat', a person")
             p_stp.add_argument("--verdict", action="append", default=[], help="'J8=ok R17 <shape> => what you see' or 'J8=fix R17 <shape> => what to change'; without it, draws the picture and asks")
+            p_stp.add_argument("--from", dest="from_file", help="The same, one per line in a UTF-8 text file: use it when a shape holds a quote or a backtick")
         if name == "report":
             p_stp.add_argument("--out", default="")
         p_stp.set_defaults(func=func)
@@ -3885,6 +5107,7 @@ def main():
     p_fac.add_argument("--file", required=True, help="Canvas .json (remembers the eyes) or an AA .txt")
     p_fac.add_argument("--eye-l", default="", help="Screen-left eye: 'x0,x1,lower_row'")
     p_fac.add_argument("--eye-r", default="", help="Screen-right eye: 'x0,x1,lower_row'")
+    p_fac.add_argument("--src", default="", help="Heights in the source picture, any scale: 'bottom of the irises,nose tip,middle of the mouth,chin tip'. Kept in the canvas")
     p_fac.set_defaults(func=cmd_face)
 
     p_prt = sub.add_parser("parts", help="Glyph clusters the artist's finished faces use around the eyes, as canvas X positions")
@@ -3916,7 +5139,24 @@ def main():
     p_chk.add_argument("--out", default="")
     p_chk.set_defaults(func=cmd_check)
 
+    p_align = sub.add_parser("align", help="Slide the glyph runs of a finished AA onto even lines, without changing one glyph")
+    p_align.add_argument("--aa", required=True)
+    p_align.add_argument("--out", required=True)
+    p_align.add_argument("--lineart", default="", help="Source lines framed to the same box as the picture (W x rows*18, any zoom)")
+    p_align.add_argument("--width", type=int, default=0, help="Dots across the line art (default: the widest row)")
+    p_align.add_argument("--keep", default="", help="Runs that must not move, 'r0..r1:x0..x1;...' (eyes, mouth, small ornaments)")
+    p_align.add_argument("--clean", default="", help="Skin where no width dot may stand, 'r0..r1:x0..x1;...'")
+    p_align.add_argument("--reach", type=int, default=3, help="How far a run may slide")
+    p_align.add_argument("--moves", action="store_true", help="List every move")
+    p_align.set_defaults(func=cmd_align)
+
     args = ap.parse_args()
+    if getattr(args, "file", None):
+        global CANVAS_DIR
+        CANVAS_DIR = Path(args.file).resolve().parent
+    if getattr(args, "from_file", None):  # shapes hold quotes and backticks that a shell would eat
+        given = [ln.strip() for ln in Path(args.from_file).read_text(encoding="utf-8-sig").splitlines() if ln.strip()]
+        setattr(args, "answer" if hasattr(args, "answer") else "verdict", given)
     args.func(args)
 
 

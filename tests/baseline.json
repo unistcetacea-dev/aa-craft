@@ -1,22 +1,22 @@
 {
  "다이어리": {
   "works": 24,
-  "links": 7370,
-  "within3": 78.25,
+  "links": 7314,
+  "within3": 81.36,
   "within1": 87.39,
   "form_flags_per_work": 5.96
  },
  "비교작 1": {
   "works": 24,
-  "links": 7673,
-  "within3": 81.47,
+  "links": 7602,
+  "within3": 84.25,
   "within1": 93.14,
   "form_flags_per_work": 13.92
  },
  "비교작 2": {
   "works": 24,
-  "links": 7381,
-  "within3": 78.42,
+  "links": 7315,
+  "within3": 81.74,
   "within1": 93.45,
   "form_flags_per_work": 14.12
  }

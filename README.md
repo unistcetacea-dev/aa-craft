@@ -12,36 +12,36 @@
 ## 지금 어디까지 되나
 
 - 톤을 넣기 전 **1차 선화**까지 해 보았습니다. 톤(2차)은 규칙만 있고 끝까지 그려 본 그림이 없습니다.
-- 턱, 머리, 가슴선은 `읽기 → 고르기 → 그리기 → 답하기 → 검수`를 거치지 않으면 다음으로 넘어가지 못합니다.
-- 손과 눈은 아직 글로 된 규칙이 많아 건너뛸 수 있습니다. 확정 규칙 35개 가운데 14개가 그렇습니다.
+- 눈은 그림을 키우고 줄이고 옮겨 본 자리에만 그릴 수 있고, 다른 사람이 통과시켜야 다음으로 넘어갑니다. 턱, 머리, 가슴선은 `읽기 → 고르기 → 그리기 → 답하기 → 검수`를 거치지 않으면 다음으로 넘어가지 못합니다.
+- 손은 아직 글로 된 규칙이 많아 건너뛸 수 있습니다. 확정 규칙 42개 가운데 11개가 그렇습니다.
 - 완벽한 그림은 아직 없습니다. `cases/`에 잘 안 된 것과 버린 안도 그대로 적어 두었습니다.
-- 이 저장소만 받은 새 대화에서 처음부터 그려 보는 시험은 아직 하지 않았습니다.
+- 이 저장소만 받은 쪽이 처음부터 그려 보는 시험은 한 번 했습니다. 결과는 [ROADMAP.md](ROADMAP.md)에 있습니다.
 
 ## 설치
 
-Python 3.9 이상과 Pillow가 필요합니다. 글꼴은 [HeadKasen](https://github.com/Da1eth/HeadKasen)이 들어 있어 따로 깔지 않아도 됩니다.
+Python 3.9 이상과 Pillow가 필요합니다. 어느 쪽으로 깔든 이것은 직접 깔아야 합니다. 글꼴은 [HeadKasen](https://github.com/Da1eth/HeadKasen)이 들어 있어 따로 깔지 않아도 됩니다.
 
 ```bash
 pip install Pillow
-git clone https://github.com/unistcetacea-dev/aa-craft.git
 ```
 
-**Claude Code**: 스킬과 검수자를 제 폴더에 복사합니다.
+**Claude Code**: 대화창에 아래 한 줄을 넣으면 스킬, 검수자, 훅이 함께 깔립니다. 저장소를 따로 받지 않아도 됩니다.
 
-```bash
-mkdir -p ~/.claude/skills ~/.claude/agents
-cp -r aa-craft/skills/aa-maker ~/.claude/skills/
-cp aa-craft/agents/aa-reviewer.md ~/.claude/agents/
+```text
+/plugin install aa-craft --marketplace unistcetacea-dev/aa-craft
 ```
+
+2.1.275보다 낮은 버전에서는 `/plugin marketplace add unistcetacea-dev/aa-craft` 다음에 `/plugin install aa-craft@aa-craft`를 넣습니다. 새 버전은 터미널에서 `claude plugin update aa-craft@aa-craft`로 받습니다. 예전에 `~/.claude/skills/aa-maker`로 복사해 두었다면 지워 주세요. 그대로 두면 옛 스킬과 새 스킬이 함께 뜹니다.
 
 **Antigravity**:
 
 ```bash
+git clone https://github.com/unistcetacea-dev/aa-craft.git
 agy plugin validate --strict ./aa-craft
 agy plugin install ./aa-craft
 ```
 
-[Agent Skills](https://agentskills.io) 규격을 쓰는 다른 도구에서는 `skills/aa-maker` 폴더를 그 도구의 `skills/` 폴더에 넣으면 됩니다.
+[Agent Skills](https://agentskills.io) 규격을 쓰는 다른 도구에서는 저장소를 받아 `skills/aa-maker` 폴더를 그 도구의 `skills/` 폴더에 넣으면 됩니다.
 
 ## 쓰기
 
@@ -62,8 +62,12 @@ python skills/aa-maker/scripts/aa_tool.py check --aa draft.txt --out preview.png
 - `skills/aa-maker/resources/`: 부위별 번호 규칙과 고를 모양, 다이어리 조각, 글꼴
 - `skills/aa-maker/scripts/aa_tool.py`: 자리 잡기, 그리기, 검사, 그림 만들기 도구
 - `agents/aa-reviewer.md`: 그리지 않은 쪽에서 보는 검수자
+- `hooks/`: Claude Code에서만 도는 훅. 캔버스 파일을 손으로 고치는 것을 막고, 확인표가 미완성인데 그 말을 빼고 끝내려 하면 한 번 되돌립니다
+- `.claude-plugin/`, `.antigravity-plugin/`: 플러그인으로 깔 때 쓰는 정보
 - `cases/`: 그림마다 무엇을 하고 무엇이 안 되었는지
 - `tests/regress.py`: 고친 뒤 돌리는 검사 (`python tests/regress.py`)
+- `tests/hair_gap.py`: 그림의 머리를 다이어리와 견주는 숫자 (`python tests/hair_gap.py 그림.txt`)
+- `ROADMAP.md`: 머리를 계속 고쳐 가는 계획과 공유 시험 결과
 
 ## 라이선스와 출처
 

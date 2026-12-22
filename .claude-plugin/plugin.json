@@ -1,8 +1,12 @@
 {
   "name": "aa-craft",
-  "version": "0.1.0",
-  "description": "East Asian line-art ASCII Art (2ch / Yaruo / TunaGround AA) authoring, rendering, and ink-dot alignment QA toolkit for the HeadKasen font.",
+  "version": "0.2.0",
+  "description": "Draws and checks East Asian line-art ASCII art (Shift-JIS, 2ch / Yaruo / TunaGround) from a picture, in the HeadKasen font. Needs Python 3.9+ and Pillow.",
   "author": {
     "name": "Terazine AA Craft"
-  }
+  },
+  "homepage": "https://github.com/unistcetacea-dev/aa-craft",
+  "repository": "https://github.com/unistcetacea-dev/aa-craft",
+  "license": "MIT",
+  "keywords": ["ascii-art", "shift-jis", "yaruo", "line-art"]
 }
