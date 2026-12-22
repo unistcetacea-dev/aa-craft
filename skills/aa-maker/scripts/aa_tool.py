@@ -794,6 +794,9 @@ STROKE_TURN = {
     ("＼", "‘,"): (13, .008), ("＼", "`､"): (15, .011), ("‘,", "＼"): (11, .017),
     ("`､", "|"): (10, .039), ("‘i,", "|"): (10, .038), ("`､", "‘,"): (8, .042), ("八", "‘,"): (12, .010), ("八", "`､"): (14, .007),
 }
+# Strokes that do not join, from the artist: a halfwidth `ﾉ` goes on in `／`, never in `/`. (upper, lower) -> X of the `／` that
+# takes the place of the `/`, counted from the `ﾉ`. In the 309 works `ﾉ` runs on into `／` 293 times, usually at -16 to -19.
+NO_JOIN = {("ﾉ", "/"): -18, ("/", "ﾉ"): 6}
 # Gentle curves: groups that cross 28-59 dots in one row, for hair and cloth that flows sideways. `FLOW_NEXT` = (upper, lower,
 # gap between the end of the upper and the start of the lower one, share); measured in the same 268 works. A pair that is not
 # listed joins end to end (0). The bands `_ -=ﾆ￣` overlap instead.
@@ -918,6 +921,23 @@ def steady_report(font: ImageFont.FreeTypeFont, lines: list[str]) -> dict:
                 if upright(b) not in (upright(a), upright(c)):
                     out["blips"].append((r, x, b, a))
     return {k: sorted(v) for k, v in out.items()}
+
+
+def broken_joins(font: ImageFont.FreeTypeFont, lines: list[str]) -> list[tuple[int, int, str, str, int]]:
+    """
+    (row of the lower glyph, its x, upper, lower, X for a `／` in place of the `/`) where one line runs through a pair of NO_JOIN.
+    Quiet when the ends lie more than 4 dots apart (6 in a line of four rows and more, which is surely one line), when either stroke goes on in a nearer one, and for `_ﾉ`, which closes a bowl.
+    """
+    out = []
+    for run in stroke_chains(font, lines):
+        for (r, x, a), (_, z, b) in zip(run, run[1:]):
+            if (a, b) in NO_JOIN and abs(z + stroke_ends(font, b)[0] - x - stroke_ends(font, a)[1]) <= (6 if len(run) >= 4 else 4):
+                at = r if a == "ﾉ" else r + 1
+                mark = x if a == "ﾉ" else z
+                before = next((c for c, cx in zip(lines[at], glyph_starts(font, lines[at])) if cx + str_width(font, c) == mark), "")
+                if before not in ("_", "＿"):
+                    out.append((r + 1, z, a, b, max(0, mark + NO_JOIN[a, b])))
+    return sorted(out)
 
 
 def flow_steps(font: ImageFont.FreeTypeFont) -> dict:
@@ -1209,7 +1229,9 @@ def fit_line(font, path, pieces, count: int = 3) -> list[list[tuple[int, int, st
                 for total, plan in best.values():
                     r0, x0, t0 = plan[-1]
                     extra = 0.0
-                    if r == r0 + 1 and upright(t) == upright(t0) == "|":  # an upright stays in its column, whatever the path does
+                    if r == r0 + 1 and (t0, t) in NO_JOIN:
+                        extra = 9.0
+                    elif r == r0 + 1 and upright(t) == upright(t0) == "|":  # an upright stays in its column, whatever the path does
                         extra = 1.5 * abs(x + sum(stroke_ends(font, t)) / 2 - x0 - sum(stroke_ends(font, t0)) / 2)
                     elif r == r0 + 1 and t == t0 and (t, t) in STROKE_NEXT:  # a slash keeps the step it always takes
                         extra = 0.7 * max(0, abs(x - x0 - STROKE_NEXT[t, t][0]) - 1)
@@ -1429,6 +1451,10 @@ def print_one_dot(font: ImageFont.FreeTypeFont, lines: list[str], rows=None):
     for r, x, a, b, better in joints["off"]:
         if rows is None or r in rows or r - 1 in rows:
             print(f"  [JOIN] R{r:02d} {b!r} x={x} under {a!r}: the diary puts it at x={better} ({better - x:+d}d). Hint: skip if they are not one line")
+    for r, x, a, b, better in broken_joins(font, lines):
+        if rows is None or r in rows or r - 1 in rows:
+            print(f"  [JOIN] R{r:02d} {b!r} x={x} under {a!r}: halfwidth `ﾉ` does not join `/`, its partner is `／`. "
+                  f"Put `／` at x={better} in R{r if a == 'ﾉ' else r - 1:02d} instead of the `/`. Skip only if they are not one line")
 
 
 def glyph_starts(font: ImageFont.FreeTypeFont, line: str) -> list[int]:
@@ -2827,6 +2853,7 @@ def assemble_canvas_rows(f_hk, f_msp, state: dict) -> tuple[list[str], list[str]
 PARTS = ("eyes", "jaw", "mouth", "hair", "ear", "hands", "body", "bust", "ornament", "tone")
 TONE_FILL = re.compile(r"(?:[:;.][iｉ]|[iｉ][:;.]){2,}|(?:[.:;][ 　]?){4,}|:::|[ﾆニ]{2,}")  # shading; the bars of `_ -=ﾆ￣` are lines
 RULES_HOURS = 2  # after this long the rules are read again: a long session forgets them
+READ_STRETCH = 3000  # signs of printed rules that one read mark stands for
 
 
 def part_rules(part: str) -> str:
@@ -2846,7 +2873,8 @@ def rules_problem(state: dict, part: str) -> str:
     """Why this part may not be drawn yet; empty when its rules were read."""
     seen = state.get("rules_read", {}).get(part)
     if not seen:
-        return "its rules were not read on this canvas"
+        return ("its rules were printed, but the read marks inside the text were not handed in (--marks)" if part in state.get("rules_shown", {})
+                else "its rules were not read on this canvas")
     now = rules_stamp(part)
     if seen["sha"] != now["sha"]:
         return "its rules have changed since they were read"
@@ -2855,19 +2883,66 @@ def rules_problem(state: dict, part: str) -> str:
     return ""
 
 
+def mark_sha(part: str, mark: str) -> str:
+    return hashlib.sha256(f"{part} {mark}".encode("utf-8")).hexdigest()[:12]
+
+
+def with_read_marks(text: str) -> tuple[str, list[str]]:
+    """The text with a random word in every stretch of about READ_STRETCH signs, the last one at its very end."""
+    lines, size = text.split("\n"), max(1, math.ceil(len(text) / READ_STRETCH))
+    ends, total = [], 0
+    for ln in lines:
+        total += len(ln) + 1
+        ends.append(total)
+    free = [i for i, ln in enumerate(lines) if i and re.match(r"\s*(?:- |\d+\. |[A-Z]\d+ \[|===)", ln)]  # never inside a table or a drawing
+    spots = []
+    for k in range(size - 1):
+        near = [i for i in free if k * total / size <= ends[i - 1] < (k + 1) * total / size]
+        if near:
+            spots.append(random.SystemRandom().choice(near))
+    spots.append(len(lines))
+    marks = ["".join(random.SystemRandom().choice(c) for c in ("bdfgklmnprstvz", "aeiou", "bdfgklmnprstvz", "aeiou", "klmnrst")) for _ in spots]
+    out = []
+    for i in range(len(lines) + 1):
+        out += [f"[read mark {k} of {len(spots)}: {marks[k - 1]}]" for k, at in enumerate(spots, 1) if at == i] + lines[i:i + 1]
+    return "\n".join(out), marks
+
+
 def cmd_rules(args):
-    print(f"=== every part ===\n{part_rules('all')}\n")
-    if rules_list(args.part):
-        print(f"=== {args.part}: rules by number, and forms to choose from ===\n{rules_list(args.part)}\n")
-        if args.sheet and steps()["parts"][args.part]["slots"]:
-            forms_sheet(load_fonts()[0], args.part, args.sheet)
-    print(f"=== {args.part}: what the skill says ===\n{part_rules(args.part)}")
-    if args.file:
-        path = Path(args.file)
+    """Prints the rules. A canvas opens for the part only when the marks that stand inside the text come back: a print that was
+    thrown away, cut or filtered does not count as read. That the rules were followed is for `pick`, `done` and `review` to show."""
+    path = Path(args.file) if args.file else None
+    if args.marks:
+        if not path:
+            raise SystemExit("--marks belongs to a canvas: give --file too")
         state = load_state(path)
-        state.setdefault("rules_read", {})[args.part] = rules_stamp(args.part)
+        shown, now, again = state.get("rules_shown", {}).get(args.part), rules_stamp(args.part), f"aa_tool.py rules {args.part} --file {args.file}"
+        if not shown or shown["sha"] != now["sha"]:
+            raise SystemExit(f"{REFUSED}" + ("the rules have changed since they were printed" if shown else f"the rules of `{args.part}` were not printed for this canvas") + f". Run: {again}")
+        given = {mark_sha(args.part, m) for m in re.findall("[a-z]+", args.marks.lower())}
+        gone = [str(i) for i, m in enumerate(shown["marks"], 1) if m not in given]
+        if gone:
+            raise SystemExit(f"{REFUSED}read mark {', '.join(gone)} of {len(shown['marks'])} is missing or wrong, so that stretch of the rules was not read.\n"
+                             f"  Print them again and read all of it; when the output is cut, write it into a file and open that in pieces. Run: {again}")
+        del state["rules_shown"][args.part]
+        state.setdefault("rules_read", {})[args.part] = now
         save_state(path, state)
         print(f"=== {path.name}: `{args.part}` may be drawn for the next {RULES_HOURS} hours ===")
+        return
+    text = f"=== every part ===\n{part_rules('all')}\n"
+    if rules_list(args.part):
+        text += f"\n=== {args.part}: rules by number, and forms to choose from ===\n{rules_list(args.part)}\n"
+        if args.sheet and steps()["parts"][args.part]["slots"]:
+            forms_sheet(load_fonts()[0], args.part, args.sheet)
+    text += f"\n=== {args.part}: what the skill says ===\n{part_rules(args.part)}"
+    if path:
+        state = load_state(path)
+        text, marks = with_read_marks(text)
+        state.setdefault("rules_shown", {})[args.part] = {"sha": rules_stamp(args.part)["sha"], "marks": [mark_sha(args.part, m) for m in marks]}
+        save_state(path, state)
+        text += (f"\n=== {path.name}: `{args.part}` is not open yet. {len(marks)} read marks stand in the text above. Read it, then hand them in: "
+                 f"aa_tool.py rules {args.part} --file {args.file} --marks '<mark 1> <mark 2> ...' ===")
+    print(text)
 
 
 @lru_cache(maxsize=1)
@@ -3144,6 +3219,53 @@ def picked_form(part: str, slot: str, choice) -> dict:
 
 
 DOMES = r"､丶｀|_､ ''｀|_､＜⌒"  # bulge upwards only
+FAINT_LEAD = re.compile(r"[-‐]+''")
+OPEN_TIP = re.compile(r"(?<![┌厂])[rf](?=[ 　.:]|$)|ニ\}|ﾔ(?=[ 　.:]|$)")
+
+
+def hand_fault(font, tokens: dict, rows: dict[int, str], check: str) -> str:
+    if check == "open_end":
+        return next((f"R{r:02d} {s!r}" for r, s in rows.items() if OPEN_TIP.search(s)), "")
+    if check == "twin_v":
+        twins = {r for r, items in tokens.items() for x, t in items for y, u in items if 8 < y - x <= 44 and t[:2] in ("V/", "V∧") and u[:2] in ("V/", "V∧")}
+        return next((f"R{r:02d} and R{r + 1:02d} hold two `V` chains side by side" for r in sorted(twins) if r + 1 in twins), "")
+    out = []  # faint_lead: a line that starts under another stroke of the hand, with nothing to its left that it could go on from
+    for r, items in tokens.items():
+        end = -999
+        for x, t in items:
+            to = x + str_width(font, t)
+            if FAINT_LEAD.match(t) and x - end > 6 and any(y < to + 8 and y + str_width(font, u) > x - 8 for y, u in tokens.get(r - 1, [])):
+                out.append(f"R{r:02d} x={x} `{t}`")
+            end = to
+    return f"{'; '.join(out)}: begin the line between two fingers solid (`￣＼`, `|`, `／`), or join it to the outline on its left" if out else ""
+
+
+def hand_measure(font, state: dict) -> str:
+    """How far the drawn hands lie from the line-art, group by group: the source's proportions come before any glyph rule."""
+    tokens, groups = part_tokens(state, "hands"), []
+    if not state.get("lineart"):
+        return ""
+    try:
+        pic = canvas_picture(state, "lineart")
+    except (OSError, AttributeError, TypeError):
+        return ""
+    pic = pic.convert("L").resize((round(pic.info["dots"]), state["rows_count"] * LINE_HEIGHT), Image.LANCZOS)
+    for r, items in tokens.items():
+        a, b = min(x for x, _ in items), max(x + str_width(font, t) for x, t in items)
+        near = next((g for g in groups if r - g[1] <= 1 and a < g[3] + 30 and b > g[2] - 30), None)
+        if near:
+            near[1:] = [r, min(a, near[2]), max(b, near[3])]
+        else:
+            groups.append([r, r, a, b])
+    alone = {**state, "row_items": {str(r): [list(i) for i in items] for r, items in tokens.items()}, "locked_pins": {}, "clean_zones": {}}
+    lines, out = assemble_canvas_rows(font, load_fonts()[1], alone)[0], []
+    for r0, r1, x0, x1 in groups:
+        zone = f"{r0}..{r1}:{max(0, x0)}..{x1}"
+        fit, lean = zone_fit(font, lines, pic, zone), zone_angles(font, lines, pic, zone)
+        if fit:
+            out.append(f"R{r0:02d}..R{r1:02d} x={x0}..{x1}: {fit[1]:.0%} within 3 dots of the source lines, {fit[2]:.0%} beyond 8"
+                       + (f", {lean[2]:.0%} of {lean[0]} strokes more than 12 degrees off" if lean else ""))
+    return "; ".join(out) + " (the artist's own hands: 64-72% and 2-6%. A hint only, judge the shape at real size)" if out else ""
 
 
 def rule_fault(font, state: dict, part: str, rule: dict) -> str:
@@ -3243,6 +3365,8 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
                         if u[0] in "＼／" and abs((y + (16 if u[0] == "／" else 0)) - x) <= 6:
                             return f"R{r:02d} `{t}` at x={x} snaps into `{u[0]}` at x={y}"
         return ""
+    if check in ("faint_lead", "open_end", "twin_v"):
+        return hand_fault(font, tokens, rows, check)
     raise ValueError(f"{rule['id']}: no check called {check!r}")
 
 
@@ -3627,7 +3751,7 @@ def cmd_adopt(args):
         raise SystemExit("--why needs a reason; the user sees it in the check list")
     state = json.loads(Path(args.file).read_text(encoding="utf-8"))
     state.setdefault("hand_edits", []).append(args.why.strip())
-    for k in ("done", "reviews", "looked", "review_looked", "rules_read", "broken"):
+    for k in ("done", "reviews", "looked", "review_looked", "rules_read", "rules_shown", "broken"):
         state.pop(k, None)
     assemble_canvas_rows(*load_fonts(), state)  # stops here when the hand-made rows hold a glyph that is not allowed
     save_state(args.file, state)
@@ -3743,7 +3867,9 @@ def eye_fault(side: str, q: dict, check: str) -> str:
 
 
 def cheek_steps(font, state: dict, part: str) -> str:
-    """Numbers to look at together with the picture. Jaw: how far each cheek comes in per row. Eyes: distance from the picture."""
+    """Numbers to look at together with the picture. Jaw: how far each cheek comes in per row. Eyes and hands: distance from the picture."""
+    if part == "hands":
+        return hand_measure(font, state)
     if part == "eyes":
         gone = missing_eye_parts(font, state)
         return (f"not drawn: {', '.join(gone)}. Leave out only what the picture or the size asks for (SKILL.md 2.1)\n  " if gone else "") + "; ".join(f"{side} eye: lash {q['lid']:.1f}d from the lid (left end {q['ends'][0]:+.0f}, right end {q['ends'][1]:+.0f}, + = too low), iris floor {q['floor']:+.0f}d, iris middle {q['side']:+.0f}d"
@@ -3949,8 +4075,8 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
     names = ", ".join(steps()["parts"][p]["name"] for p in begun if p not in state.get("skipped", {}))
     blank = other_parts(state)[1]
     if blank:
-        out.append("\n- 그리지 않은 부위: " + ", ".join({"mouth": "코와 입", "ear": "귀", "hands": "손", "body": "몸과 옷", "ornament": "장식"}[p] for p in blank) + ". 원본에 있는데 빠뜨린 것이 아닌지 보세요")
-    out.append(f"\n이 표는 {names}만 봅니다. 코와 입은 자리만 재고, 장식, 손, 몸은 보지 않으니 그림 전체의 합격이 아닙니다. 1배 그림을 직접 보세요.")
+        out.append("\n- 그리지 않은 부위: " + ", ".join({"mouth": "코와 입", "ear": "귀", "body": "몸과 옷", "ornament": "장식"}[p] for p in blank) + ". 원본에 있는데 빠뜨린 것이 아닌지 보세요")
+    out.append(f"\n이 표는 {names}만 봅니다. 코와 입은 자리만 재고, 장식과 몸은 보지 않으니 그림 전체의 합격이 아닙니다. 1배 그림을 직접 보세요.")
     head = f"# 확인표: 통과 ({names}만)" if not open_ else "# 확인표: 미완성\n" + "\n".join(f"- {o}" for o in open_)
     return head + "\n" + "\n".join(out) + "\n", open_
 
@@ -5519,9 +5645,10 @@ def main():
     c_exp.add_argument("--out-white", default="", help="Standalone 1x White Paper PNG (no trace overlay, no diagnostics)")
     c_exp.set_defaults(func=cmd_canvas)
 
-    p_rul = sub.add_parser("rules", help="Print what the skill says about one part; with --file, allow `canvas set` to draw it")
+    p_rul = sub.add_parser("rules", help="Print what the skill says about one part; with --file and then --marks, allow `canvas set` to draw it")
     p_rul.add_argument("part", choices=PARTS)
-    p_rul.add_argument("--file", default="", help="Canvas to stamp")
+    p_rul.add_argument("--file", default="", help="Canvas the part will be drawn on")
+    p_rul.add_argument("--marks", default="", help="Second call: the read marks that stood inside the printed text, 'tulan bemor ...'; opens the part")
     p_rul.add_argument("--sheet", default="", help="PNG of the diary pieces to choose from")
     p_rul.set_defaults(func=cmd_rules)
 

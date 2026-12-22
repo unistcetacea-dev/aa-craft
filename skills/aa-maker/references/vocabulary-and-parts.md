@@ -192,7 +192,7 @@ Fix the lid line first, then decide these separately.
 <!-- part: hair -->
 - **Hair Tips & Long Hair**:
   - Give skull volume (`_､＜⌒￣￣`). Never close hair tips bluntly with `{_/`, `<／`, or `〉` ("mop/square hair"). End with sharp trailing strokes: **`ﾉ|_/`, `/|`, `|′`, `ﾉ′`, `八`, `＼/`, `＿彡` + `｀¨7`**.
-  - **Mid-strand break & restart (`새로 시작하는 사기`)**: In long white/light hair, stop an inner strand mid-way and start a new strand slightly spaced apart (never glued as `／|`) so locks breathe instead of clumping into railroad tracks.
+  - **Mid-strand break & restart (`새로 시작하는 사기`)**, a remedy for long strands that run side by side like a track, no rule that lines must keep apart (the two edges of one lock may stand close): in long white/light hair, stop an inner strand mid-way and start a new strand slightly spaced apart (never glued as `／|`) so locks breathe instead of clumping into railroad tracks.
   - **Where the next stroke goes** (`268` diary works; X of the lower glyph minus X of the upper one):
 
     | upper | lower and offset |
@@ -202,6 +202,7 @@ Fix the lid line first, then decide these separately.
     | `人` | `＼` `+17` |
     | `/` | `\|` `-1`, `／` `-17` |
     | `／` | `/` `-9`, `\|` `-3` |
+    | `ﾉ` | `／` `-18`; never `/` |
     | `＼` | `\|` `+15` |
     | `‘,` | `\|` `+8` |
     | `` `､ `` | `＼` `+13` |
@@ -242,7 +243,7 @@ Fix the lid line first, then decide these separately.
 - **Fingers & Hands**:
   - **Closed gesture window** (heart hands etc., `4–5` rows; candidate C02, one picture so far): lobes `/⌒＼` + `／⌒＼` → cleft `∨` inside with `￣)` → sides `＼ … ／` stepping `±17d` → both strokes stop at one point. No fingers, dots or bars inside.
   - **Finger thickness**: run the outer index/thumb line parallel to the window edge at a constant `~16d`, continuing straight into the wrist line. This is for the closed gesture window; other fingers keep the source's width.
-  - **Finger closing table** (from seven works by the artist, five of them laid over their source): two like strokes at the source's own width and length (11 to 29 dots, two to five rows in these works), one small corner glyph at the tip.
+  - **Finger closing table** (from seven works by the artist, five of them laid over their source): two like strokes at the source's own width and length (11 to 29 dots, two to five rows in these works), one small corner glyph at the tip. Where two fingers touch, one solid stroke serves both (SKILL.md §2.3).
 
     | Finger points | Sides | Tip |
     |---|---|---|
@@ -258,7 +259,7 @@ Fix the lid line first, then decide these separately.
 
     Knuckles of folded fingers: `へ`, `へ＼`, `⌒)`, or one `/＿＿.__ ノ` over two fingers. A dark nail is a small box inside the tip: `--` on top, `i:i:/` as fill, `└` below. Rings replace the side line for one row: `)]`, `r㍉`, `V」`.
   - **Folded fingers as one lump** (candidate C01, almost absent from published works; try the closing table first): `＼_)_)_)` or `(_ﾉ_ﾉ`, attached to the hand's bottom line. Avoid `| | |` cage bars, a lone `乂` (reads as a letter), and a stray `( )` on the back of the hand.
-  - **4-side closure first**: Never end fingertips with a bare open `r` or `f` (`┌r` is closed), `ニ}`, or `ﾔ`. Close with **`乂ﾉ`, `〈〉`, `<>`, `|/`, `}`, `Lﾉ_ﾉLﾉ`, `_へ`**. Omit nail and knuckle lines unless the nail is dark.
+  - **Closed tips (`손끝 닫기`)**: only the tips and the outer side of the hand are closed. Never end fingertips with a bare open `r` or `f` (`┌r` is closed), `ニ}`, or `ﾔ`. Close with **`乂ﾉ`, `〈〉`, `<>`, `|/`, `}`, `Lﾉ_ﾉLﾉ`, `_へ`**. Omit nail and knuckle lines unless the nail is dark.
 <!-- /part -->
 <!-- part: tone -->
 - **Choose tones by colour first**: fill dark hair and clothes, leave light ones blank. Mix at least two textures in one picture (`60%` of diary works do). One object, one tone (SKILL.md Step 3).
