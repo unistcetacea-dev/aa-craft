@@ -1,0 +1,5 @@
+{
+ "canvas": "stage1_canvas.json",
+ "expected": "stage1.txt",
+ "status": "1차 선화 끝까지 그림, 작가 확인 대기"
+}

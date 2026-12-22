@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+tests/local.json
+# 원본 그림과 거기서 뽑은 선화는 올리지 않는다
+cases/*/lineart*.png
+cases/*/color*.png
+cases/*/source*

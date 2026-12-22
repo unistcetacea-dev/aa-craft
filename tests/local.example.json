@@ -1,0 +1,4 @@
+{
+ "다이어리": {"kind": "thread", "path": "스레드 저장본.json", "user": "작성자 이름"},
+ "다른 작가": {"kind": "mlt", "paths": ["작품집.mlt"]}
+}

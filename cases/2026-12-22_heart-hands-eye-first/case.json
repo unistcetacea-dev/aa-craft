@@ -1,0 +1,5 @@
+{
+ "canvas": "stage1_canvas.json",
+ "expected": "stage1.txt",
+ "status": "Stage 1 승인 대기"
+}

@@ -1,0 +1,5 @@
+{
+ "canvas": "stage1_b_canvas.json",
+ "expected": "stage1_b.txt",
+ "status": "기각 (형태가 원본에서 벗어남)"
+}

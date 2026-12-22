@@ -1,0 +1,8 @@
+{
+  "name": "aa-craft",
+  "version": "0.1.0",
+  "description": "East Asian line-art ASCII Art (2ch / Yaruo / TunaGround AA) authoring, rendering, and ink-dot alignment QA toolkit for the HeadKasen font.",
+  "author": {
+    "name": "Terazine AA Craft"
+  }
+}

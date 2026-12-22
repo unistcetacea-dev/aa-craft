@@ -1,0 +1,73 @@
+# AA Craft (`aa-craft`)
+
+그림을 보고 **참치어장·2ch식 선화 아스키 아트**를 그리는 AI 스킬입니다. AA를 그리는 테라의 규칙과 작품을 바탕으로 만들었고, 누구나 쓰고 고칠 수 있는 자유 프로젝트입니다.
+
+*An agent skill for drawing East Asian line-art ASCII art (Shift-JIS, 2ch / Yaruo / TunaGround style) from a picture. Free to use and change. The documents are mostly in Korean.*
+
+![올려다보는 은발 엘프, 1차 선화](cases/2026-12-22_elf-looking-up/stage1_white1x.png)
+
+> **Claude Opus 5.6, 노력 단계 엑스트라(xhigh)로 시도했습니다.**
+> 처음 뼈대(2026-12-21)는 Antigravity에서 만들던 것이고, 그 뒤의 규칙과 도구, `cases/`의 그림은 Claude Code에서 Opus 5.6 엑스트라로 만들었습니다. 다른 모델이나 낮은 노력 단계에서 같은 수준이 나오는지는 아직 확인하지 못했습니다.
+
+## 지금 어디까지 되나
+
+- 톤을 넣기 전 **1차 선화**까지 해 보았습니다. 톤(2차)은 규칙만 있고 끝까지 그려 본 그림이 없습니다.
+- 턱, 머리, 가슴선은 `읽기 → 고르기 → 그리기 → 답하기 → 검수`를 거치지 않으면 다음으로 넘어가지 못합니다.
+- 손과 눈은 아직 글로 된 규칙이 많아 건너뛸 수 있습니다. 확정 규칙 35개 가운데 14개가 그렇습니다.
+- 완벽한 그림은 아직 없습니다. `cases/`에 잘 안 된 것과 버린 안도 그대로 적어 두었습니다.
+- 이 저장소만 받은 새 대화에서 처음부터 그려 보는 시험은 아직 하지 않았습니다.
+
+## 설치
+
+Python 3.9 이상과 Pillow가 필요합니다. 글꼴은 [HeadKasen](https://github.com/Da1eth/HeadKasen)이 들어 있어 따로 깔지 않아도 됩니다.
+
+```bash
+pip install Pillow
+git clone https://github.com/unistcetacea-dev/aa-craft.git
+```
+
+**Claude Code**: 스킬과 검수자를 제 폴더에 복사합니다.
+
+```bash
+mkdir -p ~/.claude/skills ~/.claude/agents
+cp -r aa-craft/skills/aa-maker ~/.claude/skills/
+cp aa-craft/agents/aa-reviewer.md ~/.claude/agents/
+```
+
+**Antigravity**:
+
+```bash
+agy plugin validate --strict ./aa-craft
+agy plugin install ./aa-craft
+```
+
+[Agent Skills](https://agentskills.io) 규격을 쓰는 다른 도구에서는 `skills/aa-maker` 폴더를 그 도구의 `skills/` 폴더에 넣으면 됩니다.
+
+## 쓰기
+
+그림을 주고 "이 그림을 어장용 AA 1차 선화로 만들어줘"라고 하면 됩니다. 완성한 AA는 HeadKasen `16px`, 줄 간격 `18px`로 봐 주세요.
+
+완성한 AA에는 확인표(`.check.md`)가 함께 나옵니다. 확인표가 없거나 "미완성"이면 순서를 다 거치지 않은 그림입니다.
+
+도구만 따로 쓸 수도 있습니다. 금지 문자, 공백, 글자 폭, 선의 이음을 검사하고 1배 그림을 만듭니다.
+
+```bash
+python skills/aa-maker/scripts/aa_tool.py check --aa draft.txt --out preview.png
+```
+
+## 들어 있는 것
+
+- `skills/aa-maker/SKILL.md`: 그리는 순서와 규칙
+- `skills/aa-maker/references/`: 글자와 부위 모양 사전, 작품에서 배운 것, 규칙마다 근거를 적은 장부
+- `skills/aa-maker/resources/`: 부위별 번호 규칙과 고를 모양, 다이어리 조각, 글꼴
+- `skills/aa-maker/scripts/aa_tool.py`: 자리 잡기, 그리기, 검사, 그림 만들기 도구
+- `agents/aa-reviewer.md`: 그리지 않은 쪽에서 보는 검수자
+- `cases/`: 그림마다 무엇을 하고 무엇이 안 되었는지
+- `tests/regress.py`: 고친 뒤 돌리는 검사 (`python tests/regress.py`)
+
+## 라이선스와 출처
+
+- **도구, 규칙, 문서**: [MIT](LICENSE)
+- **테라의 다이어리에서 온 얼굴과 조각, `cases/`의 AA**: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ko). "테라의 다이어리" 또는 이 저장소를 출처로 밝히면 자유롭게 쓸 수 있습니다.
+- **글꼴 HeadKasen**: © Daleth. 출처를 밝히면 쓰고 나눌 수 있지만 글꼴 파일을 팔 수는 없습니다 ([자세히](skills/aa-maker/resources/FONT_LICENSE.md)).
+- `cases/`의 AA는 다른 그림을 보고 연습한 것입니다. 원본 그림은 넣지 않았고, 그 그림과 캐릭터의 권리는 원래 주인에게 있습니다.

@@ -1,0 +1,16 @@
+{
+ "canvas": "after_canvas.json",
+ "expected": "after.txt",
+ "locked_reference": "before.txt",
+ "locked": {
+  "rows": [
+   11,
+   17
+  ],
+  "x": [
+   198,
+   365
+  ]
+ },
+ "status": "Stage 1 승인 대기"
+}

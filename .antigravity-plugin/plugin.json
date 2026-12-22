@@ -1,0 +1,16 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "aa-craft",
+  "displayName": "AA Craft (Shift-JIS / Yaruo ASCII Art)",
+  "version": "0.1.0",
+  "description": "Creates, renders, and lints East Asian line-art ASCII Art (2ch / Yaruo / TunaGround AA) drawn and measured in the HeadKasen font.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Terazine AA Craft"
+  },
+  "suggestedPrompts": [
+    "이 캐릭터 이미지를 어장용 HeadKasen 규격 35줄 AA로 만들어줘",
+    "이 AA 텍스트의 도트 폭, 연속 반각공백, 대각선 잉크 어긋남을 검수해줘",
+    "두줄눈과 프릴, 백발 끝단 처리 규칙을 참고해서 이 AA를 첨삭해줘"
+  ]
+}
