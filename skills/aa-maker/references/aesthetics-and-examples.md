@@ -39,6 +39,8 @@ This reference collects what makes finished works read well, one whole diary wor
   - Right outer hair (`rows 6–11`) uses **`` `､ ``** advancing `+11d/row` (`+1` fullwidth `　` per row!) for an unbroken curved sweep.
   - Lower-left robe edge (`rows 28–32`) stacks **`√`** at `-4d/row`; lower-right cape (`rows 27–33`) stacks **`￣_`** at `+6d/row` outside `＼ ＼` (`+17d/row`) pleats, keeping massive white negative space instead of flooding the garment with heavy tone.
 
+The work is printed as published. `check` names a few places in it, such as the halfwidth `Y`: the format rules here are stricter than some older works.
+
 ```text
 　 　 　 　 　 　 　 　 　 　 ‘i,　　 　 .)][(　　　　 /
 　　　　　　　　　 　 　 　 　 ‘i, 　 　.》][《}　　　/
@@ -97,9 +99,10 @@ Analysis of 545 cuts across two serial works (234 cuts: `Ray mean = 1.13d`, `<=3
 - Pair rim-shaded sleeves with `:.:.:.:.` alternating colon-dot mid-tone (`6d` per `:.` pair) on wide skirt panels and `:i:ｉ:` deep core shadows on inner corsets/neckpieces (`<〈:i:ｉ:|ｉ:ｉ:〉>`).
 
 ### 3.3 Three-Line Detailed Bishoujo Eyes & Cross-Font `Υ` / `Ｙ`
+- This shows how three rows are divided. Take the lash itself from the diary forms (`aa_tool.py rules eyes`), since the strings below come from those two series.
 - When a `33–37` line bust-up has slightly larger facial proportions, upgrade 2-line eyes to **3-line shaded-iris eyes**:
   - Top lash + upper iris: `jI斗笊ぅ` / `ｨ笊ぅトﾐ`
-  - Mid shaded iris (`;;;;` `12d` = soft colored iris fill): `込 v;;;;ﾉ` / `v;;;;ﾉノ^`
+  - Mid shaded iris (`;;;;` `12d` = soft colored iris fill): `込 v;;;ﾉ` / `v;;;ﾉノ^`
   - Bottom iris closure: `乂^｀` / `´^:`
 - For `Y`-shaped collar/ribbon junctions, replace cross-font mismatched ASCII `Y` (`10d vs 9d`) with **fullwidth `Ｙ` (`10d/10d`)** or **Greek `Υ` (`U+03A5`, `16d/16d`)** (heavily used in one of the two series).
 

@@ -28,13 +28,29 @@ All widths below are exact pixel/dot advance widths at `16px` (`12pt`, line-heig
 | `ニ` `そ` | Fullwidth | **15** | Fullwidth katakana tone `ニ` (`15d`, **exact +5d** over `ﾆ` `10d`!) |
 | `／` `＼` `￣` `＿` `―` `…` `冖` `宀` `八` `人` `乂` `∧` `∨` `⌒` `彡` `㍉` `二` `′` `丶` `丿` `√` | Fullwidth | **16** | Fullwidth structural strokes (`√` = steep `-4d/row` straight edge!) |
 
+### 1.2 Exact `U`-Off Shift-JIS Dot-Adjustment Table (`　` `11d` + ` ` `5d` + `.` `3d`)
+Never place two halfwidth spaces (`  `) together and never use Unicode thin spaces.
+- **Left margin (`테라진 3 #3–6`)**: a row starts with `　` or with a single `.` at column 0, never with a halfwidth space. That reaches these widths: `3d` = `.` | `8d` = `. ` | `11d` = `　` | `14d` = `.　` | `16d` = `　 ` | `19d` = `.　 ` | `22d` = `　　` | `24d` = `. 　 ` | `25d` = `.　　` | `27d` = `　　 ` | `30d` = `.　　 ` | `32d` = `　 　 ` | `33d` = `　　　` | `35d` = `.　 　 ` | `36d` = `.　　　` | `38d` = `　　　 `. The widths between them (`12 13 15 17 18 20 21 23 26 28 29 31 34 37 …`) do not exist: be `1d` off, swap `|`↔`l` or `i`↔`ｉ`, or shift the whole picture right by `33d`. `aa_tool.py pad --dots N` prints the choices for one width.
+- **Interior Dot Adjustment, Row Steps & Clean Zones**:
+  - `.` (`3d`) tucked directly adjacent to a stroke, or at column 0 (`". 　"`), IS standard Shift-JIS dot adjustment (`#420`, `#473`, `#474`, `#482`); banning it forces `±2–4d` coordinate warping. It hides against baseline-touching strokes (`./`, `.／`, `.√`, `＼.`). Before `|` and `l` the diary writes `:` instead (`89%`, `87%`); `:` is also `3d` and melts into the upright. `.＼` / `.‘i,` are legal (masterworks put a dot before `~9%` of indented `＼`) but show as a speck, so take a `±1d` offset first.
+  - Reserve `clean_zones` strictly for open facial skin around nose/mouth ticks; **forbid** bare leading halfwidth space `' '` at column 0, floating mid-air `.` (`[ 　]\.[ 　]`), and interior double periods (`..` / `.　.`).
+  - **Row steps for straight runs** (median same-token step in 3+ row runs of published works; 10th–90th percentile in brackets): `|`/`l` `0d`, `√` `-4d`, `‘,` `+6d` [5–7], `V/` `+6d` [5–8], `/` `-8d` [7–9], `‘i,` `+8d` [5–10], `` `､ `` `+11d` [9–12], `＼` `+17d` [16–18], `／` `-18d` [17–19].
+  - Do not derive steps from a glyph's own ink width (`＼` ink is `~12px` wide): ink stops short of the row edge, and the stroke keeps travelling through that blank strip.
+<!-- part: tone -->
+- **Inside Tones (`1d` Micro-Shifts)**:
+  - **`:.:.` tone**: Break uniform `:.:.` by inserting ` ` (`5d`) or extra `.` (`3d`) inside the tone (`: . : . :`, replacing `:` `3d` → ` ` `5d` = **`+2d`**; replacing `:.` `6d` → ` ` `5d` = **`-1d`**!).
+  - **`i:i:` tone**: Swap halfwidth `i` (`3d`) → fullwidth **`ｉ` (`4d`)** for **exact `+1d`** anywhere inside the fill (`테라진 2 #978`).
+  - **`ﾆニ` tone**: Swap halfwidth `ﾆ` (`10d`) → fullwidth **`ニ` (`15d`)** for **`+5d`**, or `ニ` (`15d`) → `二` (`16d`) for **`+1d`**.
+  - **Golden 11-dot vertical pillar**: `ｉ|i` (`4+4+3 = 11d`) or `i|!` (`3+4+4 = 11d`) matches `　` (`11d`) 1:1 across rows.
+<!-- /part -->
+
 <!-- part: hair, body, bust, ear, ornament -->
 ### 1.3 Multi-Character Slope Tokens (`1–75 dot` Curated Ladder — Cross-Checked Against 340+ Masterworks)
 | Dot / Row (`dx`) | Down-Left (`/` direction) | Down-Right (`＼` direction) | Notes & Selection Rule |
 | :---: | :--- | :--- | :--- |
 | **`0–2d`** | `\|` `l` `ｉ` `{` `[` `〔` `][` `i\|` `\|/` | `\|` `l` `ｉ` `}` `]` `〕` `][` `i\|` | Standard verticals & subtle `1–2d` curve inflections (`i\|` = `752` uses) |
 | **`3–4d`** | **`√`** (`16d`), `_]`, `_〕` | **`〔_`**, `[_`, `/,` (`11d`) | `√` (`1,287` uses) is king for crisp `-3..-4d` edges; use `_]`/`〔_` on armor/collars |
-| **`5–6d`** | **`_￣`** (`21d`) | **`‘,`** (`11d`), **`V/`** (`18d`), **`￣_`** (`21d`), `/,` | `‘,` (`1,544` uses) for light lines; `V/` (`817` uses) bordering dark tones; `￣_` (`380` uses) for crisp pleats |
+| **`5–6d`** | **`_￣`** (`21d`) | **`‘,`** (`11d`), **`V/`** (`18d`), **`￣_`** (`21d`), `/,` | `‘,` (`1,544` uses) for light lines; `V/` (`817` uses) for a dark steep line, about half of them beside a tone; `￣_` (`380` uses) for crisp pleats |
 | **`7–9d`** | **`/`** (`8d`), `ﾉ` (`8d`), `〈`, `〈/` | **`/∧`** (`24d`), **`'，`**, **`‘i,`** (`14d`), `_〉` | `/` (`-8d`) is the universal left workhorse; `/∧` (`1,051` uses) for double-line hair/skirt pleats |
 | **`10–14d`** | **`_-`** (`13d`), `ノ` (`11d`), `､\`` / `､｀` | **`` `､ ``** (`14d`), **`-_`** (`13d`), `‘i,` | `` `､ `` (`1,086` uses, `+11d` = `+1` `　`!) & `_-` / `-_` (`683`/`664` uses) bridge the `9–14d` blind spot |
 | **`15–16d`** | **`_-￣`** (`29d`) | **`￣-_`** (`29d`) | Bridges `15–16d` right before `／`/`＼` (`349`/`271` uses) |
@@ -55,41 +71,32 @@ Reference collections list every theoretically alignable character from `1dot` t
 4. **Dated Bubble / Heavy-Quote Ornamentals (`,.｡o:Sﾟ⌒`, `⌒うぅo｡`, `⌒≧s｡`, `｡o≦⌒`, `⌒”“ ｰ-　..,,_`, `_,,..　-‐ '' ”⌒`)**: Noisy shojo-bubble clutter (`0–4` uses); replace with `_ -=ﾆ￣`, `_､＜⌒`, or `´"''～　,,`.
 5. **Wide-Gapped Floating Dot-Lines (`_　-　￣`, `￣　-　_`, `,,　　''^~`, single-dot `ﾟ`/`｡` chains)**: Internal whitespace breaks closure (`사방 폐쇄 실패`) so the outline vanishes.
 
-### 1.2 Exact `U`-Off Shift-JIS Dot-Adjustment Table (`　` `11d` + ` ` `5d` + `.` `3d`)
-Never place two halfwidth spaces (`  `) together and never use Unicode thin spaces. Because `gcd(11, 5, 3) = 1`, combining `　` (`11d`), single ` ` (`5d`), and **`.` (`3d`)** hits **every integer width `>= 8d` (except `10d`, where `..`+` `? No: `. .` = `11d`, `. ` = `8d`, so `9d`/`10d` adjust by `±1d` via `|`↔`l` or `i`↔`ｉ`)**:
-- **Left-Margin Phase Shift (`테라진 3 #3–6`)**: Put a single `.` at column 0 (`.　...`, ` .　...`, `　.　...`) to add `+3d` invisibly in the left background margin:
-  - `8d` = `. ` (`3+5`) | `11d` = `　` | **`13d` = ` . ` (`5+3+5`, zero `  `!)** | `14d` = `.　` (`3+11`) | `16d` = `　 ` (`11+5`) | `17d` = `.　.` (`3+11+3`) | `19d` = `.　 ` (`3+11+5`) | `21d` = ` 　 ` (`5+11+5`) | `22d` = `　　` | **`24d` = ` . 　` (`5+3+5+11`)** | `25d` = `.　　` (`3+22`) | `27d` = `　 　` | `28d` = `.　.　` | **`29d` = ` . 　 ` (`5+3+5+11+5`)** | `30d` = `.　 　` (`3+27`) | `32d` = ` 　 　` | `33d` = `　　　` | **`35d` = ` . 　　` (`13+22`)** | `36d` = `.　　　`.
-- **Interior Dot Adjustment, Row Steps & Clean Zones**:
-  - `.` (`3d`) tucked directly adjacent to a stroke, or at column 0 (`". 　"`), IS standard Shift-JIS dot adjustment (`#420`, `#473`, `#474`, `#482`); banning it forces `±2–4d` coordinate warping. It hides against baseline-touching strokes (`./`, `.／`, `.√`, `＼.`). Before `|` and `l` the diary writes `:` instead (`89%`, `87%`); `:` is also `3d` and melts into the upright. `.＼` / `.‘i,` are legal (masterworks put a dot before `~9%` of indented `＼`) but show as a speck, so take a `±1d` offset first.
-  - Reserve `clean_zones` strictly for open facial skin around nose/mouth ticks; **forbid** bare leading halfwidth space `' '` at column 0, floating mid-air `.` (`[ 　]\.[ 　]`), and interior double periods (`..` / `.　.`).
-  - **Row steps for straight runs** (median same-token step in 3+ row runs of published works; 10th–90th percentile in brackets): `|`/`l` `0d`, `√` `-4d`, `‘,` `+6d` [5–7], `V/` `+6d` [5–8], `/` `-8d` [7–9], `‘i,` `+8d` [5–10], `` `､ `` `+11d` [9–12], `＼` `+17d` [16–18], `／` `-18d` [17–19].
-  - Do not derive steps from a glyph's own ink width (`＼` ink is `~12px` wide): ink stops short of the row edge, and the stroke keeps travelling through that blank strip.
-- **Inside Tones (`1d` Micro-Shifts)**:
-  - **`:.:.` tone**: Break uniform `:.:.` by inserting ` ` (`5d`) or extra `.` (`3d`) inside the tone (`: . : . :`, replacing `:` `3d` → ` ` `5d` = **`+2d`**; replacing `:.` `6d` → ` ` `5d` = **`-1d`**!).
-  - **`i:i:` tone**: Swap halfwidth `i` (`3d`) → fullwidth **`ｉ` (`4d`)** for **exact `+1d`** anywhere inside the fill (`테라진 2 #978`).
-  - **`ﾆニ` tone**: Swap halfwidth `ﾆ` (`10d`) → fullwidth **`ニ` (`15d`)** for **`+5d`**, or `ニ` (`15d`) → `二` (`16d`) for **`+1d`**.
-  - **Golden 11-dot vertical pillar**: `ｉ|i` (`4+4+3 = 11d`) or `i|!` (`3+4+4 = 11d`) matches `　` (`11d`) 1:1 across rows.
-
 ---
 
 ## 2. Lines, Curves, Angles & Forbidden Habits
 
 ### 2.1 Recommended Slope & Curve Formulas
+<!-- part: body, bust -->
 - **Gentle low-angle & parabolic volume curves**:
   - Up-right upper swell: **`､丶｀`** (`31d`), **`_､ ''｀`** (`31d`), **`_ -￣`** (`34d`), **`_ -=ﾆ￣`** (`52d`), **`_､＜⌒`** (`44d`, use once with `⌒`, never stack `_､＜` twice).
   - Parabolic underbust / rounded bottom closure:
-    - Close weighty round bottom curves with **`⌒〕Iｯ｡,,_ __,,.､vヽ``** (`112d`), **`⌒〕Iｯ｡,,_`** (`54d`) — **always** precede `〕I` horizontally with `⌒` or `√` (never bare `[ 　]〕I` in mid-air), **never** flatten a round underbust into `＼＿＿＿＿` concrete floors (`직선빌런` octagon breasts), and **never** use convex-upward `､丶｀` (`╭`) upside-down on a convex-downward lower-right underbust (`╯`, where `__,,.､vヽ`` / `ノ` / `_,. ィ´` belong)!
+    - Close weighty round bottom curves with **`__,,.､vヽ``**, **`⌒〕Iｯ｡,,_`** (`54d`), or both in one row (`112d`, one diary work, no. 482) — **always** precede `〕I` horizontally with `⌒` or `√` (never bare `[ 　]〕I` in mid-air), **never** flatten a round underbust into `＼＿＿＿＿` concrete floors (`직선빌런` octagon breasts), and **never** use convex-upward `､丶｀` (`╭`) upside-down on a convex-downward lower-right underbust (`╯`, where `__,,.､vヽ`` / `ノ` / `／` belong)!
   - Vary the slope row by row on the way up the outer side (`／` → `ノ` → `/` → `)` or `|`); two or more equal `／` ending in a `|` wall is what makes the octagon.
   - Side-apex curve softeners: **`√`** (`16d`, `-4d/row`), **`′`** (`16d`), **`叭`** (`16d`), **`八`** (`16d`), **`人`** (`16d`), **`)>｡`** (`20d`).
+<!-- /part -->
+<!-- part: hair, body -->
 - **Crown and other gentle arcs**: `''"ﾟ~￣~ﾟ"''` (`66d`) is the artist's most used arc (`139` diary works, a third of the time as the top of the head); widen it with more `￣`. Smaller ones: `''"~~"''` (`42d`), `-‐━‐-` (`48d`), `''^~￣` (`36d`) for brows, hems and folds.
 - **Thin upper/lower horizontal arches**: **`｀^''冖''^´`** (`58d`), **`´^''冖冖''^｀`** (`74d`), **`/( _-‐…‐-ミ`** (ahoge/soft arch), **`｀¨´`** (`24d`, compact bottom closure).
 - **Curve softener `八` ("God-tier glyph")**: Break stiff straight-line transitions (`/`, `|`, `＼` snapping every row = `직선빌런`) by inserting **`八`** at joints, hair splits, shoulders, and cheeks.
 - **Slope transition `ｉ`**: When a steep `/` (`-8d/row`) transitions into vertical `|`, place fullwidth **`ｉ`** at the inflection row (`/` → `ｉ` → `|`); its detached top dot creates an optical curve.
+<!-- /part -->
+<!-- part: tone -->
 - **Dark-tone diagonal border `V/`**: Soft strokes (`‘,`, `'，`) vanish next to dense `:i:i:` or `ﾆニ` tones; border dense tones with crisp **`V/`** (multi-row only; for a single isolated row use `‘i,` instead of lone `V/`).
+<!-- /part -->
 
 ### 2.2 Strictly Forbidden Glyphs & Beginner Traps
 - **Never chain `ヽ` for diagonals**: `ヽ` repeated across rows breaks into dotted confetti. Use `＼`, `丶`, `‘,`, or `‘i,`; reserve `ヽ` strictly for `⌒ヽ` rounded tips.
-- **Never place lone `V` or `∨` on outer curves**: Stands out darkly like a stray letter; replace with `‘,`, `〉`, `)`, or `ノ`.
+- **No lone `V` or `∨` on an outer curve**: it stands out darkly like a stray letter. (Inside a picture the artist does use a single `V` now and then, in a quarter of the works.) On the outline replace with `‘,`, `〉`, `)`, or `ノ`.
 - **Avoid beginner trap glyphs `ｨ`, `厶`, `ﾄ`, `ぃ`, `ゝ`, lone `'` for line drawing**: `ﾄ` pokes out a stray horizontal bar; `ぃ`/`ゝ`/`ヽ` are not line connectors; lone `'` looks like dirt and ruins nearby tone shading.
 - **Avoid high-ego standalone katakana/kanji (`ﾔ`, `キ`, `ﾘ`, `《`, `マ`, `寸ﾑマ厶`, `ア`)** unless tightly fused in specialized props.
 - **Never mix dot-lines, kanji-lines, and straight bars in one messy span** (e.g., `_,,,,,,,､--―''''''"ﾞﾞ＾`, `／ヽ---‐‐‐==￢`, `_､＜` directly above `¨´`, `^'T''─-`).
@@ -123,7 +130,7 @@ Source: `51` two-line faces of the diary (percentages are approximate). The olde
    - Dark iris: `,xi劣示ミｋ` / `込 代;;)ﾉ` | `,xi劣示ミｋ` / `代;;)ﾉ ﾉ`
 6. **Tilted head**: put the higher eye on rows `N / N+1` and the lower one on `N+1 / N+2`; the lower lash follows each eye. Offset both irises slightly toward the gaze.
 7. **Three-line eyes** for larger faces: lash row / iris top (`f^心`, `ん沁`) / iris bottom (`乂;ソ`, `乂;;ﾂ`), then the lower lash.
-8. **SD / Chibi Rule**: **Never** use solid black symbols (`●`, `★`, `☆`, `■`) as eyeballs! Assemble from strokes (`r㍉` / `|:::|` / `ゞ'` or `γ __ ヽ` / `乂冖ノ`).
+8. **SD / Chibi Rule**: **Never** use solid black symbols (`●`, `★`, `☆`, `■`) as eyeballs! Assemble from strokes (`r㍉` / `|:::|` / `ゞ'`).
 
 #### 3.1b What line each lash piece draws
 A lash string is one line: the horizontal strokes of neighbouring glyphs join. Read it from the lowest stroke at the left end and never hop to a stroke that is not joined. Heights count from the top of the row (`0`) to the bottom (`17`); `+` rises to the right. Measured on `282` two-line lashes of the diary.
@@ -160,10 +167,14 @@ Fix the lid line first, then decide these separately.
 <!-- /part -->
 
 ### 3.2 Nose, Mouth, Chin & Ear
-- **3/4 & Front Chin (`2~3단 점진 조임 + 예각 마감`)**: Step cheek width progressively inward (`込､ ... .ｲ` → `)>｡ ... イ`) and close the chin apex crisply with **`＞　-く`** (`44d`), **`)>＜`** (`29d`), **`)>｡ 　＜`** (`52d`), **`.＞＜`** (`35d`), **`＞.　_／`** (`51d`), or on large faces **`＞　 __ 　＜`** (`74d`; or an empty `＞ … ＜` row with `＞＜` right below it). Pick and place it against the finished eyes by eye at `1x` (SKILL.md §2.2). Right cheek uses halfwidth **`.ｲ`** (`12d`, setting jaw angle + vertical neck/choker stem). Never place `_,.` crumbs (`_,. ＜`, `_,. イ`, `､_,.／`, `｀`～､`) on the chin tip, and keep mouths light (`丶　 ,`, `､ 　 ′`, `' '`, `＇ ｀`, `ｰ`).
-- **Mouth**: Vary corner height for expression (`‐`, `､`, `´　｀`, `_` over `｀`) rather than a wide flat `_`. Always relocate mouth proportionally if eye size/angle was adjusted.
+<!-- part: jaw, mouth -->
+- **3/4 & Front Chin (`2~3단 점진 조임 + 예각 마감`)**: Step cheek width progressively inward (`込､ ... .ｲ` → `)>｡ ... イ`) and close the chin apex crisply with **`＞　-く`** (`44d`), **`)>＜`** (`29d`), **`)>｡ 　＜`** (`52d`), **`.＞＜`** (`35d`), **`＞.　_／`** (`51d`), or on large faces **`＞　 __ 　＜`** (`74d`; or an empty `＞ … ＜` row with `＞＜` right below it). Pick and place it against the finished eyes by eye at `1x` (SKILL.md §2.2). Right cheek uses halfwidth **`.ｲ`** (`12d`, setting jaw angle + vertical neck/choker stem). Never place `_,.` crumbs (`_,. ＜`, `_,. イ`, `､_,.／`, `｀`～､`) on the chin tip, and keep mouths light: two corners, blank between them.
+- **Mouth**: Vary corner height for expression (`‘　 ’` smiles, `､ 　 ,` sinks) rather than drawing a line across; closed lines only from three-row eyes up (SKILL.md §2.0, §2.2). Always relocate mouth proportionally if eye size/angle was adjusted.
 - **Side Profile**: Sculpt nose bridge cleanly with `ﾉ`, `ノ`, `丿`, `乂`, `〈` (sharper `<` looks masculine; softer `〈` suits bishoujo) and drop straight to chin with a single `､` lip hint or `沁`/`心` cheek curve.
+<!-- /part -->
+<!-- part: ear -->
 - **Ear**: Simplify to `{:`, `〈⌒‘,` + `＼:_〉`, or `|rう　〉`. Never stuff `ぃ` inside ears.
+<!-- /part -->
 
 ---
 
@@ -202,9 +213,11 @@ Fix the lid line first, then decide these separately.
 - **Thin Tapering Things (ears, thorn crowns, belts)**: use a band whose bars change height inside the row: `_ -=ﾆ￣` rises, `￣ﾆ=-　_` falls (in `71%` and `59%` of diary works). Falling above, rising below gives a closed pointed ear: `{￣￣ﾆ=-　_` over `乂__　_ -=ﾆ￣`. Spikes sit on the band as `￢￢`, `/|`, not beside it as loose `'ｰ-＞`.
 <!-- /part -->
 <!-- part: ornament, ear -->
-- **Small Props: One Readable Sign, Attached** (candidate C17, four works by the artist so far): turn the prop into one sign the reader knows at `1x`, at its own size in the picture. Bow `((⌒]||[⌒))` over `¨¨||[¨¨`; round earring `Y⌒Y` over `ﾉ(り`; beads `8`; star `☆`; heart straw `/⌒ Y` over `((⌒ }}`; thin rod `_-_ｱ` repeated at about `-11d`. When it is too small to read, use fewer and bigger ones: three drop earrings become two, `∧` over `乂`, hung from `r` hooks; fingertips get a cornered cap, `┌r` or `｢｢`, joined to the finger's own side line, never a `⌒` floating a row above; two bracelets close as `乂__ )X(＿__彡` with `冖＾冖` spikes under them.
+- **Small Props: One Readable Sign, Attached** (candidate C17, four works by the artist so far): turn the prop into one sign the reader knows at `1x`, at its own size in the picture. Bow `((⌒]||[⌒))` over `¨¨||[¨¨`; round earring `Ｙ⌒Ｙ` over `ﾉ(り`; beads `8`; star `☆`; heart straw `/⌒ Ｙ` over `((⌒ }}`; thin rod `_-_ｱ` repeated at about `-11d`. When it is too small to read, use fewer and bigger ones: three drop earrings become two, `∧` over `乂`, hung from `r` hooks; fingertips get a cornered cap, `┌r` or `｢｢`, joined to the finger's own side line, never a `⌒` floating a row above; two bracelets close as `乂__ )X(＿__彡` with `冖＾冖` spikes under them.
 <!-- /part -->
-- **Twin-Drills / Roll Hair** (candidate C03, one picture so far): stack closed tiers that shrink downward instead of tracing each highlight: outer tail line → open rim (`／￣ ⌒)` over `(  ノ`) → closed cup `＼＿＿_ノ` → smaller cup `＼＿ノ` → tip `ノ` / `_／`. Every tier closes both sides; mirror the order, not the exact glyphs, on the other side. `＜ ＞` stacks read as arrows.
+<!-- part: hair -->
+- **Twin-Drills / Roll Hair** (candidate C03, one picture so far): stack closed tiers that shrink downward instead of tracing each highlight: outer tail line → open rim (`／￣ ⌒)` over `(　ノ`) → closed cup `＼＿＿_ノ` → smaller cup `＼＿ノ` → tip `ノ` / `_／`. Every tier closes both sides; mirror the order, not the exact glyphs, on the other side. `＜ ＞` stacks read as arrows.
+<!-- /part -->
 <!-- part: ornament -->
 - **Ribbon Bow (`4` rows)** (candidate C04, one picture so far): `／￣＼ ／￣＼` / `〈＿＿_(_)_＿＿〉` / `／ ／＼ ＼` / `＼_／ ＼_／`.
 <!-- /part -->
@@ -214,7 +227,7 @@ Fix the lid line first, then decide these separately.
   - `1` row: `廴|0|_ソ`, `廴｝ 　 {__｝`, `ζ|0|ζ`.
 <!-- /part -->
 <!-- part: ornament, body -->
-- **1.5–2 rows & Crisp Angular Accessories**: **`r㍉`**, **`ノ⌒)`**, **`ノ⌒)┘`**, **`_､rf〔`**, **`_／⌒＼_.ノ､ノ}_／`**, and angular corners **`厂`**, **`┐`**, **`┘`**, **`└`**, **`く`**, **`〉`**, **`〈`**, **`) (`** for horn plates, ribbon knots, and pleated cuffs. Never stack identical `f⌒)` loops 4+ rows straight, and never use `V/`, `寸`, `(:)`, or open dot-waves inside frills.
+- **1.5–2 rows & Crisp Angular Accessories**: **`r㍉`**, **`ノ⌒)`**, **`ノ⌒)┘`**, **`_､rf〔`**, and angular corners **`厂`**, **`┐`**, **`┘`**, **`└`**, **`く`**, **`〉`**, **`〈`**, **`) (`** for horn plates, ribbon knots, and pleated cuffs. Never stack identical `f⌒)` loops 4+ rows straight, and never use `V/`, `寸`, `(:)`, or open dot-waves inside frills.
 <!-- /part -->
 <!-- part: hands -->
 - **Fingers & Hands**:
@@ -236,8 +249,9 @@ Fix the lid line first, then decide these separately.
 
     Knuckles of folded fingers: `へ`, `へ＼`, `⌒)`, or one `/＿＿.__ ノ` over two fingers. A dark nail is a small box inside the tip: `--` on top, `i:i:/` as fill, `└` below. Rings replace the side line for one row: `)]`, `r㍉`, `V」`.
   - **Folded fingers as one lump** (candidate C01, almost absent from published works; try the closing table first): `＼_)_)_)` or `(_ﾉ_ﾉ`, attached to the hand's bottom line. Avoid `| | |` cage bars, a lone `乂` (reads as a letter), and a stray `( )` on the back of the hand.
-  - **4-side closure first**: Never end fingertips with open `r` or `f`, `ニ}`, or `ﾔ`. Close with **`乂ﾉ`, `〈〉`, `<>`, `|/`, `}`, `Lﾉ_ﾉLﾉ`, `_へ` / `／/　 ‘,　/　ﾉ` / `r /　　 乂」/　/.`**. Omit nail and knuckle lines unless the nail is dark.
+  - **4-side closure first**: Never end fingertips with a bare open `r` or `f` (`┌r` is closed), `ニ}`, or `ﾔ`. Close with **`乂ﾉ`, `〈〉`, `<>`, `|/`, `}`, `Lﾉ_ﾉLﾉ`, `_へ`**. Omit nail and knuckle lines unless the nail is dark.
 <!-- /part -->
+<!-- part: tone -->
 - **Choose tones by colour first**: fill dark hair and clothes, leave light ones blank. Mix at least two textures in one picture (`60%` of diary works do): `i:i:` for the darkest, `.:` / `::::` / spaced `. : .` for middle and light, `ﾆ` for cloth.
 - **Three-Tier Tone Separation**:
   - Separate adjacent dark regions by contrasting textures + solid border lines:
@@ -245,3 +259,4 @@ Fix the lid line first, then decide these separately.
     2. **Mid-Dark (`ﾆ` `10d` + `ニ` `15d` mixed)**: Primary colored/dark clothes. **Never** end with `=` or `=-`; always cap top/bottom with `￣￣` / `＿＿` and sides with `/`, `＼`, `|`, `V/`, `/∧`.
     3. **Deep / Distinct (`i:` / `ｉ:` mixed)**: Dark hair, gloves, inner armor, contrasting against `ﾆニ` clothes.
     4. **Secondary accents**: `///`, `-_-_`, `|=-|=-` (metallic sheen).
+<!-- /part -->

@@ -56,6 +56,7 @@ import re
 import sys
 import time
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from PIL.PngImagePlugin import PngInfo
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SKILL_DIR = SCRIPT_DIR.parent
@@ -98,6 +99,8 @@ BEGINNER_TRAPS = [
     (r"╱|╲|╳", "Unicode box-drawing diagonal (breaks Shift-JIS / MS PGothic)"),
     (r"[ⓐ-ⓩⒶ-Ⓩ]", "Circled alphabet (width mismatch between MS PGothic and HeadKasen)"),
     (r"∥", "Parallel symbol '∥' (glyph shape differs across web AA fonts)"),
+    (r"[ⅰ-ⅹたやキ∠]|\(:\)", "Reads as a letter or an emoticon, not as a line (in none of 309 diary works)"),
+    (r"_　-　￣|￣　-　_|,,　　''\^~", "Line with wide gaps inside: it falls apart into dust (in none of 309 diary works)"),
 ]
 
 FORM_TRAP_PATTERNS = [
@@ -676,7 +679,7 @@ def analyze_form_quality(font: ImageFont.FreeTypeFont, lines: list[str]) -> list
     if len(lines) >= 28 and aspect < 0.72:
         warnings.append(
             f"Canvas aspect W/H = {aspect:.2f} ({len(lines)}L x {max_w}d) is too narrow/squeezed! "
-            f"Anchor scale to the eyes first (`--eye-box`) and crop at waist (~520-590d wide)."
+            "Show more of the picture to the sides or crop at the waist; the size of the eyes stays (SKILL.md 2.1)."
         )
 
     for idx, ln in enumerate(lines):
@@ -997,6 +1000,8 @@ def plan_strand(font: ImageFont.FreeTypeFont, points: list[tuple[float, float]],
                         continue
                     dx, share = joints[a, t]
                     miss = abs(x - z - dx)
+                    if miss and a == t == "|":  # an upright stands exactly under the one above; a lean comes from another stroke
+                        continue
                     loose = flows or a in FLOW_LEFT + FLOW_RIGHT  # a wide group hides 2-3 dots
                     if miss <= (3 if loose else 1):
                         turn = 0 if a == t else 1.0 - 0.35 * math.log(share) + (ONE_ROW if lone else 0)
@@ -2515,7 +2520,7 @@ def cmd_align(args):
     zones = {}
     for name in ("keep", "clean"):
         zones[name] = {}
-        for z in filter(None, getattr(args, name).split(";")):
+        for z in filter(None, re.split(r"[;,]\s*(?=\d+(?:\.\.\d+)?:)", getattr(args, name))):
             rows, xs = z.split(":")
             r0, r1 = (int(v) for v in (rows.split("..") if ".." in rows else (rows, rows)))
             for r in range(r0, r1 + 1):
@@ -2763,7 +2768,8 @@ def assemble_canvas_rows(f_hk, f_msp, state: dict) -> tuple[list[str], list[str]
 
 # --- Reading the rules before drawing a part, and staying inside the artist's vocabulary ---------------------------
 
-PARTS = ("eyes", "jaw", "mouth", "hair", "ear", "hands", "body", "bust", "ornament")
+PARTS = ("eyes", "jaw", "mouth", "hair", "ear", "hands", "body", "bust", "ornament", "tone")
+TONE_FILL = re.compile(r"(?:[:;.][iｉ]|[iｉ][:;.]){2,}|(?:[.:;][ 　]?){4,}|:::|[ﾆニ]{2,}")  # shading; the bars of `_ -=ﾆ￣` are lines
 RULES_HOURS = 2  # after this long the rules are read again: a long session forgets them
 
 
@@ -2777,7 +2783,7 @@ def part_rules(part: str) -> str:
 
 
 def rules_stamp(part: str) -> dict:
-    return {"sha": hashlib.sha256((part_rules(part) + rules_list(part)).encode("utf-8")).hexdigest()[:12], "at": int(time.time())}
+    return {"sha": hashlib.sha256((part_rules("all") + part_rules(part) + rules_list(part)).encode("utf-8")).hexdigest()[:12], "at": int(time.time())}
 
 
 def rules_problem(state: dict, part: str) -> str:
@@ -2794,6 +2800,7 @@ def rules_problem(state: dict, part: str) -> str:
 
 
 def cmd_rules(args):
+    print(f"=== every part ===\n{part_rules('all')}\n")
     if rules_list(args.part):
         print(f"=== {args.part}: rules by number, and forms to choose from ===\n{rules_list(args.part)}\n")
         if args.sheet and steps()["parts"][args.part]["slots"]:
@@ -2832,6 +2839,7 @@ def unknown_pairs(text: str) -> list[str]:
     for c in clusters_of(text):
         if set(c) <= set(":.iｉ;ﾆニ二 "):
             continue
+        c = c.replace("Ｙ", "Y")  # the artist writes the halfwidth one, which is not equally wide everywhere
         out += [a + b for a, b in zip(c, c[1:]) if b not in known.get(a, ())]
     return list(dict.fromkeys(out))
 
@@ -2952,7 +2960,12 @@ def face_faults(f: dict, shares=None) -> list[str]:
     return out
 
 
-def print_face(font, lines: list[str], eyes: dict, shares=None):
+def face_now(f: dict) -> list:
+    """Nose and mouth as they stand; a reason given for them holds only until one of them moves."""
+    return [[k["t"], k["x0"], k["row"]] for k in [*([f["nose"]] if f["nose"] else []), *f["mouth"]]]
+
+
+def print_face(font, lines: list[str], eyes: dict, shares=None, kept=None):
     f = measure_face(font, lines, eyes)
     if not f["chin"]:
         print("[FACE] no chin tip found below the eyes: place it first (it fits the eyes), then the nose and mouth")
@@ -2961,8 +2974,9 @@ def print_face(font, lines: list[str], eyes: dict, shares=None):
     half = FACE_WIDTH[1] * f["span"] / 2
     print(f"[FACE] middle of the eyes x={f['mid']:.0f} | nose about {row_at(nose_y)} | mouth about {row_at(mouth_y)}, "
           f"corners near x={f['mid'] - half:.0f} and {f['mid'] + half:.0f}, nothing between them | " + ("proportions of the source face" if shares else "the diary's usual proportions: measure the source with `face --src` for its own"))
+    ok = kept and kept["marks"] == face_now(f)
     for w in face_faults(f, shares):
-        print(f"  [FACE] {w}")
+        print(f"  [FACE] {w}" + (f" | kept on purpose: {kept['why']}" if ok else ""))
     return f
 
 
@@ -2982,14 +2996,17 @@ def cmd_face(args):
             state["eyes"] = [args.eye_l, args.eye_r]
         if shares:
             state["face_shares"] = shares
-        if shares or (args.eye_l and args.eye_r):
-            save_state(path, state)
         eyes, lines, shares = state.get("eyes"), assemble_canvas_rows(f_hk, f_msp, state)[0], state.get("face_shares")
+        if args.keep.strip() and eyes:
+            state["face_kept"] = {"marks": face_now(measure_face(f_hk, lines, parse_eyes(*eyes))), "why": args.keep.strip()}
+        if args.src or args.keep.strip() or (args.eye_l and args.eye_r):
+            save_state(path, state)
+        kept = state.get("face_kept")
     else:
-        eyes, lines = [args.eye_l, args.eye_r], path.read_text(encoding="utf-8").splitlines()
+        eyes, lines, kept = [args.eye_l, args.eye_r], path.read_text(encoding="utf-8").splitlines(), None
     if not eyes or not all(eyes):
         raise SystemExit("Give both eyes once: --eye-l x0,x1,lower_row --eye-r x0,x1,lower_row")
-    print_face(f_hk, lines, parse_eyes(*eyes), shares)
+    print_face(f_hk, lines, parse_eyes(*eyes), shares, kept)
 
 
 # --- Steps: choose a form, draw it, answer for every rule ---------------------------------------------------------
@@ -3100,7 +3117,7 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
     if check in ("lid", "iris"):
         return "; ".join(w for w in (eye_fault(side, q, check) for side, q in zip(("left", "right"), eye_measures(font, state))) if w)
     if check == "eyes_first":
-        return "" if state.get("eyes") else "the eyes are not registered (`face --eye-l --eye-r`)"
+        return "" if state.get("eyes") or eyes_unmeasured(state) else "the eyes are not registered (`face --eye-l --eye-r`)"
     if check == "crumbs":
         return next((f"R{r:02d} {s!r}" for r, s in rows.items() if CHIN_CRUMBS.search(s)), "")
     if check == "stray_tip":
@@ -3108,6 +3125,8 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
         tip = max((r + len(picked_form(part, "chin", state["picks"][part]["chin"])["match"]) - 1) if r is not None else 0, 0)
         return next((f"R{q:02d} has `＞` {tip - q} rows above the chin tip" for q, s in rows.items() if "＞" in s and tip - q > 1), "")
     if check == "narrowing":
+        if not state.get("eyes"):  # hidden or single eye: no middle to measure from
+            return ""
         eyes, last = parse_eyes(*state["eyes"]), None
         mid = (eyes["le"][1] + eyes["re"][0]) / 2
         for r, items in tokens.items():
@@ -3224,7 +3243,7 @@ def step_gate(state: dict, parts: list[str], early: str, path: str):
         if p in steps()["parts"]:
             open_slots = [s for s in steps()["parts"][p]["slots"] if s not in state.get("picks", {}).get(p, {})]
             if open_slots:
-                raise SystemExit(f"{REFUSED}choose the forms first. Run: aa_tool.py pick {p} --file {path} " + " ".join(f"{s}=N" for s in open_slots))
+                raise SystemExit(f"{REFUSED}choose the forms first. Run: aa_tool.py pick {p} --file {path} " + " ".join(f"'{s}=N=>why'" for s in open_slots))
 
 
 def step_check(font, state: dict, parts: list[str], broken: dict[str, str]):
@@ -3250,10 +3269,13 @@ def rules_list(part: str) -> str:
     out = [f"{r['id']} [{how[r['kept']]}] {r['say']}" for r in me["rules"]]
     if part in steps()["seen_first"]:
         out.append("이 부위는 `done` 뒤에 사용자나 그리지 않은 사람의 `review`까지 통과해야 다음 부위를 그릴 수 있다")
+    if me["slots"]:
+        out.append("\n번호와 놓인 순서는 추천 순위가 아니다. 원본의 그 자리 선을 먼저 보고, 맞는 모양을 고르고, 다른 것이 왜 아닌지 까닭에 적는다.\n"
+                   "`N점`은 그 모양이 나온 다이어리 작품 수(309점 가운데, 다른 자리에 쓴 것도 셈). 흔하다고 맞는 것은 아니다")
     for slot, forms in me["slots"].items():
-        out.append(f"\n{me['slot_names'][slot]} ({slot}=번호)")
+        out.append(f"\n{me['slot_names'][slot]} ('{slot}=번호=>까닭')")
         for i, f in enumerate(forms, 1):
-            out.append(f"  {i}. {f['show']}" + (f"   ({f['note']})" if f.get("note") else ""))
+            out.append(f"  {i}. {f['show']}" + (f"   {f['works']}점" if "works" in f else "") + (f"   ({f['note']})" if f.get("note") else ""))
             for p in f["pieces"]:
                 out += [f"     다이어리 {p['work']}번"] + ["       " + q for q in p["rows"]]
     return "\n".join(out)
@@ -3314,18 +3336,22 @@ def cmd_pick(args):
     why = rules_problem(state, args.part)
     if why:
         raise SystemExit(f"{REFUSED}`{args.part}`: {why}.\n  Run: aa_tool.py rules {args.part} --file {args.file}")
-    picks = state.setdefault("picks", {}).setdefault(args.part, {})
+    picks, whys = state.setdefault("picks", {}).setdefault(args.part, {}), state.setdefault("pick_why", {}).setdefault(args.part, {})
     for item in args.choice:
         slot, _, value = item.partition("=")
         if slot not in me["slots"]:
             raise SystemExit(f"{args.part} has the slots {', '.join(me['slots'])}")
         shape, given, reason = value.partition("=>")
-        if shape.isdigit() and 1 <= int(shape) <= len(me["slots"][slot]):  # a number stays a number, with or without a reason
+        if shape.isdigit() and 1 <= int(shape) <= len(me["slots"][slot]):
+            if len(reason.strip()) < 8:  # half of all numbers picked before this were a 1
+                raise SystemExit(f"{REFUSED}'{slot}={shape}=>why': the numbers are no ranking. Say what the source line does there and why the other forms do not fit")
             picks[slot] = int(shape)
+            whys[slot] = reason.strip()
         elif given and shape and not shape.isdigit() and len(reason.strip()) >= 4:
+            whys.pop(slot, None)
             picks[slot] = {"none": reason.strip()} if shape == "none" else {"new": shape, "why": reason.strip()}
         else:
-            raise SystemExit(f"{slot} takes 1..{len(me['slots'][slot])}, 'none=>reason' when the picture does not show it, or 'shape=>reason' for a shape outside the list")
+            raise SystemExit(f"{slot} takes 1..{len(me['slots'][slot])} with a reason ('N=>why'), 'none=>reason' when the picture does not show it, or 'shape=>reason' for a shape outside the list")
     save_state(args.file, state)
     for slot in me["slots"]:
         c = picks.get(slot)
@@ -3364,7 +3390,29 @@ def parse_answers(items: list[str], rules: list[dict], rows: dict[int, str]) -> 
 
 def eye_measures(font, state: dict) -> list[dict]:
     points = spot_points(state)
-    return drawn_eyes(font, part_tokens(state, "eyes"), points) if points else []
+    lines = {**state, "owner": {r: [o for o in v if o[2] != "eyes:brow"] for r, v in state.get("owner", {}).items()}}  # a brow is not the lash
+    return drawn_eyes(font, part_tokens(lines, "eyes"), points) if points else []
+
+
+def eyes_unmeasured(state: dict) -> bool:
+    """Hidden eyes, or only one of them in sight: chin and mouth are then placed without the measures taken from two eyes."""
+    return "eyes" in state.get("skipped", {}) or "E1" in state.get("broken", {}).get("eyes", {})
+
+
+def missing_eye_parts(font, state: dict) -> list[str]:
+    """Outer corner and lower lash of each eye, the two that are easily forgotten."""
+    points, rows = spot_points(state), part_tokens(state, "eyes")
+    if not points:
+        return []
+    mid, out = (points[0]["lid"][-1][0] + points[1]["lid"][0][0]) / 2, []
+    for side in (0, 1):
+        mine = [t for r in rows for x, t in rows[r] if (x + str_width(font, t) / 2 < mid) == (side == 0)]
+        name = ("left", "right")[side]
+        if not any("込" in t if side == 0 else re.search(r"[ﾉノ][ 　.]*$", t) for t in mine):
+            out.append(f"outer corner of the {name} eye")
+        if not any(LOWER_TICK.fullmatch(t) for t in mine):
+            out.append(f"lower lash of the {name} eye")
+    return out
 
 
 def eye_fault(side: str, q: dict, check: str) -> str:
@@ -3381,7 +3429,8 @@ def eye_fault(side: str, q: dict, check: str) -> str:
 def cheek_steps(font, state: dict, part: str) -> str:
     """Numbers to look at together with the picture. Jaw: how far each cheek comes in per row. Eyes: distance from the picture."""
     if part == "eyes":
-        return "; ".join(f"{side} eye: lash {q['lid']:.1f}d from the lid (left end {q['ends'][0]:+.0f}, right end {q['ends'][1]:+.0f}, + = too low), iris floor {q['floor']:+.0f}d, iris middle {q['side']:+.0f}d"
+        gone = missing_eye_parts(font, state)
+        return (f"not drawn: {', '.join(gone)}. Leave out only what the picture or the size asks for (SKILL.md 2.1)\n  " if gone else "") + "; ".join(f"{side} eye: lash {q['lid']:.1f}d from the lid (left end {q['ends'][0]:+.0f}, right end {q['ends'][1]:+.0f}, + = too low), iris floor {q['floor']:+.0f}d, iris middle {q['side']:+.0f}d"
                          for side, q in zip(("left", "right"), eye_measures(font, state)) if q)
     if part != "jaw" or not state.get("eyes"):
         return ""
@@ -3439,7 +3488,7 @@ def cmd_done(args):
     tokens = part_tokens(state, args.part)
     if not tokens:
         raise SystemExit(f"{REFUSED}nothing is drawn as `{args.part}`; if the picture has none, use `skip`")
-    if args.part == "eyes" and not state.get("eyes"):
+    if args.part == "eyes" and not state.get("eyes") and not eyes_unmeasured(state):
         raise SystemExit(f"{REFUSED}register where the eyes are first, jaw and mouth are fitted to them: aa_tool.py face --file {args.file} --eye-l x0,x1,lower_row --eye-r x0,x1,lower_row")
     rows, sha = part_text(f_hk, tokens), part_sha(state, args.part)
     ask = [r for r in me["rules"] if r["kept"] == "answer"]
@@ -3463,7 +3512,7 @@ def cmd_done(args):
     for r in me["rules"]:
         if r["kept"] == "pick":
             form = picked_form(args.part, r["slot"], state["picks"][args.part][r["slot"]])
-            where[r["id"]] = {"row": find_form(slot_text(f_hk, state, args.part, r["slot"]), form["match"], slot_span(state, args.part, r["slot"])) if form["match"] else None, "shape": form["show"], "why": form.get("why", "")}
+            where[r["id"]] = {"row": find_form(slot_text(f_hk, state, args.part, r["slot"]), form["match"], slot_span(state, args.part, r["slot"])) if form["match"] else None, "shape": form["show"], "why": form.get("why", ""), "chosen": state.get("pick_why", {}).get(args.part, {}).get(r["slot"], "")}
     state.setdefault("done", {})[args.part] = {"sha": sha, "answers": answers, "forms": where, "eyes": eye_tokens(state)}
     save_state(args.file, state)
     print(f"`{args.part}` is finished: {len(me['rules'])} rules accounted for. Still open: a reviewer who did not draw it (`review {args.part}`)")
@@ -3524,7 +3573,7 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
             elif r["kept"] == "pick" and form["row"] is None:
                 line = f"그림에 안 보임: {form['why']}"
             elif r["kept"] == "pick":
-                line = f"R{form['row']:02d} {form['shape']}" + (f" (목록에 없는 모양: {form['why']})" if form["why"] else "")
+                line = f"R{form['row']:02d} {form['shape']}" + (f" (목록에 없는 모양: {form['why']})" if form["why"] else "") + (f" · 고른 까닭: {form['chosen']}" if form.get("chosen") else "")
             else:
                 a, v = done["answers"][i], seen.get("verdicts", {}).get(i)
                 line = f"R{a['row']:02d} {a['shape']} · {a['how']} · " + ("검수 전" if not v else f"검수 {'통과' if v['ok'] else '고칠 것'}: {v['note']}")
@@ -3546,10 +3595,14 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
             for name, y, w in (("코", f["nose"] and f["nose"]["y"], want[0]), ("입", f["mouth"] and sum(k["y"] for k in f["mouth"]) / len(f["mouth"]), want[1])):
                 if y:
                     out.append(f"- {name}: 눈 밑에서 턱끝까지의 {(y - f['eye_y']) / h:.2f} 자리, {'원본 얼굴' if shares else '다이어리 보통'}은 {(w - f['eye_y']) / h:.2f} ({abs(y - w):.0f}도트 차이)")
-            bad = face_faults(f, shares)
-            if bad:
+            bad, kept = face_faults(f, shares), state.get("face_kept")
+            if bad and kept and kept["marks"] == face_now(f):
+                out += [f"- 알고 둔 것 ({kept['why']}): {b}" for b in bad]
+            elif bad:
                 open_.append("코와 입: 자리나 모양이 어긋남")
                 out += [f"- 고칠 것: {b}" for b in bad]
+    if state.get("approved"):
+        out.append(f"\n- 선화 승인을 받고 명암을 시작함: {state['approved']}")
     for p, e in state.get("early", {}).items():
         out.append(f"\n- 순서를 앞당김: {p}를 {e['before']}보다 먼저 그림. {e['why']}")
     drawn = [part_text(font, {r: sorted((x, t) for x, t, _ in items)})[r] for r, items in state.get("owner", {}).items() if items]
@@ -3562,9 +3615,19 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
     if odd:  # joins that only arise where two tokens meet are not refused when drawn
         out.append("\n- 작가가 쓴 적 없는 붙임 (이유를 적지 않음): " + ", ".join(f"R{r:02d} {c}" for r, c in odd))
     names = ", ".join(me["name"] for p, me in steps()["parts"].items() if p not in state.get("skipped", {}))
+    blank = other_parts(state)[1]
+    if blank:
+        out.append("\n- 그리지 않은 부위: " + ", ".join({"mouth": "코와 입", "ear": "귀", "hands": "손", "body": "몸과 옷", "ornament": "장식"}[p] for p in blank) + ". 원본에 있는데 빠뜨린 것이 아닌지 보세요")
     out.append(f"\n이 표는 {names}만 봅니다. 코와 입은 자리만 재고, 장식, 손, 몸은 보지 않으니 그림 전체의 합격이 아닙니다. 1배 그림을 직접 보세요.")
     head = f"# 확인표: 통과 ({names}만)" if not open_ else "# 확인표: 미완성\n" + "\n".join(f"- {o}" for o in open_)
     return head + "\n" + "\n".join(out) + "\n", open_
+
+
+def other_parts(state: dict) -> tuple[list[str], list[str]]:
+    """Parts without steps: drawn, and not drawn."""
+    mine = {o[2].partition(":")[0] for v in state.get("owner", {}).values() for o in v}
+    rest = [p for p in PARTS if p not in steps()["parts"] and p != "tone"]
+    return [p for p in rest if p in mine], [p for p in rest if p not in mine]
 
 
 def cmd_steps(args):
@@ -3576,6 +3639,12 @@ def cmd_steps(args):
         note = f"skipped, {state['skipped'][p]}" if p in state.get("skipped", {}) else why or ("finished and reviewed" if last_review(state, p) else "finished, NOT REVIEWED")
         print(f"{p}: {note}" + (f" | keeps back {', '.join(later)}" if why and later else ""))
         todo = todo or ("" if p in state.get("skipped", {}) or (not why and last_review(state, p)) else p)
+    drawn, blank = other_parts(state)
+    print(f"parts without steps: drawn {', '.join(drawn) or 'none'}" + (f" | not drawn {', '.join(blank)}: nothing asks for them, so look at the picture (nose and mouth are `mouth`)" if blank else ""))
+    if state.get("approved") or not state.get("pure_lineart_stage", True):
+        print(f"stage: tone, approved: {state.get('approved') or 'NOT RECORDED'}")
+    else:
+        print("stage: line-art; tone waits for the user's approval")
     if todo and not part_open(state, todo):
         print(f"Next: review {todo}, by someone who did not draw it")
     elif todo:
@@ -3650,15 +3719,21 @@ def cmd_frame(args):
     spot = take_spot(args) if args.spot else None
     if not args.image or not args.scale:
         raise SystemExit("frame takes --spot spots.json --take N --why '...', or --image with --scale")
+    if args.file and Path(args.file).exists():
+        raise SystemExit(f"{REFUSED}{args.file} exists already, and a canvas keeps the place it was framed at. For another size or height give a new --file and a new --out-dir")
+    if (Path(args.out_dir) / "color.png").exists():
+        print(f"[SAME FOLDER] the pictures in {args.out_dir} are replaced: a canvas that was framed on them earlier no longer matches")
     src = Image.open(args.image).convert("RGB")
     fr = {"turn": args.turn, "scale": args.scale, "dx": args.dx, "dy": args.dy}
     ends = [frame_point(x, y, src.size, fr) for x in (0, src.width) for y in (0, src.height)]
     cols, rows = args.cols or round(max(x for x, _ in ends)), args.rows or math.ceil(max(y for _, y in ends) / LINE_HEIGHT)
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    apply_frame(src, src.size, fr, cols, rows).save(out / "color.png")
+    size = PngInfo()
+    size.add_text("aa_rows", str(rows))  # so that every later command knows its scale
+    apply_frame(src, src.size, fr, cols, rows).save(out / "color.png", pnginfo=size)
     lines = Image.open(args.lineart) if args.lineart else extract_lines(src, args.scale)
-    apply_frame(lines, src.size, fr, cols, rows).save(out / "lineart.png")
+    apply_frame(lines, src.size, fr, cols, rows).save(out / "lineart.png", pnginfo=size)
     grid = Image.blend(Image.open(out / "color.png").convert("RGB"), Image.open(out / "lineart.png").convert("RGB"), 0.3)
     draw_ruler(grid, (0, cols, 0, rows - 1), 2)
     grid.save(out / "grid.png")
@@ -3667,13 +3742,14 @@ def cmd_frame(args):
     print(f"Saved color.png, lineart.png ({'given' if args.lineart else 'drawn out of the colour picture: look at it before trusting it'}), grid.png -> {out}")
     if args.file:
         path = Path(args.file)
-        if path.exists():
-            raise SystemExit(f"{path} exists already: the pictures were saved, the canvas was left alone")
         state = {"image": str(out / "color.png"), "lineart": str(out / "lineart.png"), "rows_count": rows, "eye_box": "", "eye_lines": 2,
                  "eye_row": -1, "dy": 0, "rotate": 0.0, "pure_lineart_stage": True, "soft_dots": True, "row_items": {}, "clean_zones": {}, "locked_zones": {},
                  "framing": {**fr, "cols": cols}, **({"spot": spot} if spot else {})}
         save_state(path, state)
         print(f"New canvas -> {path}")
+        for side, e in zip(("left", "right"), spot_points(state)):  # the sheets of `eyespot` number their rows otherwise
+            print(f"  {side} eye here: lid x {e['lid'][0][0]:.0f}..{e['lid'][-1][0]:.0f}, highest in R{int(min(y for _, y in e['lid']) // LINE_HEIGHT):02d}; "
+                  f"iris x {e['iris'][0][0]:.0f}..{e['iris'][-1][0]:.0f}, ends in R{int((max(y for _, y in e['iris']) - 1) // LINE_HEIGHT):02d}")
 
 
 LASH_BASE = ("xfぞ㍉", "抖尖ミ", "jI抖尖ミ", "jI斗劣ミ", "jI斗f‐-ミ", "xf劣ミ", "笊抒ミ", "xf笊ぅトﾐ", "抖劣羔ミ", "抖劣-ミ", "抖宍ミ", "抖劣ミ")
@@ -3704,7 +3780,7 @@ def lash_library(font) -> list[tuple[str, int, int, list[float]]]:
 
 IRIS_BASE = ("Vり", "Vrり", "Vじｿ", "Vツ", "ﾋりリ", "乂うリ", "V心", "V沁", "Vしシ", "Vしｿ")
 IRIS_RUN = re.compile(r"[Vv乂ﾋ匕ん弋代癶][rしじりリﾘｿソツﾂシ心沁汐少沙炒うＵ;)]{1,5}")
-LOWER_TICK = re.compile(r"[´｀ﾞ'\"’‘ 　.]+")  # the lower lash; it is not part of the iris
+LOWER_TICK = re.compile(r"[´｀ﾞ'\"’‘ 　.]+|(?:ﾞ[;:]?|[;:]ﾞ)[ﾞ;: 　]*")  # the lower lash, or blush in its place; it is not part of the iris
 EYE_LID, EYE_FLOOR = 4.0, 5.0  # refused beyond this: the accepted pictures reach 3.8 and 3.5 (ledger R42)
 SPOT_SIZES = 5  # sizes that have to be tried before one is taken
 EYE_SIZES = (38, 76)  # dots the wider lid gets while searching; two-row diary eyes have a median of 43 and reach 76
@@ -4065,10 +4141,10 @@ def cmd_tidy(args):
     names = {p.partition(":")[0] for row in state.get("owner", {}).values() for _, _, p in row}
     if args.part:
         parts = {p.strip().partition(":")[0] for p in args.part.split(",")}
-        if parts & set(FIT_TO_FACE) or not parts <= set(PARTS):
-            raise SystemExit(f"--part takes any of {', '.join(p for p in PARTS if p not in FIT_TO_FACE)}: eyes, jaw and mouth are placed by eye")
+        if parts & {*FIT_TO_FACE, "tone"} or not parts <= set(PARTS):
+            raise SystemExit(f"--part takes any of {', '.join(p for p in PARTS if p not in (*FIT_TO_FACE, 'tone'))}: eyes, jaw and mouth are placed by eye")
     else:  # what is still open; a part that was finished or reviewed is only touched when it is named
-        parts = {p for p in names - set(FIT_TO_FACE) if p not in state.get("done", {}) or part_open(state, p)}
+        parts = {p for p in names - {*FIT_TO_FACE, "tone"} if p not in state.get("done", {}) or part_open(state, p)}
     if not parts & names:
         raise SystemExit("Nothing to move: no open part on this canvas. Name a finished one with --part (it has to be answered and reviewed again)")
     was = {p: {r["id"] for r, _ in part_faults(f_hk, state, p)} for p in parts & names if p in steps()["parts"]}
@@ -4125,6 +4201,7 @@ def cmd_canvas(args):
         cpath.parent.mkdir(parents=True, exist_ok=True)
         save_state(cpath, state)
         print(f"Initialized AA canvas ({args.rows} rows, dy={args.dy:+d}px, pure_stage={not args.shaded}) -> {cpath}")
+        print("Eyes cannot be drawn on it (E1): for a picture with a face start with eyespot and `frame --spot ... --file` instead")
         return
 
     if not cpath.exists():
@@ -4136,7 +4213,7 @@ def cmd_canvas(args):
     if args.sub == "show":
         r_lo, r_hi = 0, int(state["rows_count"]) - 1
         if args.rows:
-            parts = [int(v.strip()) for v in args.rows.split(",")]
+            parts = [int(v.strip()) for v in re.split(r",|\.\.", args.rows)]
             r_lo = parts[0]
             r_hi = parts[1] if len(parts) > 1 else parts[0]
         print(
@@ -4182,7 +4259,7 @@ def cmd_canvas(args):
                     added += 1
         if args.zones:
             # Format: "10..16:195..365,17:230..360"
-            for chunk in args.zones.split(","):
+            for chunk in re.split("[,;]", args.zones):
                 chunk = chunk.strip()
                 if not chunk:
                     continue
@@ -4287,10 +4364,18 @@ def cmd_canvas(args):
             why = rules_problem(state, p)
             if why:
                 raise SystemExit(f"REFUSED, nothing saved: `{p}` cannot be drawn, {why}.\n  Run: aa_tool.py rules {p} --file {args.file}")
-        if set(parts) & {"jaw", "mouth"} and not state.get("eyes"):
+        if set(parts) & {"jaw", "mouth"} and not state.get("eyes") and not eyes_unmeasured(state):
             raise SystemExit("REFUSED, nothing saved: jaw and mouth are fitted to the eyes. Run: aa_tool.py face --file "
                              f"{args.file} --eye-l x0,x1,lower_row --eye-r x0,x1,lower_row")
         step_gate(state, parts, args.early.strip(), args.file)
+        patch = json.loads(Path(args.patch_json).read_text(encoding="utf-8"))
+        if state.get("pure_lineart_stage", True):
+            tone = [] if "eyes" in parts else [f"R{int(rk):02d} {tok}" for rk, items in patch.get("rows", {}).items() for _, tok in items if TONE_FILL.search(str(tok))]
+            if args.approved.strip():
+                state["approved"], state["pure_lineart_stage"] = args.approved.strip(), False
+            elif tone or "tone" in parts or patch.get("pure_lineart_stage") is False:
+                raise SystemExit(f"{REFUSED}this canvas is still line-art, and tone waits until the user has approved it" + (f" ({', '.join(tone[:6])})" if tone else "")
+                                 + ".\n  Show the user the line-art. After their yes: --part tone --approved 'what the user said' (shown in the check list)")
         broken = parse_reasons(args.breaks, "--break")
         reasons, given_now = state.setdefault("new_shapes", {}), set()
         for item in args.new:
@@ -4302,7 +4387,6 @@ def cmd_canvas(args):
         before_lines, _ = assemble_canvas_rows(f_hk, f_msp, state)
         if state["locked_zones"] and "locked_pins" not in state:
             record_lock_pins(f_hk, state, before_lines)  # canvases locked before pins existed
-        patch = json.loads(Path(args.patch_json).read_text(encoding="utf-8"))
         updated_rows, replaced = [], []
         for rk, items in patch.get("rows", {}).items():
             r_int = int(rk)
@@ -4320,6 +4404,9 @@ def cmd_canvas(args):
                 for x, t in old_norm:
                     hit = next((g for g in given if x < g[0] + str_width(f_hk, g[1]) - 1 and x + str_width(f_hk, t) - 1 > g[0]), None)
                     if own[x, t] == owners[0]:
+                        continue
+                    if hit and own[x, t] == owners[0].partition(":")[0]:  # a layer takes over strokes of the same part drawn without a layer
+                        replaced.append(f"  R{r_int:02d}: {t!r} at x={x} of `{own[x, t]}` is replaced")
                         continue
                     if hit and own[x, t]:
                         raise SystemExit(f"REFUSED, nothing saved: R{r_int:02d} {hit[1]!r} at x={hit[0]} lies on {t!r} (x={x}) of `{own[x, t]}`")
@@ -4375,7 +4462,7 @@ def cmd_canvas(args):
             state["clean_zones"][str(int(rk))] = [[int(a), int(b)] for a, b in zones]
         if "dy" in patch:
             state["dy"] = int(patch["dy"])
-        if "pure_lineart_stage" in patch:
+        if patch.get("pure_lineart_stage"):  # back to line-art; the way forward is --approved
             state["pure_lineart_stage"] = bool(patch["pure_lineart_stage"])
 
         save_state(cpath, state)
@@ -4393,7 +4480,7 @@ def cmd_canvas(args):
             print(f"  [ALIGN-SHIFT] {sw}")
         print_one_dot(f_hk, lines, changed)
         if state.get("eyes") and set(parts) & {"eyes", "jaw", "mouth"}:
-            print_face(f_hk, lines, parse_eyes(*state["eyes"]), state.get("face_shares"))
+            print_face(f_hk, lines, parse_eyes(*state["eyes"]), state.get("face_shares"), state.get("face_kept"))
         return
 
     if args.sub == "clear":
@@ -4433,8 +4520,8 @@ def cmd_canvas(args):
 
     if args.sub == "zoom":
         lines, shifts = assemble_canvas_rows(f_hk, f_msp, state)
-        r0, r1 = [int(v) for v in args.rows.split(",")]
-        x0, x1 = [int(v) for v in args.x.split(",")]
+        r0, r1 = [int(v) for v in re.split(r",|\.\.", args.rows)]
+        x0, x1 = [int(v) for v in re.split(r",|\.\.", args.x)]
         picture, scale, out_p = canvas_picture(state, args.base), args.scale, Path(args.out)
         cx0, cx1, box = x0, x1, (x0, x1, r0, r1)
         sheets = [("now", region_panels(f_hk, lines, picture, box, scale))]
@@ -4514,6 +4601,7 @@ def cmd_canvas(args):
                 dy=state.get("dy", 0),
                 tol=3.0,
                 out=args.out_preview,
+                total_rows=state["rows_count"],
             )
             cmd_check(chk_ns)
 
@@ -4871,6 +4959,16 @@ def add_framing_args(parser):
     parser.add_argument("--dy", type=int, default=0, help="Vertical pixel phase shift (-17..+17) to align eyes/mouth/chin to 18px rows")
 
 
+def use_framed_rows(args):
+    """Pictures written by `frame` know how many rows they stand for; take that instead of the usual 35 (or the length of the AA)."""
+    pic, name = getattr(args, "lineart", "") or getattr(args, "image", ""), "total_rows" if args.cmd == "check" else "rows"
+    if args.cmd not in ("check", "region", "suggest", "grid", "trace", "phase") or not pic or not Path(pic).is_file() or getattr(args, "eye_box", ""):
+        return
+    rows = Image.open(pic).info.get("aa_rows")
+    if rows and getattr(args, name) in (0, 35):
+        setattr(args, name, int(rows))
+
+
 def main():
     ap = argparse.ArgumentParser(description="Bitmap-Driven East Asian Line-Art AA (MS PGothic & HeadKasen) Engine")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -5025,6 +5123,7 @@ def main():
     c_set.add_argument("--whole-row", action="store_true", help="Replace the whole rows, whatever part they belong to (--part may then list several)")
     c_set.add_argument("--new", action="append", default=[], help="'cluster=>reason' for a shape the artist never made; kept in the canvas")
     c_set.add_argument("--break", dest="breaks", action="append", default=[], help="'J3=>reason': break a numbered rule on purpose; the user sees it in the check list")
+    c_set.add_argument("--approved", default="", help="Opens the tone stage: what the user said when they approved the line-art. Kept in the canvas and shown in the check list")
     c_set.add_argument("--early", default="", help="Reason for drawing this part before the ones it depends on; the user sees it in the check list")
     c_set.add_argument("--force-unlock", action="store_true", help="Explicitly allow modifying locked_zones")
     c_set.set_defaults(func=cmd_canvas)
@@ -5080,7 +5179,7 @@ def main():
 
     stepped = list(steps()["parts"])
     for name, func, text in (("steps", cmd_steps, "Which part comes next and what is still open"), ("report", cmd_report, "The check list that goes with the finished AA"),
-                             ("pick", cmd_pick, "Choose the forms of a part before drawing it: chin=4 left=1 right=1"),
+                             ("pick", cmd_pick, "Choose the forms of a part before drawing it, each with the reason: 'chin=4=>why this and not the others'"),
                              ("skip", cmd_skip, "The picture has no such part (cropped, covered); needs a reason"),
                              ("done", cmd_done, "Close a part: first call draws a sheet and asks, second call takes the answers"),
                              ("review", cmd_review, "Verdict of someone who did not draw the part")):
@@ -5088,7 +5187,7 @@ def main():
         if name not in ("steps", "report"):
             p_stp.add_argument("part", choices=stepped)
         if name == "pick":
-            p_stp.add_argument("choice", nargs="+", help="slot=number, 'slot=none=>reason' or 'slot=shape=>reason'")
+            p_stp.add_argument("choice", nargs="+", help="'slot=number=>why this and not the others', 'slot=none=>reason' or 'slot=shape=>reason'")
         p_stp.add_argument("--file", required=True, help="Canvas .json")
         if name == "skip":
             p_stp.add_argument("--why", required=True)
@@ -5108,6 +5207,7 @@ def main():
     p_fac.add_argument("--eye-l", default="", help="Screen-left eye: 'x0,x1,lower_row'")
     p_fac.add_argument("--eye-r", default="", help="Screen-right eye: 'x0,x1,lower_row'")
     p_fac.add_argument("--src", default="", help="Heights in the source picture, any scale: 'bottom of the irises,nose tip,middle of the mouth,chin tip'. Kept in the canvas")
+    p_fac.add_argument("--keep", default="", help="Why the nose and mouth stay as they are although [FACE] objects, for example the user chose this mouth. Shown in the check list; holds until one of them moves")
     p_fac.set_defaults(func=cmd_face)
 
     p_prt = sub.add_parser("parts", help="Glyph clusters the artist's finished faces use around the eyes, as canvas X positions")
@@ -5150,7 +5250,14 @@ def main():
     p_align.add_argument("--moves", action="store_true", help="List every move")
     p_align.set_defaults(func=cmd_align)
 
-    args = ap.parse_args()
+    for s in (sys.stdout, sys.stderr):  # a Korean or Japanese Windows would stop at the first kana otherwise
+        if hasattr(s, "reconfigure") and (s.encoding or "").lower().replace("-", "") != "utf8":
+            s.reconfigure(encoding="utf-8")
+    argv = []
+    for a in sys.argv[1:]:  # '@file': one argument per line, for shapes with quotes and backticks that a shell would eat
+        argv += [ln for ln in Path(a[1:]).read_text(encoding="utf-8-sig").splitlines() if ln.strip()] if a.startswith("@") and Path(a[1:]).is_file() else [a]
+    args = ap.parse_args(argv)
+    use_framed_rows(args)
     if getattr(args, "file", None):
         global CANVAS_DIR
         CANVAS_DIR = Path(args.file).resolve().parent
