@@ -42,7 +42,7 @@ Zero-dependency beyond Pillow (PIL) + Python 3 stdlib:
  21. `canvas tidy` moves strokes by 1-2 dots to places that need no width dot, and leaves eyes, jaw and mouth alone.
  22. Every canvas carries a seal. One that was changed outside this tool is refused until `canvas adopt` puts that on the record.
  23. `check` and `canvas set` print `[JOINT]` (hardly any corners and joints) and `[HABIT]` (one mark leaned on), counted against
-     resources/diary_marks.json; `frame` prints `[SIZE]` when the canvas is far larger than the diary makes it for such eyes.
+     resources/diary_marks.json, and `[CURVE]` (`)` `(` `ノ` where no line turns); `frame` prints `[SIZE]` when the canvas is far larger than the diary makes it for such eyes.
 """
 
 import argparse
@@ -1378,6 +1378,69 @@ def mark_report(lines: list[str]) -> dict:
     return {"marks": n, "joint": 100 * len(JOINT.findall(text)) / n, "habits": habits}
 
 
+@lru_cache(maxsize=None)
+def pen_ends(ch: str) -> tuple[tuple[float, ...], tuple[float, ...]]:
+    """Where the pen touches the top and the bottom of the row in this glyph: every leg by itself, so `八` has two of each."""
+    ink = render_token_bitmap(load_fonts()[0], ch, 40)["pts"]
+    ys = [y for _, y in ink]
+    out = []
+    for edge in (min(ys), max(ys)):
+        legs = []
+        for x in sorted(x for x, y in ink if y == edge):
+            if legs and x - legs[-1][-1] <= 2:
+                legs[-1].append(x)
+            else:
+                legs.append([x])
+        out.append(tuple(sum(q) / len(q) for q in legs))
+    return out[0], out[1]
+
+
+CURVES_MOST = 2  # 303 of 309 diary works have no more
+
+
+def placed_glyphs(font, items) -> list[tuple[str, int]]:
+    """The glyphs of one row with their X, a blank between tokens that do not touch."""
+    out, end = [], 0
+    for x, t in sorted(items, key=lambda p: p[0]):
+        if x - end > 1:
+            out.append((" ", end))
+        for ch in t:
+            out.append((ch, x))
+            x += str_width(font, ch)
+        end = x
+    return out
+
+
+def thrown_curves(glyphs: list[list[tuple[str, int]]]) -> list[tuple[int, int, str]]:
+    """
+    `)` `(` `ノ` put on or beside a straight slanted stroke although nothing turns there: (row, x, glyph).
+    In the diary `ノ` stands at the end of a floor (`__ノ`) or under an upright, `)` where `＼` turns back, at a fingertip or as half of a pair.
+    """
+    out = []
+    rows = [[(ch, x, i) for i, (ch, x) in enumerate(row) if ch in "|lｌ/／＼ノﾉ√八V人乂)({}[]┐┘厂└┌L〈〉"] for row in glyphs]
+    for r, row in enumerate(rows):
+        for ch, x, i in row:
+            if ch not in ")(ノ":
+                continue
+            ln, (head, foot) = "".join(c for c, _ in glyphs[r]), pen_ends(ch)
+            before, after = ln[i - 1:i] or " ", ln[i + 1:i + 2] or " "
+
+            def meets(other, end, side):
+                near = min(((abs(z + leg - x - end), c) for c, z, _ in (rows[other] if 0 <= other < len(rows) else []) for leg in pen_ends(c)[side]), default=(9, ""))
+                return near[1] if near[0] <= 5 else ""
+
+            above = meets(r - 1, head[-1], 1)
+            if ch == "ノ":
+                thrown = before not in "_＿" and ln[max(0, i - 2):i] != "L/" and (above in ("/", "／", "ノ") or not above and before in "/／|")
+            elif ch == ")":
+                thrown = above not in tuple("＼八乂|)(") and before not in "⌒_＿(＼,､>＞つ" and after not in ">＞_⌒(" and (above in ("/", "／", "ノ") or before in "/／")
+            else:
+                thrown = above in ("/", "／") and meets(r + 1, foot[0], 0) in ("/", "／")
+            if thrown:
+                out.append((r, x, ch))
+    return out
+
+
 def mark_hints(lines: list[str]) -> list[str]:
     rep, low = mark_report(lines), diary_marks()["joint"]
     out = []
@@ -1386,6 +1449,10 @@ def mark_hints(lines: list[str]) -> list[str]:
                    "Lines alone look like a wire frame: see `rules ornament` for where straps, collars, hems and ornaments meet. Add one only where two things really meet")
     for t, c, share, most in rep["habits"]:
         out.append(f"[HABIT] {t!r} stands {c} times, {share:.0f} in 100 marks; 99 of 100 diary works stay under {most:.0f}. Look at each line again and draw its slope another way")
+    curves = thrown_curves([placed_glyphs(load_fonts()[0], [(0, ln)]) for ln in lines])
+    if len(curves) > CURVES_MOST:
+        out.append(f"[CURVE] {', '.join(f'R{r:02d} {c} x={x}' for r, x, c in curves)}: a curved mark beside a straight slanted stroke, where no line turns. "
+                   "220 of 309 diary works have none, only 6 have more than two. Look at the source there and draw the slope it has; another curved mark is no repair")
     return out
 
 
@@ -2965,7 +3032,9 @@ def unknown_pairs(text: str) -> list[str]:
 
 # Shapes the artist wants only where nothing else fits: shape -> (every way to write it, what to take instead)
 SELDOM = {"~''＜_": (re.compile(r"[~～]''[＜<]_"), "one diary work of 309 has it. Where a line falls right by 24-34 dots in one row take `￣＼` (next `＼` at +33), "
-                                                 "`⌒＼`, `｀`～､、` or one more `＼`")}
+                                                 "`⌒＼`, `｀`～､、` or one more `＼`"),
+          "-‐''": (re.compile(r"[-‐]‐['\"]"), "none of 309 diary works has it. A line that rises to the right is `_-￣` (29 dots), `_ -=ﾆ￣` (52), `､丶｀` (31), "
+                                                "`_､ ''｀` (31), or `__,,.､vヽ`` (53) where it bulges down")}
 
 
 # Marks that break a frill apart or leave it open (the artist's lecture): only looked for in a layer called frill or lace
@@ -3296,6 +3365,129 @@ def hand_measure(font, state: dict) -> str:
     return "; ".join(out) + " (the artist's own hands: 64-72% and 2-6%. A hint only, judge the shape at real size)" if out else ""
 
 
+LINE_OFF, LINE_PLACES = 20, 6  # degrees between stroke and source line worth a look; places shown at a time
+
+
+def slope(points: list[tuple[float, float]]) -> float:
+    """Dots sideways per dot down, for points (y, x)."""
+    my, mx = sum(y for y, _ in points) / len(points), sum(x for _, x in points) / len(points)
+    return sum((y - my) * (x - mx) for y, x in points) / sum((y - my) ** 2 for y, _ in points)
+
+
+@lru_cache(maxsize=None)
+def pen_path(ch: str) -> dict[int, float]:
+    """Middle of the ink of a one-stroke glyph at every height of the row."""
+    at = {}
+    for x, y in render_token_bitmap(load_fonts()[0], ch, 40)["pts"]:
+        at.setdefault(y + 1, []).append(x)
+    return {y: sum(v) / len(v) for y, v in at.items()}
+
+
+def source_lines(gray: Image.Image, zoom: float, row: int, x0: float, x1: float) -> list[dict[int, float]]:
+    """The lines of the line-art that run through this row between x0 and x1, each as {height in the row: x in dots}."""
+    px, runs, out, seen = gray.load(), [], [], set()
+    for v in range(LINE_HEIGHT):
+        y, start, mine = min(gray.height - 1, int((row * LINE_HEIGHT + v + 0.5) * zoom)), None, []
+        for x in range(max(0, int((x0 - 30) * zoom)), min(gray.width, int((x1 + 30) * zoom)) + 1):
+            dark = x < gray.width and px[x, y] < 150
+            if dark and start is None:
+                start = x
+            elif not dark and start is not None:
+                mine.append((start + x) / 2 / zoom)
+                start = None
+        runs.append(mine)
+    for mid in (9, 4, 13):
+        for x in runs[mid]:
+            if (mid, x) in seen or not x0 <= x <= x1:
+                continue
+            line = {mid: x}
+            for step in (-1, 1):
+                at, drift, v = x, 0.0, mid + step
+                while 0 <= v < LINE_HEIGHT and runs[v]:
+                    to = min(runs[v], key=lambda q: abs(q - at - drift))
+                    if abs(to - at - drift) > 2.6:
+                        break
+                    drift, at = 0.6 * drift + 0.4 * max(-2.0, min(2.0, to - at)), to
+                    line[v] = at
+                    v += step
+            seen.update(line.items())
+            if len(line) >= 9:
+                out.append(line)
+    return out
+
+
+def line_places(font, state: dict) -> list[dict]:
+    """
+    Hair strokes that go another way than the source line under them, the widest first, after the curved marks that no line asks for.
+    Not a score: in the artist's own works a quarter of the strokes leave the source line by more than 12 degrees, because they straighten and leave out.
+    """
+    if not state.get("lineart"):
+        return []
+    try:
+        pic = canvas_picture(state, "lineart")
+    except (OSError, AttributeError, TypeError):
+        return []
+    gray, zoom, tokens = pic.convert("L"), pic.width / pic.info["dots"], part_tokens(state, "hair")
+    rows = [placed_glyphs(font, tokens.get(r, [])) for r in range(max(tokens, default=-1) + 1)]
+    thrown, out = {(r, x) for r, x, _ in thrown_curves(rows)}, []
+    for r, row in enumerate(rows):
+        for ch, x in row:
+            if ch not in "|l/／＼√ﾉノ)(":
+                continue
+            path, best = {v: x + q for v, q in pen_path(ch).items()}, None
+            for line in source_lines(gray, zoom, r, min(path.values()) - 10, max(path.values()) + 10):
+                both = [v for v in path if v in line]
+                if len(both) < 8 or (far := sum(abs(line[v] - path[v]) for v in both) / len(both)) > 8:
+                    continue
+                goes, drawn = slope([(v, line[v]) for v in both]), slope([(v, path[v]) for v in both])
+                off = math.degrees(math.atan(goes) - math.atan(drawn))
+                if best is None or abs(off) / 12 + far / 6 < best[0]:
+                    best = (abs(off) / 12 + far / 6, off, goes, drawn)
+            if (r, x) in thrown or best and abs(best[1]) > LINE_OFF:
+                out.append({"row": r, "x": x, "ch": ch, "thrown": (r, x) in thrown, "off": best[1] if best else 0.0,
+                            "goes": best and round(best[2] * LINE_HEIGHT), "drawn": round(slope(list(path.items())) * LINE_HEIGHT)})
+    return sorted(out, key=lambda q: (not q["thrown"], -abs(q["off"])))
+
+
+def line_sheet(f_hk, f_msp, state: dict, places: list[dict], path: str) -> str:
+    """Every place large: the source lines alone, then the AA on them with the stroke in question framed."""
+    pic, lines, cells = canvas_picture(state, "lineart"), assemble_canvas_rows(f_hk, f_msp, state)[0], []
+    zoom, k, w, h = pic.width / pic.info["dots"], 4, 90, 5 * LINE_HEIGHT
+    for i, q in enumerate(places, 1):
+        x0, y0 = q["x"] + 6 - w // 2, (q["row"] - 2) * LINE_HEIGHT
+        spot = Image.new("RGB", pic.size, "white")
+        spot.paste(pic)
+        src = spot.transform((w * k, h * k), Image.AFFINE, (zoom / k, 0, x0 * zoom, 0, zoom / k, y0 * zoom), resample=Image.BILINEAR, fillcolor="white")
+        ink = Image.new("L", (w, h), 255)
+        for j in range(5):
+            if 0 <= q["row"] - 2 + j < len(lines):
+                ImageDraw.Draw(ink).text((-x0, j * LINE_HEIGHT + 1), lines[q["row"] - 2 + j], fill=0, font=f_hk)
+        both = Image.blend(src, Image.new("RGB", src.size, "white"), 0.4)
+        both.paste((210, 0, 45), mask=ink.resize(both.size, Image.NEAREST).point(lambda v: 255 if v < 150 else 0))
+        ImageDraw.Draw(both).rectangle(((q["x"] - 3 - x0) * k, 2 * LINE_HEIGHT * k, (q["x"] + str_width(f_hk, q["ch"]) + 3 - x0) * k, 3 * LINE_HEIGHT * k), outline=(0, 90, 220), width=2)
+        cell = Image.new("RGB", (2 * w * k + 14, h * k + 26), (205, 205, 205))
+        cell.paste(src, (4, 22))
+        cell.paste(both, (w * k + 10, 22))
+        ImageDraw.Draw(cell).text((6, 3), f"{i}: R{q['row']:02d} x={q['x']}  {q['ch']}", fill=(180, 0, 0), font=f_hk)
+        cells.append(cell)
+    out = Image.new("RGB", (cells[0].width * min(2, len(cells)), cells[0].height * ((len(cells) + 1) // 2)), "white")
+    for i, cell in enumerate(cells):
+        out.paste(cell, (i % 2 * cell.width, i // 2 * cell.height))
+    name = str(Path(path).with_suffix(".lines.png"))
+    out.save(name)
+    return name
+
+
+def line_answers(items: list[str], places: list[dict]) -> list[dict]:
+    """'2=<which source line, and where it goes> => <why the stroke stays>' for every place shown."""
+    got = {int(m[1]): (m[2].strip(), m[3].strip()) for v in items if (m := re.fullmatch(r"\s*(\d+)\s*=\s*(.+?)\s*=>\s*(.+)", v, re.S))}
+    missing = [str(i) for i in range(1, len(places) + 1) if i not in got or min(map(len, got[i])) < 8]
+    if missing or len(set(got.values())) < len(got):
+        raise SystemExit(f"{REFUSED}" + (f"no full answer for place {', '.join(missing)}" if missing else "the same words for two places")
+                         + ". Each needs --line '<number>=<which source line, and where it goes there> => <why this stroke stays>'; redraw the ones you cannot explain")
+    return [{**q, "line": got[i][0], "why": got[i][1]} for i, q in enumerate(places, 1)]
+
+
 def rule_fault(font, state: dict, part: str, rule: dict) -> str:
     """What breaks this rule in the drawing, '' when it is kept. Only rules a program can judge end up here."""
     tokens = part_tokens(state, part)
@@ -3351,6 +3543,10 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
     if check == "angles":
         bad = [f"R{r:02d} {t!r}" for r, items in sorted(tokens.items()) for _, t in items if bare_angles(t)]
         return f"{', '.join(bad[:6])}: {NO_ANGLE}" if bad else ""
+    if check == "curves":
+        last = max(tokens, default=-1)
+        bad = thrown_curves([placed_glyphs(font, tokens.get(r, [])) for r in range(last + 1)])
+        return f"{', '.join(f'R{r:02d} {c} x={x}' for r, x, c in bad[:8])}: no line turns there; draw the slope it has (another curved mark is no repair)" if len(bad) > CURVES_MOST else ""
     if check == "tips":
         tips = sum(len(LOCK_TIP.findall(s)) for s in rows.values())
         return f"only {tips} lock(s) end in 八, 人, 乂 or 彡" if len(rows) > 10 and tips < 3 else ""
@@ -3561,6 +3757,12 @@ def tone_fill(width: int, tone: str) -> str:
     return ""
 
 
+def reaches(width: int, tone: str) -> bool:
+    """The tone runs from stroke to stroke without a blank on both sides or a clot of leftover dots.
+    Diary, `.: .:` between two strokes: 65 of 94 gaps are 11n or 11n+6 dots wide, so the stroke was put where the tone fits."""
+    return width % 11 in (0, 6) if tone == ".: .:" else width % 3 != 1 if tone == "::::" else True
+
+
 def cmd_fill(args):
     """Tone for the gaps between lines that hold the given points, cut to fit; writes a patch for `canvas set`."""
     font, f_msp = load_fonts()
@@ -3592,8 +3794,17 @@ def cmd_fill(args):
                 text, at = tone_fill(right - left, tone), left
                 if left == 0:
                     odd.append(f"R{r:02d} x={x}: no line on its left, taken from the edge of the picture; right only if the object is cut off there")
+                beside, beyond = (next((t for k, t in bare["row_items"][str(r)] if edge(k, t)), "") for edge in
+                                  (lambda k, t: k + str_width(font, t) == left, lambda k, t: k == right))
+                if text and left and not reaches(right - left, tone):  # a neighbour can give way by one dot, but an upright on the right stays in its column, and the face stays put
+                    face = [owner_of(state, r, x0, t).partition(":")[0] in FACE_PARTS for x0, t in ((left - str_width(font, beside), beside), (right, beyond))]
+                    for d in (1, -1):
+                        swap = beside.endswith("|" if d > 0 else "l") and not face[0]
+                        if reaches(right - left + d, tone) and tone_fill(right - left + d, tone) and (swap or not face[1] and beyond[:1] not in ("", *"|lｌ[]")):
+                            text, at = tone_fill(right - left + d, tone), left - d if swap else left
+                            aside.append(f"R{r:02d} x={right if not swap else left}")
+                            break
                 if not text or left == 0 and text.startswith(" "):  # one dot more or less: `|` and `l` trade places, or the stroke on the right gives way
-                    beside = next((t for k, t in bare["row_items"][str(r)] if k + str_width(font, t) == left), "")
                     for d in (1, -1) if not beside.endswith("l") else (-1, 1):
                         text = tone_fill(right - left + d, tone)
                         if text and left == 0 and text.startswith(" "):  # no row starts with a halfwidth space
@@ -4129,6 +4340,7 @@ def cmd_done(args):
     ask = [r for r in me["rules"] if r["kept"] == "answer"]
     broken = state.get("broken", {}).get(args.part, {})
     left = [(r, w) for r, w in part_faults(f_hk, state, args.part) if r["id"] not in broken]
+    places = line_places(f_hk, state) if args.part == "hair" and not left else []
     if left:
         raise SystemExit(f"{REFUSED}" + "; ".join(f"{r['id']} {w}" for r, w in left))
     if not args.answer or state.get("looked", {}).get(args.part) != sha:
@@ -4138,17 +4350,28 @@ def cmd_done(args):
         print(f"Look at {out} (source under AA | AA | 1x), then answer:\n  {cheek_steps(f_hk, state, args.part)}")
         for r in ask:
             print(f"  --answer '{r['id']}=R<row> <shape> => what you see'   {r['say']}")
+        if places:
+            print(f"Then open {line_sheet(f_hk, f_msp, state, places[:LINE_PLACES], args.file)}: strokes that go another way than the source line there"
+                  + (f" ({LINE_PLACES} of {len(places)}, the widest; redraw some and the next ones come up)" if len(places) > LINE_PLACES else "")
+                  + ". Follow the source line with your eye first, then redraw the stroke, or say why it stays:")
+            for i, q in enumerate(places[:LINE_PLACES], 1):
+                print(f"  --line '{i}=<which source line, and where it goes> => <why the stroke stays>'   R{q['row']:02d} x={q['x']} {q['ch']}: "
+                      + (f"the line goes {q['goes']:+d}d in this row, the stroke {q['drawn']:+d}d" if q["goes"] is not None else "no source line beside it")
+                      + (", and a curved mark stands where nothing turns" if q["thrown"] else ""))
         return
     answers = parse_answers(args.answer, ask, shown_rows(f_hk, f_msp, state, args.part))
     missing = [r for r in ask if r["id"] not in answers]
     if missing:
         raise SystemExit(f"{REFUSED}no answer for " + "; ".join(f"{r['id']} {r['say']}" for r in missing))
+    kept_lines = line_answers(args.line or [], places[:LINE_PLACES])
     where = {}
     for r in me["rules"]:
         if r["kept"] == "pick":
             form = picked_form(args.part, r["slot"], state["picks"][args.part][r["slot"]])
             where[r["id"]] = {"row": find_form(slot_text(f_hk, state, args.part, r["slot"]), form["match"], slot_span(state, args.part, r["slot"])) if form["match"] else None, "shape": form["show"], "why": form.get("why", ""), "chosen": state.get("pick_why", {}).get(args.part, {}).get(r["slot"], "")}
     state.setdefault("done", {})[args.part] = {"sha": sha, "answers": answers, "forms": where, "eyes": eye_tokens(state)}
+    if args.part == "hair":
+        state["done"]["hair"]["lines"] = {"kept": kept_lines, "all": len(places), "measured": bool(state.get("lineart"))}
     save_state(args.file, state)
     print(f"`{args.part}` is finished: {len(me['rules'])} rules accounted for. Still open: a reviewer who did not draw it (`review {args.part}`)")
 
@@ -4221,6 +4444,10 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
                 a, v = done["answers"][i], seen.get("verdicts", {}).get(i)
                 line = f"R{a['row']:02d} {a['shape']} · {a['how']} · " + ("검수 전" if not v else f"검수 {'통과' if v['ok'] else '고칠 것'}: {v['note']}")
             out.append(f"- {i} {r['say']}\n  - {line}")
+            if i == "H11" and (seen_lines := done.get("lines")):
+                out += [f"  - 원본 선과 방향이 다른 획 {seen_lines['all']}곳" + (f", 많이 다른 {len(seen_lines['kept'])}곳만 물음" if seen_lines["all"] > len(seen_lines["kept"]) else "")
+                        if seen_lines["measured"] else "  - 원본 선화가 없어 획의 방향을 견주지 못함"]
+                out += [f"    - R{q['row']:02d} {q['ch']} · 원본: {q['line']} · 남긴 까닭: {q['why']}" for q in seen_lines["kept"]]
         if not seen:
             open_.append(f"{name}: 그리지 않은 사람의 검수가 없음")
         for old in state.get("reviews", {}).get(p, []):
@@ -5116,7 +5343,7 @@ def cmd_canvas(args):
                 raise SystemExit(f"REFUSED, nothing saved: R{r_int:02d} joins glyphs the artist never joined in {json.loads(PAIR_DATA.read_text(encoding='utf-8'))['works']} works:\n"
                                  + "\n".join(f"  {t!r}: {' '.join(p)}" for t, p in strange)
                                  + "\n  Use a form from `rules`, `parts` or `suggest`; if the shape is really needed, pass --new 'cluster=>reason'.")
-            seldom = [(t, s) for t in fresh if t not in excused for s in seldom_in(t) if s not in excused]
+            seldom = [(t, s) for t in fresh if t not in excused for s in seldom_in(t) if s not in excused and not (s == "-‐''" and "hands" in parts)]  # hands have their own rule, F1
             if seldom:
                 raise SystemExit(f"REFUSED, nothing saved: R{r_int:02d} " + "; ".join(f"{t!r}: {s} is for places where nothing else fits, {SELDOM[s][1]}" for t, s in seldom)
                                  + ".\n  If it is really needed, pass --new 'cluster=>what you tried instead and why it failed' (a UTF-8 @file for the quotes).")
@@ -5496,7 +5723,7 @@ def cmd_check(args):
             habit_warnings.append(f"{rtag}: Line ends with open 'r'/'f' (ensure fingertips/edges are closed)")
 
     for idx in range(len(lines) - 1):
-        if "ヽ" in lines[idx] and "ヽ" in lines[idx + 1]:
+        if all("ヽ" in ln.replace("vヽ`", "") for ln in lines[idx:idx + 2]):  # `__,,.､vヽ`` is a piece of its own
             if "⌒ヽ" not in lines[idx] or "⌒ヽ" not in lines[idx + 1]:
                 habit_warnings.append(f"R{idx:02d}->R{idx+1:02d}: Consecutive 'ヽ' across rows (breaks into dots)")
 
@@ -5883,6 +6110,7 @@ def main():
             p_stp.add_argument("--why", required=True)
         if name == "done":
             p_stp.add_argument("--answer", action="append", default=[], help="'J8=R17 ＞　 __ 　＜ => what you see'")
+            p_stp.add_argument("--line", action="append", default=[], help="Hair, for each numbered place: '2=<which source line, and where it goes> => <why the stroke stays>'")
             p_stp.add_argument("--from", dest="from_file", help="The same, one per line in a UTF-8 text file: use it when a shape holds a quote or a backtick")
         if name == "review":
             p_stp.add_argument("--by", required=True, help="Who looked: 'aa-reviewer', 'another chat', a person")
@@ -5976,6 +6204,9 @@ def main():
         CANVAS_DIR = Path(args.file).resolve().parent
     if getattr(args, "from_file", None):  # shapes hold quotes and backticks that a shell would eat
         given = [ln.strip() for ln in Path(args.from_file).read_text(encoding="utf-8-sig").splitlines() if ln.strip()]
+        if hasattr(args, "line"):  # a line that starts with a number answers a numbered place
+            args.line = (args.line or []) + [ln for ln in given if re.match(r"\d+\s*=", ln)]
+            given = [ln for ln in given if not re.match(r"\d+\s*=", ln)]
         setattr(args, "answer" if hasattr(args, "answer") else "verdict", given)
     args.func(args)
 

@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT / "skills" / "aa-maker"
 TOOL = SKILL / "scripts" / "aa_tool.py"
 sys.path.insert(0, str(TOOL.parent))
+from PIL import Image, ImageDraw  # noqa: E402
 import aa_tool as T  # noqa: E402
 
 BASELINE = ROOT / "tests" / "baseline.json"
@@ -251,6 +252,22 @@ def test_tone_steps():
         out[0] += 1
         if json.loads((Path(td) / "odd.p.json").read_text(encoding="utf-8"))["rows"] != {"4": [[63, "ﾆﾆﾆﾆﾆﾆ:"]]}:
             out[1].append("안 떨어지는 자리를 `|`와 `l`로 풀지 않음")
+        # 톤이 획에 닿게: 왼쪽 `|`는 `l`로, 오른쪽은 사선일 때만 비킨다. 오른쪽 세로획과 얼굴은 제자리
+        near = json.loads(json.dumps(odd))
+        near["picks"]["tone"]["cape"] = ".: .:"
+        for r, x, right, who in (("4", 46, "|", "body"), ("5", 46, "／", "body"), ("6", 46, "|", "jaw"), ("7", 46, "|", "body")):
+            left = "|" if r in "46" else "/"
+            near["row_items"][r] = [[14 - T.str_width(f, left), left], [x, right]]
+            near["owner"][r] = [[a, b, who] for a, b in near["row_items"][r]]
+        (Path(td) / "near.json").write_text(json.dumps({**near, "locked_zones": {}}, ensure_ascii=False), encoding="utf-8")
+        r = subprocess.run([sys.executable, "-X", "utf8", str(TOOL), "fill", "--file", str(Path(td) / "near.json"), "--object", "cape", "--at", "4..7:30", "--out", str(Path(td) / "near.p.json")], capture_output=True, encoding="utf-8")
+        expect("톤이 획에 닿게", r, True)
+        out[0] += 1
+        got = json.loads((Path(td) / "near.p.json").read_text(encoding="utf-8"))["rows"] if r.returncode == 0 else {}
+        loose = T.tone_fill(32, ".: .:")
+        want = {"4": [[13, ".: .: .: "]], "5": [[14, ".: .: .: "]], "6": [[14, loose]], "7": [[14, loose]]}
+        if {k: [[x, t.strip(" ")] for x, t in v] for k, v in got.items()} != {k: [[x + 5 * t.startswith(" "), t.strip(" ")] for x, t in v] for k, v in want.items()}:
+            out[1].append(f"획에 닿게 채우지 않음: {got}")
         expect("끝내기 전에 묻기", tool("done", "tone"), True, "T6=", "T7=", "T8=")
         expect("답을 적고 끝내기", tool("done", "tone", *(w for i in ("T6", "T7", "T8") for w in ("--answer", f"{i}=R05 i |ﾆﾆﾆ => 머리는 검게, 외투는 줄무늬로 갈라져 보임"))), True)
         expect("검수가 남음", tool("steps"), True, "review tone")
@@ -380,7 +397,7 @@ def test_ledger():
     return n, bad, f"확정 {sum(r['state'] == '확정' for r in rules)}개 중 {words_only}개는 아직 글뿐"
 
 
-GOOD = ["　　　／￣￣＼", ".　 　 |　 /", "　　＼＿_ノ", "　　/ . . . . . ＼", "　　| : . : . : |", "　　＼___／"]
+GOOD = ["　　　／￣￣＼", ".　 　 |　 /", "　　＼＿_ノ", "　　/ . . . . . ＼", "　　| : . : . : |", "　　＼___／", "　　　　　　__,,.､vヽ`", "　　　__,,.､vヽ`"]
 BAD = [("역슬래시", "　　\\　|"), ("연속 반각공백", "　　|  |"), ("CP932 밖 글자", "　　—♡"), ("글꼴마다 폭이 다른 T", "　　T　|"),
        ("줄 맨 앞 반각공백", " 　|　|"), ("공백 사이 뜬 점", "　　| . |"), ("점 두 개", "　　| .. |"), ("앞이 빈 〕I", "　　|　〕Iｯ｡")]
 
@@ -854,6 +871,19 @@ def test_marks():
     joined = ["　　　/　　┌|　　　＼　　|　　　/　　　|]"] * 20
     habit = ["　　　‘i,　　|　　　/　　八　　　|　　]|"] * 20
     text = lambda rows: " ".join(T.mark_hints(rows))
+    f = T.load_fonts()[0]
+    thrown = lambda rows: [c for *_, c in T.thrown_curves([T.placed_glyphs(f, i) for i in rows])]
+    slant = lambda c, *more: [[(100 - 18 * r, "／" + c if r % 2 else "／")] for r in range(6)]
+    for name, rows, want in (("기운 선 곁의 `)`", slant(")"), 3), ("기운 선 곁의 `ノ`", slant("ノ"), 3), ("`＼`가 도는 `)`", [[(50, "＼")], [(64, ")")], [(50, "／")]], 0),
+                             ("바닥선의 `ノ`", [[(50, "/")], [(24, "＼__ノ")]], 0), ("세로선 아래 `ノ`", [[(59, "|")], [(50, "ノ")]], 0), ("손끝 `)>｡`", [[(50, "/")], [(48, ")>｡")]], 0),
+                             ("짝 `( )`", [[(50, "( )")]], 0), ("왼쪽으로 불룩한 `(`", [[(50, "／")], [(46, "(")], [(48, "＼")]], 0), ("곧은 선 속의 `(`", [[(50, "／")], [(46, "(")], [(36, "／")]], 1),
+                             ("작은 땋은 머리 단위", [[(100 - 11 * r, "厂L/ノ")] for r in range(5)], 0)):
+        if len(thrown(rows)) != want:
+            bad.append(f"{name}: 던진 휜 글자를 {len(thrown(rows))}곳으로 봄 ({want}곳이어야 함)")
+    if "[CURVE]" not in text(["　　　　　　　　　　／", "　　　　　　　　　 ／)", "　　　　　　　　／)", "　　　　　　 ／)", "　　　　　／)"]):
+        bad.append("던진 휜 글자가 많아도 `[CURVE]`가 안 뜸")
+    if [T.seldom_in(t) for t in ("_,,..-‐''´", "_-￣", "_､ ''｀", "´^''=‐- -‐=''^｀")] != [["-‐''"], [], [], []]:
+        bad.append("`-‐''`를 못 알아보거나 다른 조각까지 잡음")
     frame = lambda cols, rows: {"rows_count": rows, "spot": {"size": [400, 400], "points": [{"lid": [[100, 90], [140, 90]], "iris": [[110, 100]] * 3}, {"lid": [[210, 90], [250, 90]], "iris": [[220, 100]] * 3}]},
                                 "framing": {"turn": 0, "scale": 1, "dx": 0, "dy": 0, "cols": cols}}
     small, big = T.eye_room(frame(500, 34)), T.eye_room(frame(980, 70))
@@ -865,7 +895,7 @@ def test_marks():
               ("다이어리에서 센 값", 3 < low["joint"]["5"] < low["joint"]["50"] < 20 and low["works"] > 300), ("이음 규칙이 부위마다 나옴", all("Where Things Meet" in r or "맞물리는 자리" in r for r in rules)),
               ("도구가 넣은 l은 |로 셈", "'l'" not in text(["　　　l　　/　　　l　　＼　　l　　/　　＼"] * 20)),
               ("가닥에 ‘i,를 안 씀", "‘i," not in str(T.plan_strand(T.load_fonts()[0], [(100, 2), (180, 12)]))))
-    return len(checks), [name for name, ok in checks if not ok]
+    return len(checks) + 12, bad + [name for name, ok in checks if not ok]
 
 
 def test_frill():
@@ -1161,7 +1191,8 @@ def test_hair_steps():
                                    ("앞머리 끝이 눈에서 멂", {11: {102: "|"}, 5: {110: "|", 140: "八"}}, "H7"), ("八 하나로 두 자리", {11: {102: "|"}}, "H7"), ("옆머리 끝이 빠짐", {10: {280: "|"}}, "H8"),
                                    ("앞머리 끝을 옆머리에서 셈", {11: {102: "|", 320: "八"}}, "H7"), ("옆머리 끝을 앞머리에서 셈", {10: {280: "|", 200: "人"}}, "H8"),
                                    ("흐린 선이 많은 머리", {r: {320 + 6 * (r % 3): "‘,", 350 + 6 * (r % 3): "‘,"} for r in range(1, 8)}, "H15"),
-                                   ("`＞`로 꺾은 머릿선", {5: {126: "＞"}}, "H18"), ("반각 `<`로 꺾은 머릿선", {5: {126: "<"}}, "H18")]:
+                                   ("`＞`로 꺾은 머릿선", {5: {126: "＞"}}, "H18"), ("반각 `<`로 꺾은 머릿선", {5: {126: "<"}}, "H18"),
+                                   ("기운 선에 던진 `ノ`", {r: {400 - 18 * r: "／ノ" if r % 2 else "／"} for r in range(1, 8)}, "H19")]:
             expect(name, put("hair", head(change)), False, want)
         out[0] += 1
         if [T.bare_angles(s) for s in ("_､＜⌒", "⌒＞", "＜⌒|", "＜_/", "/ ＞")] != ["", "", "", "＜", "＞"]:
@@ -1182,6 +1213,59 @@ def test_hair_steps():
         out[0] += more[0]
         out[1] += more[1]
     return out
+
+
+def test_line_places():
+    """원본 선과 다른 쪽으로 가는 머리 획을 찾아 묻고, 답하기 전에는 머리를 끝내지 않는가"""
+    bad, n = [], 0
+    with tempfile.TemporaryDirectory() as td:
+        def source(*segments):
+            im = Image.new("RGB", (900, 14 * 36), "white")
+            for (x0, y0), (x1, y1) in segments:
+                ImageDraw.Draw(im).line((x0 * 2, y0 * 2, x1 * 2, y1 * 2), fill=0, width=3)
+            im.save(Path(td) / "lineart.png")
+            return str(Path(td) / "lineart.png")
+        f = T.load_fonts()[0]
+        def places(rows, *segments):
+            return T.line_places(f, {"rows_count": 14, "lineart": source(*segments), "row_items": {str(r): v for r, v in rows.items()}, "owner": {str(r): [[*i, "hair"] for i in v] for r, v in rows.items()}})
+        upright, slant = ((101, 0), (101, 252)), ((140, 0), (14, 126))
+        for name, got, want in (("선을 따라간 세로획", places({r: [[100, "|"]] for r in range(1, 6)}, upright), []),
+                                ("세로선 위의 `＼`", places({3: [[93, "＼"]]}, upright), ["＼"]),
+                                ("기운 선 위의 `|`", places({3: [[76, "|"]]}, slant), ["|"]),
+                                ("기운 선을 따라간 `／`", places({3: [[70, "／"]]}, slant), []),
+                                ("원본에 선이 없는 자리", places({3: [[300, "＼"]]}, upright), []),
+                                ("던진 `)`는 각도와 상관없이", places({r: [[100 - 18 * r, "／)" if r == 3 else "／"]] for r in range(1, 6)}, slant), [")"]),
+                                ("선화가 없는 캔버스", T.line_places(f, {"rows_count": 14, "row_items": {"3": [[93, "＼"]]}, "owner": {"3": [[93, "＼", "hair"]]}}), [])):
+            n += 1
+            if [q["ch"] for q in got] != want:
+                bad.append(f"{name}: {[(q['row'], q['ch'], round(q['off'])) for q in got]} ({want} 이어야 함)")
+        two = [{"row": 1, "ch": ")"}, {"row": 2, "ch": "("}]
+        good = ["1=right edge, 8 dots to the left => kept in one column with the row above", "2=left edge, goes straight down => the lock turns under the bow here"]
+        for name, given, ok in (("다 답함", good, True), ("하나 빠짐", good[:1], False), ("한 마디로 때움", [good[0], "2=edge => fine"], False), ("같은 말 두 번", [good[0], "2" + good[0][1:]], False)):
+            n += 1
+            try:
+                T.line_answers(given, two)
+                passed = True
+            except SystemExit:
+                passed = False
+            if passed != ok:
+                bad.append(f"{name}: {'통과함' if passed else '막힘'}")
+        cv, tool, put, expect, more = steps_bench(td, {"skipped": {"jaw": "시험용", "eyes": "시험용"}, "lineart": source(((272, 90), (292, 108)))})
+        tool("rules", "hair")
+        why = "=>시험용으로 고른 모양"
+        tool("pick", "hair", *(p + why for p in ("crown=1", "part=1", "bangs=1", "side=2", "long=none", "flow=none")))
+        rows = {r: {110: "|", 126: "|", 280: "|"} for r in range(1, 11)}
+        for r, extra in {0: {140: "''\"~~\"''"}, 2: {160: "八"}, 3: {152: "／", 177: "＼"}, 10: {280: "人"}, 11: {102: "八"}}.items():
+            rows[r] = {**rows.get(r, {}), **extra}
+        expect("선화가 있는 머리", put("hair", {str(r): [[x, t] for x, t in sorted(v.items())] for r, v in rows.items()}), True)
+        ids = [r["id"] for r in T.steps()["parts"]["hair"]["rules"] if r["kept"] == "answer"]
+        said = [a for i in ids for a in ("--answer", f"{i}=R05 | => the edge runs straight down here")]
+        expect("다른 쪽으로 가는 획을 보여 줌", tool("done", "hair"), True, "--line '1=", "R05 x=280 |", "+")
+        expect("답 없이 끝내기", tool("done", "hair", *said), False, "place 1")
+        expect("답하고 끝내기", tool("done", "hair", *said, "--line", "1=side lock, 20 dots to the right => straightened over ten rows"), True, "is finished")
+        report = tool("report")
+        expect("확인표에 남음", (True, report.stdout), True, "방향이 다른 획 1곳", "straightened over ten rows")
+    return n + more[0], bad + more[1]
 
 
 def test_bust_steps():
@@ -1558,7 +1642,7 @@ def main():
                 ("규칙 먼저·없는 이음", pool.submit(test_gate)), ("코·입 자리", pool.submit(test_face)), ("도트만 맞추기", pool.submit(test_align)), ("맞춤 점 줄이기", pool.submit(test_tidy)),
                 ("모서리·버릇·크기", pool.submit(test_marks)), ("프릴", pool.submit(test_frill)), ("자리 잡기·부위별 그리기", pool.submit(test_place)), ("부위별 규칙표", pool.submit(test_rules_file)),
                 ("건너뛸 수 없는 순서", pool.submit(test_steps)), ("눈 순서", pool.submit(test_eye_steps)), ("머리 순서", pool.submit(test_hair_steps)), ("가슴선 순서", pool.submit(test_bust_steps)), ("읽음 표시", pool.submit(test_read_marks)), ("손 순서", pool.submit(test_hand_steps)),
-                ("물건 표", pool.submit(test_things)), ("손수정 알아채기", pool.submit(test_seal)), ("플러그인·훅", pool.submit(test_plugin)), ("안티그래비티 플러그인", pool.submit(test_antigravity)), ("공유하는 예시", pool.submit(test_share))]
+                ("물건 표", pool.submit(test_things)), ("획의 방향 묻기", pool.submit(test_line_places)), ("손수정 알아채기", pool.submit(test_seal)), ("플러그인·훅", pool.submit(test_plugin)), ("안티그래비티 플러그인", pool.submit(test_antigravity)), ("공유하는 예시", pool.submit(test_share))]
         results = []
         for name, call in [("작가 작품 이음새", lambda: test_works(a.update, pool))] + [(k, j.result) for k, j in jobs]:
             try:
