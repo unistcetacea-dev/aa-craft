@@ -48,6 +48,7 @@ Never place two halfwidth spaces (`  `) together and never use Unicode thin spac
     | `2d` | one blank on the right `:i:i: \|`, or two `ｉ` where it must touch | `313` and `75` places |
 
     Along a straight edge repeat the same make-up in every row (`:ｉ:ｉ:i|` five rows running), so the texture stands still and only the line is seen.
+  - **`.: .:` tone**: `.: ` is `11d`, exactly one `　`, so it takes the place of blanks one for one. A small remainder goes to the right end, a large one is spread as single `. ` over the stretch (`fill` does it), since `.:.:.:.` at one end looks like a stain: `.: .:|`, `.: .: |`, `.: .: .|`, `.: .:.:|`.
   - **`::::` tone**: `2d` left over → one blank on the right (ten times as often as on the left, at the outline too); `1d` left over → a blank on both sides (`221` places).
   - **`ﾆニ` tone**: swap one `ﾆ` (`10d`) for **`ニ` (`15d`)**: `+5d`. With `3d` left over close the right end with one `:` (`ﾆﾆﾆ:|`, `187` of `1,416` places); with any other remainder move a neighbouring stroke by `1d`. `二` (`16d`, `+1d`) is legal but almost never used (`6` places).
   - **Golden 11-dot vertical pillar**: `ｉ|i` (`4+4+3 = 11d`) or `i|!` (`3+4+4 = 11d`) matches `　` (`11d`) 1:1 across rows.
@@ -85,7 +86,7 @@ Reference collections list every theoretically alignable character from `1dot` t
 ## 2. Lines, Curves, Angles & Forbidden Habits
 
 ### 2.1 Recommended Slope & Curve Formulas
-<!-- part: body, bust -->
+<!-- part: bust -->
 - **Gentle low-angle & parabolic volume curves**:
   - Up-right upper swell: **`､丶｀`** (`31d`), **`_､ ''｀`** (`31d`), **`_ -￣`** (`34d`), **`_ -=ﾆ￣`** (`52d`), **`_､＜⌒`** (`44d`, use once with `⌒`, never stack `_､＜` twice).
   - Parabolic underbust / rounded bottom closure:
@@ -232,12 +233,20 @@ Fix the lid line first, then decide these separately.
 - **Ribbon Bow (`4` rows)** (candidate C04, one picture so far): `／￣＼ ／￣＼` / `〈＿＿_(_)_＿＿〉` / `／ ／＼ ＼` / `＼_／ ＼_／`.
 <!-- /part -->
 <!-- part: ornament, body -->
-- **Frills (Turn Off Tracing — Use Unit Patterns!)**:
-  - `0.5` row: `rf|0|ぅ` or `い㍉`.
-  - `1` row: `廴|0|_ソ`, `廴｝ 　 {__｝`, `ζ|0|ζ`.
+- **Frills and lace (`프릴`): repeat one small closed shape, do not trace.** Copied curve by curve, a frill crumples like paper. Look at the source for its height, width and direction, then turn it off. Draw the frill as a layer of its own (`--part ornament:frill` or `body:frill`), whole edge in one patch. Its height in rows decides the way (in brackets where the next row stands):
+  - `0.5` row: laid on like a tone, `rf|0|ぅ`, `い㍉`, `rf`.
+  - `1` row, upright: the same unit in every row, one straight under the other, `廴|0|_ソ`, `ζ|0|ζ`, `廴｝ 　 {__｝`.
+  - `1` row, along a slanting edge: one unit going on, `ノ⌒)┘` (`-11d`), left edge `廴ハ` (`+6d`, more towards the hem); or two taking turns, right edge `ア⌒ﾌ` and `ノ__..ノ` (`-9d`, then about `-16d`).
+  - `1.5`–`2` rows, the hardest: one unit out of `ノ` `⌒` `乂` `ﾉ`, changed a little from row to row while the frill grows, such as `r㍉` over `/⌒)` over `ﾉ⌒〉` over `L /` (`-11d`, `-11d`, `0d`).
+  - `3` rows and more: keep the outline, simplified, one arc for each wave, `／⌒＼`, `ノ⌒＼`, `乂__ノ`.
+  - **Closed on all four sides, and each unit touching the next (`네 면을 막고 서로 잇기`)**: that is what makes it a frill. Arcs left open run together into a lump. So no `｀`～､､` and no `_､-‐-冖冖─` inside it, and no `V/`, `寸` or `(:)` at its lower right: end that side with one line. `[FRILL]` names them.
+  - **The line inside a fold is one single line**, not a group such as `〈( 厶`.
+  - Straight pieces alone do not read as a frill once it is `1.5` rows high: set the edge with a run of `√` if that helps, then put arcs on it.
+  - **Where frills of different sizes meet** it gets hard: keep one unit as long as the size allows, and change it where a ribbon, an arm or a fold covers the place.
+  - The shape may leave the source here: what looks pretty at `1x` wins. In a clump of ribbons and lace close every piece, but do not keep every curve.
 <!-- /part -->
 <!-- part: ornament, body -->
-- **1.5–2 rows & Crisp Angular Accessories**: **`r㍉`**, **`ノ⌒)`**, **`ノ⌒)┘`**, **`_､rf〔`**, and angular corners **`厂`**, **`┐`**, **`┘`**, **`└`**, **`く`**, **`〉`**, **`〈`**, **`) (`** for horn plates, ribbon knots, and pleated cuffs. Never stack identical `f⌒)` loops 4+ rows straight, and never use `V/`, `寸`, `(:)`, or open dot-waves inside frills.
+- **Small angular pieces**: **`_､rf〔`** and the corners **`厂`**, **`┐`**, **`┘`**, **`└`**, **`く`**, **`〉`**, **`〈`**, **`) (`** for horn plates, ribbon knots, and pleated cuffs.
 <!-- /part -->
 <!-- part: hands -->
 - **Fingers & Hands**:
@@ -268,7 +277,7 @@ Fix the lid line first, then decide these separately.
   | Tone | For |
   |---|---|
   | blank | face, bare skin, white cloth, narrow trims, small ornaments |
-  | `. . .`, `: : :` | light coloured hair, thin cloth |
+  | `. . .`, `: : :`, `.: .:` | light coloured hair, thin cloth |
   | `::::`, `.:.:`, `.::.` | coloured or dark cloth; the usual choice |
   | `ﾆﾆ`, `ニニ`, also `-_-_` | black or dark cloth, above all where it lies against something in `i:` |
   | `i:i:` | black hair, black gloves, black inner clothes |

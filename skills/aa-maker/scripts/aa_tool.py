@@ -697,21 +697,6 @@ def analyze_form_quality(font: ImageFont.FreeTypeFont, lines: list[str]) -> list
             if re.search(pat, plain):
                 warnings.append(f"R{idx:02d}: {desc}")
 
-    # Detect stacked identical parenthesis curl loops on consecutive rows
-    curl_rows = [idx for idx, ln in enumerate(lines) if "(⌒" in ln or "⌒)" in ln or "f⌒" in ln]
-    if len(curl_rows) >= 4:
-        streak = 1
-        for k in range(1, len(curl_rows)):
-            if curl_rows[k] == curl_rows[k - 1] + 1:
-                streak += 1
-                if streak >= 4:
-                    warnings.append(
-                        f"R{curl_rows[k]-3:02d}..R{curl_rows[k]:02d}: 4+ consecutive '(⌒' / 'f⌒)' loops stacked "
-                        f"(vary ruffle silhouette with 厂/┐/┘/く/＞/ノ/乂 instead of repeating identical parentheses)"
-                    )
-                    break
-            else:
-                streak = 1
     return warnings
 
 
@@ -2938,6 +2923,8 @@ def cmd_rules(args):
     text += f"\n=== {args.part}: what the skill says ===\n{part_rules(args.part)}"
     if path:
         state = load_state(path)
+        if state.get("things") and args.part not in FACE_PARTS:
+            text += f"\n\n=== what this picture has to show (`things`) ===\n{things_text(state)}"
         text, marks = with_read_marks(text)
         state.setdefault("rules_shown", {})[args.part] = {"sha": rules_stamp(args.part)["sha"], "marks": [mark_sha(args.part, m) for m in marks]}
         save_state(path, state)
@@ -2979,6 +2966,32 @@ def unknown_pairs(text: str) -> list[str]:
 # Shapes the artist wants only where nothing else fits: shape -> (every way to write it, what to take instead)
 SELDOM = {"~''＜_": (re.compile(r"[~～]''[＜<]_"), "one diary work of 309 has it. Where a line falls right by 24-34 dots in one row take `￣＼` (next `＼` at +33), "
                                                  "`⌒＼`, `｀`～､、` or one more `＼`")}
+
+
+# Marks that break a frill apart or leave it open (the artist's lecture): only looked for in a layer called frill or lace
+FRILL_LAYER, OPENS_FRILL = re.compile(r":.*(frill|lace|프릴|레이스)", re.I), re.compile(r"[V∨]/|寸|\(:\)|[｀`]+'?～[､、]*|冖冖")
+
+
+def frill_hints(state: dict) -> list[str]:
+    return [f"[FRILL] R{int(r):02d} {m.group()} at x={x}: breaks a frill apart. Repeat a unit closed on all sides, or end the row with one line (`rules ornament`)"
+            for r, own in sorted(state.get("owner", {}).items(), key=lambda q: int(q[0])) for x, t, part in own if FRILL_LAYER.search(part) for m in OPENS_FRILL.finditer(t)]
+
+
+# `＞` and `＜` belong to the chin. As the corner of an outline 2 of 228 diary works with a face have them (3 times)
+WIDE_ANGLE = re.compile(r"_?[､、]?[＜<]⌒|⌒[＞>]|[~～]\'\'[＜<]_?")
+NO_ANGLE = "let `／` stand right above `＼` so that the two meet, or turn with `|`, `〈` `〉`, `)`, `}` or `八`"
+
+
+def bare_angles(text: str) -> str:
+    """The `＞` `＜` that are not part of a wide curve such as `_､＜⌒`."""
+    return "".join(re.findall("[＞＜<>]", WIDE_ANGLE.sub("", text)))
+
+
+def outer_angles(items: list) -> list[str]:
+    """Pieces that turn the outline of a row with a `＜` at its left or a `＞` at its right end."""
+    row = [str(t) for _, t in sorted(items, key=lambda p: p[0]) if str(t).strip(" 　.:")]
+    ends = [(row[0], row[0].lstrip(" 　.:")[:1], "＜<"), (row[-1], row[-1].rstrip(" 　.:")[-1:], "＞>")] if row else []
+    return [t for t, c, bad in ends if c in bad and bare_angles(t)]
 
 
 def seldom_in(text: str) -> list[str]:
@@ -3039,8 +3052,8 @@ def measure_face(font, lines: list[str], eyes: dict) -> dict:
             if chin and not here["closed"]:
                 break
             chin = here
-            if chin["closed"]:
-                break  # an open `＞ … イ` is only the row above the tip when the next row closes
+            if chin["closed"] and not re.search("＞[ 　.]{2,}＜", lines[r]):
+                break  # an open `＞ … イ`, or `＞ 　 ＜` with nothing between, is only the row above the tip when the next row closes
         elif chin:
             break
     marks = []
@@ -3335,6 +3348,9 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
         return ""
     if check == "blunt":
         return next((f"R{r:02d} {s!r}" for r, s in rows.items() if re.search(r"\{_+[／/]|[＜<]／", s)), "")
+    if check == "angles":
+        bad = [f"R{r:02d} {t!r}" for r, items in sorted(tokens.items()) for _, t in items if bare_angles(t)]
+        return f"{', '.join(bad[:6])}: {NO_ANGLE}" if bad else ""
     if check == "tips":
         tips = sum(len(LOCK_TIP.findall(s)) for s in rows.values())
         return f"only {tips} lock(s) end in 八, 人, 乂 or 彡" if len(rows) > 10 and tips < 3 else ""
@@ -3385,7 +3401,7 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
     raise ValueError(f"{rule['id']}: no check called {check!r}")
 
 
-TONES = {"blank": "비움", ". . .": "아주 옅은 점", ": : :": "옅은 점", "::::": "촘촘한 점 (`.:.:`, `.::.`도)", "i:": "검은 것", "ﾆ": "`=`계 (`ﾆﾆ`, `ニニ`)", "shade": "몸의 음영을 점으로만"}
+TONES = {"blank": "비움", ". . .": "아주 옅은 점", ": : :": "옅은 점", ".: .:": "옅은 점 두 개씩", "::::": "촘촘한 점 (`.:.:`, `.::.`도)", "i:": "검은 것", "ﾆ": "`=`계 (`ﾆﾆ`, `ニニ`)", "shade": "몸의 음영을 점으로만"}
 TONE_NEAR = 24  # dots between two tones that still lie side by side
 FACE_PARTS = ("eyes", "jaw", "mouth")
 
@@ -3399,6 +3415,8 @@ def tone_kind(text: str) -> str:
         return "ﾆ"
     if len(marks) < 3 or set(marks) - set(".:"):
         return ""
+    if re.search(r"(?:^| )\.: \.", text):
+        return ".: .:"
     if len(re.findall(r"[.:](?=[.:])", text)) >= len(marks) / 2:
         return "::::"
     colons = marks.count(":") * 2
@@ -3448,7 +3466,7 @@ def tone_fault(font, state: dict, check: str) -> str:
             if name not in plan:
                 bad.append(f"no tone chosen for {name or 'a tone without a name'!r}: --part tone:<object>, after pick tone '<object>=<tone>=>why'")
             elif plan[name] != "shade":
-                odd = [f"R{r:02d} {t!r}" for r, items in rows.items() for x, t, p in items if p == name and tone_kind(t) not in ("", plan[name])]
+                odd = [f"R{r:02d} {t!r}" for r, items in rows.items() for x, t, p in items if p == name and tone_kind(t) not in ("", plan[name]) and t != tone_fill(str_width(font, t), plan[name])]
                 bad += [f"`{name}` was given `{plan[name]}` but holds {', '.join(odd[:4])}"] if odd else []
         return "; ".join(bad)
     if check == "neighbours":
@@ -3499,6 +3517,7 @@ def tone_fill(width: int, tone: str) -> str:
     """One stretch of a tone, exactly `width` dots wide, with the leftover dots placed as in the diary; '' when this width does not come out even.
     Diary: `i:` with 1 dot over takes one wide `ｉ` near its end (234 of 248), with 2 over a blank on the right (313 of 388, else two `ｉ`);
     dense dots with 2 over take a blank on the right (10 to 1, outline or not), with 1 over a blank on each side;
+    `.: ` is as wide as `　`; what is left over goes to the right end, as a blank or as more dots (16 diary works, 45 times `.: .:`, 25 times `.: .: ` between two lines);
     `ﾆ` comes in steps of 5 with one `ニ`, 3 over take a `:` at the right end (187 of 1,416), and `二` is hardly used (6)."""
     if tone == "i:":
         n, wide = divmod(width, 3)
@@ -3518,6 +3537,16 @@ def tone_fill(width: int, tone: str) -> str:
             if rest >= 3 and rest % 3 == 0:
                 return " " * (blank == 2) + ":" * (rest // 3) + " " * (blank > 0)
         return ""
+    if tone == ".: .:":
+        thin = {10: 2, 7: 3, 4: 4}.get(width % 11, 0)  # `.:.:.:.` at the end looks like a stain: spread a few single `. ` over the stretch instead
+        pairs = (width - 5 - 8 * thin) // 11
+        if thin and pairs >= max(1, thin - 1):
+            slots = thin + pairs
+            single = {round((i + 1) * slots / thin) - 1 for i in range(thin)}
+            return " " + "".join(". " if i in single else ".: " for i in range(slots))
+        lead, end, least = {0: ("", "", 11), 1: ("", ".:.:", 12), 2: (" ", ". ", 13), 3: ("", ".", 14), 4: ("", ".:.:.", 15), 5: (" ", ".: ", 16), 6: ("", ".:", 6),
+                            7: ("", ".:.:.:", 18), 8: ("", ". ", 19), 9: ("", ".:.", 9), 10: ("", ".:.:.:.", 21)}[width % 11]
+        return "" if width < least else lead + ".: " * ((width - sum(3 if c in ".:" else 5 for c in lead + end)) // 11) + end
     dot, other = tone[0], "." if tone[0] == ":" else ":"
     n, over = divmod(width, 8)
     if n:
@@ -3632,6 +3661,150 @@ def part_faults(font, state: dict, part: str) -> list[tuple[dict, str]]:
     return [(r, w) for r, w in found if w]
 
 
+THING_WEIGHT = {"plain": "보통", "strong": "진하게", "quiet": "조용히"}
+THING_INSIDE = {"blank": "비움", "dots": "점", "folds": "주름 몇 줄", "repeated unit": "되풀이 무늬", "tone later": "톤은 나중"}
+THING_JOB = {"parts": "strong", "steps back": "quiet", "closes": "plain"}  # what a narrow thing does, and the weight that follows
+THINGS_FOR = ("body", "ornament")  # parts that wait for the sheet
+THINGS_FORM = """{"things": [{"name": "scarf", "at": [21, 240], "names_it": "the knot's upper left corner and one pointed end hanging down", "front_of": "coat", "behind": "chin",
+             "weight": "plain", "why": "", "inside": "folds"}],
+ "narrow": [{"name": "belt", "at": [30, 260], "between": "jacket | skirt", "job": "parts", "why": "both are pale and blank there"}],
+ "leave_out": "the buttons", "hardest": "scarf and coat: folds against a blank coat"}"""
+
+
+def read_things(sheet: dict, rows: int) -> dict:
+    """Check a thing sheet: few things, each with what names it, and a reason for every weight that is not plain."""
+    things, narrow, bad = sheet.get("things") or [], sheet.get("narrow") or [], []
+    if not 2 <= len(things) <= 6 or len(narrow) > 4:
+        raise SystemExit(f"{REFUSED}a sheet holds two to six things and at most four narrow ones, here {len(things)} and {len(narrow)}. Leave out what needs nothing special")
+    for t in things + narrow:
+        name, at = str(t.get("name", "")).strip(), t.get("at")
+        if not re.fullmatch(r"[^\s:,=]+", name):
+            bad.append(f"{name or t!r}: a name is one word, as in --part ornament:<name>")
+        if not (isinstance(at, list) and len(at) == 2 and all(isinstance(v, (int, float)) for v in at) and 0 <= at[0] < rows and at[1] >= 0):
+            bad.append(f"{name}: \"at\" is [row, x in dots], a point on the thing where nothing else lies")
+    for t in things:
+        if len(str(t.get("names_it", "")).strip()) < 10:
+            bad.append(f"{t.get('name')}: \"names_it\" says which ends, corners or straight runs make it that thing")
+        if t.get("weight", "plain") not in THING_WEIGHT or (t.get("weight", "plain") != "plain" and len(str(t.get("why", "")).strip()) < 10):
+            bad.append(f"{t.get('name')}: \"weight\" is one of {', '.join(THING_WEIGHT)}; what is not plain needs \"why\" a plain outline fails there")
+        if not str(t.get("inside", "")).startswith(tuple(THING_INSIDE)):
+            bad.append(f"{t.get('name')}: \"inside\" begins with one of {', '.join(THING_INSIDE)}")
+    for t in narrow:
+        if t.get("job") not in THING_JOB or "|" not in str(t.get("between", "")):
+            bad.append(f"{t.get('name')}: \"between\" is 'one side | other side', \"job\" one of {', '.join(THING_JOB)}")
+    names = [t.get("name") for t in things + narrow]
+    bad += [f"{n}: named twice" for n in sorted({n for n in names if names.count(n) > 1})]
+    if not str(sheet.get("hardest", "")).strip():
+        bad.append('"hardest" names the two things that will be hardest to tell apart, and what will do it')
+    if bad:
+        raise SystemExit(REFUSED + "\n  ".join(bad))
+    return {k: sheet.get(k) or "" for k in ("leave_out", "hardest")} | {"things": things, "narrow": narrow}
+
+
+def things_text(state: dict) -> str:
+    """The sheet, short enough to stand at the end of the rules of a part."""
+    sheet = state.get("things")
+    if not sheet:
+        return ""
+    out = [f"- {t['name']} (R{int(t['at'][0]):02d} x={t['at'][1]}): {t['names_it']} · in front of {t.get('front_of') or '-'}, behind {t.get('behind') or '-'} · {t.get('weight', 'plain')}"
+           + (f" ({t['why']})" if t.get("why") else "") + f" · inside {t['inside']}" for t in sheet["things"]]
+    out += [f"- {t['name']} (R{int(t['at'][0]):02d} x={t['at'][1]}), narrow, {t['between']}: {t['job']} -> {THING_JOB[t['job']]}" + (f" ({t['why']})" if t.get("why") else "") for t in sheet["narrow"]]
+    return "\n".join(out + [f"- left out: {sheet['leave_out'] or 'nothing named'}", f"- hardest to tell apart: {sheet['hardest']}"])
+
+
+def things_sheet(state: dict, path: str) -> str:
+    """The AA at real size and, beside it, the same with a number at each thing: no names, no source."""
+    f_hk, f_msp = load_fonts()
+    lines = assemble_canvas_rows(f_hk, f_msp, state)[0]
+    w, h = max(str_width(f_hk, ln) for ln in lines) + 20, len(lines) * LINE_HEIGHT + 20
+    im = Image.new("RGB", (2 * w, h), "white")
+    d = ImageDraw.Draw(im)
+    for left in (10, w + 10):
+        for r, ln in enumerate(lines):
+            d.text((left, 10 + r * LINE_HEIGHT), ln, fill=(0, 0, 0), font=f_hk)
+    for i, t in enumerate(state["things"]["things"] + state["things"]["narrow"], 1):
+        x, y = w + 10 + t["at"][1], 10 + t["at"][0] * LINE_HEIGHT + LINE_HEIGHT // 2
+        d.ellipse((x - 10, y - 10, x + 10, y + 10), fill=(255, 255, 255), outline=(200, 0, 0), width=2)
+        d.text((x - (4 if i < 10 else 8), y - 8), str(i), fill=(200, 0, 0), font=f_hk)
+    out = str(Path(path).with_suffix(".things.png"))
+    im.save(out)
+    return out
+
+
+def drawn_sha(state: dict) -> str:
+    return hashlib.sha256(json.dumps([state.get("row_items"), state.get("things")], ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:12]
+
+
+def cmd_things(args):
+    """What the lines have to show, decided before clothes and ornaments are drawn; later a stranger says what they read as."""
+    state = load_state(args.file)
+    if args.set:
+        state["things"] = read_things(json.loads(Path(args.set).read_text(encoding="utf-8")), state["rows_count"])
+        state.pop("things_seen", None)
+        save_state(args.file, state)
+        print(things_text(state))
+        return
+    if not state.get("things"):
+        if args.blind or args.seen or args.verdict:
+            raise SystemExit(f"{REFUSED}this canvas has no thing sheet")
+        print(f"{part_rules('things')}\n\nAs a UTF-8 file, for: aa_tool.py things --file {args.file} --set sheet.json\n{THINGS_FORM}")
+        return
+    names, sha, seen = [t["name"] for t in state["things"]["things"] + state["things"]["narrow"]], drawn_sha(state), state.get("things_seen", {})
+    if args.blind:
+        out = things_sheet(state, args.file)
+        state["things_seen"] = {"sha": sha, "by": args.by}
+        save_state(args.file, state)
+        print(f"Look at {out}: left the AA at real size, right the same with {len(names)} numbers. Do not open the source or the sheet yet. For every number say what it reads as and where it ends, "
+              "and say when two numbers read as one thing. \"Cannot tell\" is an answer.\n"
+              f"  aa_tool.py things --file {args.file} " + " ".join(f"--seen '{i}=...'" for i in range(1, len(names) + 1)))
+        return
+    if args.seen or args.verdict:
+        if seen.get("sha") != sha:
+            raise SystemExit(f"{REFUSED}look first: aa_tool.py things --file {args.file} --blind --by <who>" + (" (the AA has changed since)" if seen else ""))
+    if args.seen:
+        got = {k.strip(): v.strip() for k, _, v in (q.partition("=") for q in args.seen)}
+        missing = [str(i) for i in range(1, len(names) + 1) if len(got.get(str(i), "")) < 4]
+        if missing:
+            raise SystemExit(f"{REFUSED}say what number {', '.join(missing)} reads as; 'cannot tell' counts")
+        seen["seen"] = {n: got[str(i)] for i, n in enumerate(names, 1)}
+        save_state(args.file, state)
+        print("What was meant:\n" + things_text(state) + f"\nNow open the source and judge each: --verdict '<name>=ok => why' or '<name>=fix => what is missing', for {', '.join(names)}.\n"
+              "A quiet thing that nobody noticed is ok. An ordinary line that reads well is ok: ask for more strokes only where two things run together.")
+        return
+    if args.verdict:
+        if not seen.get("seen"):
+            raise SystemExit(f"{REFUSED}first say what the numbers read as (--seen), then judge")
+        got = [re.fullmatch(r"\s*([^=\s]+)\s*=\s*(ok|fix)\s*=>\s*(.{6,})", v, re.S) for v in args.verdict]
+        if not all(got) or {m[1] for m in got} != set(names):
+            raise SystemExit(f"{REFUSED}one verdict '<name>=ok|fix => what you see' for each of {', '.join(names)}")
+        seen["verdicts"] = {m[1]: {"ok": m[2] == "ok", "note": m[3].strip()} for m in got}
+        save_state(args.file, state)
+        print("things: " + ", ".join(f"{m[1]} {m[2]}" for m in got))
+        return
+    print(things_text(state))
+
+
+def things_report(state: dict) -> tuple[list[str], str]:
+    """The sheet in the check list, in Korean, and what is still open about it."""
+    sheet, seen = state.get("things"), state.get("things_seen", {})
+    if not sheet:
+        return [], ""
+    now = seen if seen.get("sha") == drawn_sha(state) else {}
+    out = ["\n## 물건 표 (그리기 전에 정한 것)"]
+    for t in sheet["things"] + sheet["narrow"]:
+        weight = t.get("weight", "plain") if "names_it" in t else THING_JOB[t["job"]]
+        inside = next((v for k, v in THING_INSIDE.items() if str(t.get("inside", "")).startswith(k)), "")
+        v = now.get("verdicts", {}).get(t["name"])
+        out.append(f"- {t['name']}: 세기 {THING_WEIGHT[weight]}" + (f", 안쪽 {inside}" if inside else "") + (f" · {t.get('names_it') or t.get('between')}")
+                   + (f"\n  - 이름을 모르고 본 것: {now['seen'][t['name']]}" if now.get("seen") else "") + (f"\n  - 검수 {'통과' if v['ok'] else '고칠 것'}: {v['note']}" if v else ""))
+    if not any(p in {o[2].partition(":")[0] for v in state.get("owner", {}).values() for o in v} for p in THINGS_FOR):
+        return out, ""
+    if not now.get("verdicts"):
+        return out, "물건 표: 이름을 모르는 사람이 본 적이 없음" if not seen else "물건 표: 본 뒤에 그림이 바뀌었거나 검수가 덜 끝남"
+    left = [n for n, v in now["verdicts"].items() if not v["ok"]]
+    return out, "물건 표: 구분이 안 되는 것 " + ", ".join(left) if left else ""
+
+
 def eye_tokens(state: dict) -> list:
     """What is drawn where the eyes are registered: a chin fitted to them has to be looked at again when they move."""
     if not state.get("eyes"):
@@ -3680,6 +3853,11 @@ def step_gate(state: dict, parts: list[str], early: str, path: str):
                                  "  If the picture really has no such part: aa_tool.py skip. To draw out of order: --early 'reason' (both are shown to the user)")
             if why:
                 state.setdefault("early", {})[p] = {"before": need, "why": early}
+        if p in THINGS_FOR and state.get("image") and not state.get("things"):
+            if not early:
+                raise SystemExit(f"{REFUSED}`{p}` waits for the thing sheet: what has to be told apart, and what names it. See the questions: aa_tool.py things --file {path}\n"
+                                 "  To draw without one: --early 'reason' (shown to the user)")
+            state.setdefault("early", {})[p] = {"before": "things", "why": early}
         if p in steps()["parts"]:
             open_slots = [s for s in steps()["parts"][p]["slots"] if s not in state.get("picks", {}).get(p, {})]
             if p == "tone" and len(state.get("picks", {}).get(p, {})) < 2:
@@ -4076,6 +4254,9 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
         out.append(f"\n- 두 눈이 그림 폭의 {share:.0%}: 다이어리보다 그림이 커서 휑해 보일 수 있음")
     if state.get("approved"):
         out.append(f"\n- 선화 승인을 받고 명암을 시작함: {state['approved']}")
+    told, untold = things_report(state)
+    out += told
+    open_ += [untold] if untold else []
     for p, e in state.get("early", {}).items():
         out.append(f"\n- 순서를 앞당김: {p}를 {e['before']}보다 먼저 그림. {e['why']}")
     drawn = [part_text(font, {r: sorted((x, t) for x, t, _ in items)})[r] for r, items in state.get("owner", {}).items() if items]
@@ -4117,6 +4298,9 @@ def cmd_steps(args):
         note = f"skipped, {state['skipped'][p]}" if p in state.get("skipped", {}) else why or ("finished and reviewed" if last_review(state, p) else "finished, NOT REVIEWED")
         print(f"{p}: {note}" + (f" | keeps back {', '.join(later)}" if why and later else ""))
         todo = todo or ("" if p in state.get("skipped", {}) or (not why and last_review(state, p)) else p)
+    if state.get("image"):
+        print("thing sheet: " + ("written" + ("" if state.get("things_seen", {}).get("verdicts") and state["things_seen"]["sha"] == drawn_sha(state) else ", NOT LOOKED AT by a stranger (`things --blind`, at the end)")
+                                if state.get("things") else "not written (`things`; best before the hair; keeps back body, ornament)"))
     drawn, blank = other_parts(state)
     print(f"parts without steps: drawn {', '.join(drawn) or 'none'}" + (f" | not drawn {', '.join(blank)}: nothing asks for them, so look at the picture (nose and mouth are `mouth`)" if blank else ""))
     if state.get("approved") or not state.get("pure_lineart_stage", True):
@@ -4936,6 +5120,11 @@ def cmd_canvas(args):
             if seldom:
                 raise SystemExit(f"REFUSED, nothing saved: R{r_int:02d} " + "; ".join(f"{t!r}: {s} is for places where nothing else fits, {SELDOM[s][1]}" for t, s in seldom)
                                  + ".\n  If it is really needed, pass --new 'cluster=>what you tried instead and why it failed' (a UTF-8 @file for the quotes).")
+            if not set(parts) & {"eyes", "jaw", "mouth", "hands", "tone"}:
+                corner = [t for t in outer_angles(new_norm) if t in fresh and t not in excused]
+                if corner:
+                    raise SystemExit(f"REFUSED, nothing saved: R{r_int:02d} {', '.join(map(repr, corner))} turns an outline with an angle mark. The artist hardly ever does: {NO_ANGLE}.\n"
+                                     "  If it is really needed, pass --new 'cluster=>what you tried instead and why it failed'.")
             if "jaw" in parts:
                 crumbs = [t for t in fresh if CHIN_CRUMBS.search(t) and t not in [o for _, o in old_norm]]
                 if crumbs:
@@ -4975,6 +5164,8 @@ def cmd_canvas(args):
         if {p.partition(":")[0] for p in parts} & {"body", "ornament", "ear", "hands"}:
             for hint in mark_hints(lines):
                 print("  " + hint)
+        for hint in frill_hints(state) if any(FRILL_LAYER.search(p) for p in parts) else []:
+            print("  " + hint)
         if state.get("eyes") and set(parts) & {"eyes", "jaw", "mouth"}:
             print_face(f_hk, lines, parse_eyes(*state["eyes"]), state.get("face_shares"), state.get("face_kept"))
         return
@@ -5034,7 +5225,7 @@ def cmd_canvas(args):
                                 if x < a + str_width(f_hk, u) - 1 and x + str_width(f_hk, t) - 1 > a:
                                     print(f"  [OVERLAP] R{int(r):02d} {t!r} at x={x} lies on {u!r} (x={a}) of `{owner_of(state, r, a, u) or 'no part'}`")
                     else:
-                        keep = [[x, t] for x, t in state["row_items"].get(r, []) if x + str_width(f_hk, t) <= x0 or x >= x1]
+                        keep = [[x, t] for x, t in state["row_items"].get(r, []) if x + str_width(f_hk, t) <= x0 or x >= x1 or (args.part and owner_of(state, r, x, t) != args.part)]
                     trial["row_items"][r] = sorted(keep + [[int(x), t] for x, t in items], key=lambda p: p[0])
                     odd = [t for _, t in items if unknown_pairs(t)]
                     if odd:
@@ -5700,6 +5891,15 @@ def main():
         if name == "report":
             p_stp.add_argument("--out", default="")
         p_stp.set_defaults(func=func)
+
+    p_thg = sub.add_parser("things", help="The three to six things the lines have to tell apart: asks, stores the sheet, and later lets a stranger say what the drawing reads as")
+    p_thg.add_argument("--file", required=True, help="Canvas .json")
+    p_thg.add_argument("--set", default="", help="JSON file with the filled sheet")
+    p_thg.add_argument("--blind", action="store_true", help="Draw the AA with numbers and no names, for someone who has not seen source or sheet")
+    p_thg.add_argument("--by", default="", help="Who looks (with --blind)")
+    p_thg.add_argument("--seen", action="append", default=[], help="'1=what it reads as', once per number")
+    p_thg.add_argument("--verdict", action="append", default=[], help="'<name>=ok => why' or '<name>=fix => what is missing', once per thing, after --seen")
+    p_thg.set_defaults(func=cmd_things)
 
     p_gap = sub.add_parser("gaps", help="List every space between the lines with its width and the colour of the source there: the points for `fill --at`")
     p_gap.add_argument("--file", required=True, help="Canvas .json")
