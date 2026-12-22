@@ -29,7 +29,8 @@ Zero-dependency beyond Pillow (PIL) + Python 3 stdlib:
      line by more than 1 dot and comes back, with the X that fixes it.
  14. `rules`: prints what the skill says about one part and stamps the canvas. `canvas set --part` refuses a part whose
      rules were not read, were changed since, or were read too long ago.
- 15. `canvas set` refuses a new cluster that joins two glyphs the artist never joined, unless `--new` gives the reason.
+ 15. `canvas set` refuses a new cluster that joins two glyphs the artist never joined, or one of SELDOM (shapes the artist wants
+     only where nothing else fits), unless `--new` gives the reason.
  16. `face`: measures nose, mouth and chin against the eyes, and says where the nose and mouth belong.
  17. `eyespot`: tries sizes, heights and turns of the picture with whole eyes (lash, iris, corner) and shows where they can be drawn
      well; `--move` shows one size moved up and down. Eyes are refused on a canvas that was not framed from such a place.
@@ -801,14 +802,14 @@ NO_JOIN = {("ﾉ", "/"): -18, ("/", "ﾉ"): 6}
 # gap between the end of the upper and the start of the lower one, share); measured in the same 268 works. A pair that is not
 # listed joins end to end (0). The bands `_ -=ﾆ￣` overlap instead.
 FLOW_LEFT = ("_､ ''｀", "､丶｀", "_､＜⌒", "__,,.､vヽ`", ",,. 　　''^｀", "_ -=ﾆ￣")
-FLOW_RIGHT = ("~''＜_", "⌒)iｯ｡,", "｀`～､、", "´\"''～　,,", "￣ﾆ=- _")
+FLOW_RIGHT = ("￣＼", "⌒)iｯ｡,", "｀`～､、", "´\"''～　,,", "￣ﾆ=- _")
 FLOW_NEXT = [
     ("_､ ''｀", "_､ ''｀", 3, .22), ("_､ ''｀", "／", -3, .14), ("､丶｀", "､丶｀", -2, .16), ("､丶｀", "／", -4, .16),
     ("_､＜⌒", "_､＜⌒", 11, .27), (",,. 　　''^｀", ",,. 　　''^｀", -2, .11), ("_ -=ﾆ￣", "_ -=ﾆ￣", 15, .05),
     ("_ -=ﾆ￣", "／", -1, .16), ("_ -=ﾆ￣", "/", -1, .07), ("／", "､丶｀", 0, .02), ("／", "__,,.､vヽ`", -2, .02),
     ("／", "_､ ''｀", -3, .02), ("／", "_ -=ﾆ￣", 8, .02), ("｀`～､、", "｀`～､、", 0, .11), ("｀`～､、", "＼", 5, .23),
     ("´\"''～　,,", "´\"''～　,,", 0, .11), ("´\"''～　,,", "＼", 0, .25), ("⌒)iｯ｡,", "⌒)iｯ｡,", -6, .40),
-    ("~''＜_", "~''＜_", -2, .60), ("￣ﾆ=- _", "￣ﾆ=- _", -14, .11), ("￣ﾆ=- _", "＼", 0, .19), ("＼", "｀`～､、", -1, .02),
+    ("￣＼", "＼", 1, .24), ("￣ﾆ=- _", "￣ﾆ=- _", -14, .11), ("￣ﾆ=- _", "＼", 0, .19), ("＼", "｀`～､、", -1, .02),
 ]
 GENTLE_CURVE = re.compile(r"_[､、] ?''｀|､丶｀|_[､、][＜<]⌒|__,,\.､v|,,\.[ 　]*''\^｀|~''[＜<]_|⌒\)[iｉ][ｯッ]|｀`～､|´\"''～|´\^''[=冖]|_ -=ﾆ￣|￣ﾆ=- ?_|≦⌒|うぅ=")
 LOCK_TIP = re.compile("[八人乂彡叭]")
@@ -2975,7 +2976,21 @@ def unknown_pairs(text: str) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+# Shapes the artist wants only where nothing else fits: shape -> (every way to write it, what to take instead)
+SELDOM = {"~''＜_": (re.compile(r"[~～]''[＜<]_"), "one diary work of 309 has it. Where a line falls right by 24-34 dots in one row take `￣＼` (next `＼` at +33), "
+                                                 "`⌒＼`, `｀`～､、` or one more `＼`")}
+
+
+def seldom_in(text: str) -> list[str]:
+    return [shape for shape, (written, _) in SELDOM.items() if written.search(text)]
+
+
 def print_new_shapes(lines: list[str], reasons: dict[str, str]):
+    for shape in SELDOM:
+        at = [f"R{r:02d}" for r, ln in enumerate(lines) if shape in seldom_in(ln)]
+        why = next((v for k, v in reasons.items() if shape in seldom_in(k)), "")
+        if at:
+            print(f"  [SELDOM] {shape} in {', '.join(at)}: only where nothing else fits; {SELDOM[shape][1]}" + (f" | reason: {why}" if why else ""))
     beside_tone = set("ﾆニ二ｉ") if any(TONE_FILL.search(ln) for ln in lines) else set()  # a fill may touch any stroke
     rows = [(r, c, [p for p in unknown_pairs(c) if not set(p) & beside_tone]) for r, ln in enumerate(lines) for c in clusters_of(ln)]
     bad = [(r, c, p) for r, c, p in rows if p]
@@ -4066,12 +4081,15 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
     drawn = [part_text(font, {r: sorted((x, t) for x, t, _ in items)})[r] for r, items in state.get("owner", {}).items() if items]
     for shape, why in state.get("new_shapes", {}).items():
         if any(shape in row for row in drawn):  # a reason outlives the shape it was given for
-            out.append(f"\n- 작가가 쓴 적 없는 모양: {shape} · {why}")
+            out.append(f"\n- {'꼭 필요할 때만 쓰는' if seldom_in(shape) else '작가가 쓴 적 없는'} 모양: {shape} · {why}")
     out += [f"\n- 도구 밖에서 손으로 고친 적이 있음: {why}" for why in state.get("hand_edits", [])]
     known = state.get("new_shapes", {})
     odd = [(r, c) for r, ln in enumerate(assemble_canvas_rows(font, load_fonts()[1], state)[0]) for c in clusters_of(ln) if unknown_pairs(c) and not any(k in c for k in known)]
     if odd:  # joins that only arise where two tokens meet are not refused when drawn
         out.append("\n- 작가가 쓴 적 없는 붙임 (이유를 적지 않음): " + ", ".join(f"R{r:02d} {c}" for r, c in odd))
+    seldom = [f"R{int(r):02d} {t}" for r, items in sorted(state.get("row_items", {}).items(), key=lambda q: int(q[0])) for _, t in items if seldom_in(t) and not any(seldom_in(k) and k in t for k in known)]
+    if seldom:  # drawn before the rule came
+        out.append("\n- 꼭 필요할 때만 쓰는 모양 (이유를 적지 않음): " + ", ".join(seldom))
     names = ", ".join(steps()["parts"][p]["name"] for p in begun if p not in state.get("skipped", {}))
     blank = other_parts(state)[1]
     if blank:
@@ -4914,6 +4932,10 @@ def cmd_canvas(args):
                 raise SystemExit(f"REFUSED, nothing saved: R{r_int:02d} joins glyphs the artist never joined in {json.loads(PAIR_DATA.read_text(encoding='utf-8'))['works']} works:\n"
                                  + "\n".join(f"  {t!r}: {' '.join(p)}" for t, p in strange)
                                  + "\n  Use a form from `rules`, `parts` or `suggest`; if the shape is really needed, pass --new 'cluster=>reason'.")
+            seldom = [(t, s) for t in fresh if t not in excused for s in seldom_in(t) if s not in excused]
+            if seldom:
+                raise SystemExit(f"REFUSED, nothing saved: R{r_int:02d} " + "; ".join(f"{t!r}: {s} is for places where nothing else fits, {SELDOM[s][1]}" for t, s in seldom)
+                                 + ".\n  If it is really needed, pass --new 'cluster=>what you tried instead and why it failed' (a UTF-8 @file for the quotes).")
             if "jaw" in parts:
                 crumbs = [t for t in fresh if CHIN_CRUMBS.search(t) and t not in [o for _, o in old_norm]]
                 if crumbs:
@@ -5017,6 +5039,8 @@ def cmd_canvas(args):
                     odd = [t for _, t in items if unknown_pairs(t)]
                     if odd:
                         print(f"  {name} R{int(r):02d}: {odd} hold joins the artist never made")
+                    for shape in dict.fromkeys(s for _, t in items for s in seldom_in(t)):
+                        print(f"  {name} R{int(r):02d}: {shape} only where nothing else fits; {SELDOM[shape][1]}")
                 sheets.append((name, region_panels(f_hk, assemble_canvas_rows(f_hk, f_msp, trial)[0], picture, box, scale)))
         out_im = Image.new("RGB", (sheets[0][1].width, sum(i.height + 20 for _, i in sheets)), "white")
         y = 0

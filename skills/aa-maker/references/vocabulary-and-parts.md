@@ -65,7 +65,7 @@ Never place two halfwidth spaces (`  `) together and never use Unicode thin spac
 | **`15–16d`** | **`_-￣`** (`29d`) | **`￣-_`** (`29d`) | Bridges `15–16d` right before `／`/`＼` (`349`/`271` uses) |
 | **`17–19d`** | **`／`** (`16d`) | **`＼`** (`16d`), `丶` (`16d`) | 45° primary diagonals (`10,305` / `16,974` uses) — **never** force at `< 14d`! |
 | **`20–24d`** | `.ｨi「⌒` (sparingly) | **`)>｡`** (`20d`), **`⌒)ｈ､`** (`38d`) | `)>｡` (`+22d` = `+2` `　　`!) & `⌒)ｈ､` for smooth jawlines/curved hems |
-| **`28–38d`** | **`_､＜⌒`**, **`＜⌒`**, **`､丶｀`**, **`_､ ''~`**, **`_ -ﾆ￣`** | **`⌒＞`**, **`⌒〕iト`**, **`｀`～､、`** | Clean mid-low curves (`､丶｀` `328` uses; `_､＜⌒`/`＜⌒` `298` uses) |
+| **`28–38d`** | **`_､＜⌒`**, **`＜⌒`**, **`､丶｀`**, **`_､ ''~`**, **`_ -ﾆ￣`** | **`￣＼`** (`32d`), **`⌒＞`**, **`⌒〕iト`**, **`｀`～､、`** | Clean mid-low curves (`､丶｀` `328` uses; `_､＜⌒`/`＜⌒` `298` uses) |
 | **`39–55d`** | **`_ -=ﾆ￣`**, **`_ 　-=ﾆ￣`** | **`｀`～､、`**, **`~''～ ,,`**, **`~''～ ,,_`**, **`￣ﾆ=- _`** | Trailing `￣` / leading `￣` keeps wide slopes visually connected |
 | **`56–72d`** | *(realign or split into 2 rows)* | **`´"''～　,,`**, **`~^''～　,,`** | Ultra-low sweeps (`119` uses); avoid gappy `,,　　''^~` which dissolves into dust |
 
@@ -213,7 +213,7 @@ Fix the lid line first, then decide these separately.
     | runs to | upper → lower and gap |
     |---|---|
     | lower left | `_､ ''｀` → itself `+3`, `／` `-3`; `､丶｀` → itself `-2`, `／` `-4`; `,,. 　　''^｀` → itself `-2`; `／` → `､丶｀` `0`, `__,,.､vヽ`` `-2`, `_､ ''｀` `-3` |
-    | lower right | `｀`～､、` → itself `0`, `＼` `+5`; `´"''～　,,` → itself `0`, `＼` `0`; `~''＜_` → itself `-2`; `⌒)iｯ｡,` → itself `-6`; `＼` → `｀`～､、` `-1` |
+    | lower right | `｀`～､、` → itself `0`, `＼` `+5`; `´"''～　,,` → itself `0`, `＼` `0`; `￣＼` → `＼` `+1`; `⌒)iｯ｡,` → itself `-6`; `＼` → `｀`～､、` `-1` |
     | bands | `_ -=ﾆ￣` → itself `-15`; `￣ﾆ=- _` → itself `-14`; `_､＜⌒` overlaps itself by `11` |
 
     In one line: a gentle curve starts where the row above ended, within `0–5d`; only bands overlap by `11–15d`. Bowls (`´^''=‐- -‐=''^｀`) hang between two strokes and have no fixed offset: fit both ends by eye.

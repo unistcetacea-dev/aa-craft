@@ -549,7 +549,9 @@ def test_strand():
         for (_, x0, a), (r1, x1, b) in zip(plan, plan[1:]):
             if abs(x1 - x0 - joints[a, b][0]) > 3:
                 bad.append(f"{name}: R{r1} {a}→{b} 가 흐름표에서 벗어남")
-    n += 1
+    n += 2
+    if any(T.seldom_in(t) for t in T.FLOW_LEFT + T.FLOW_RIGHT) or "￣＼" not in [t for *_, t in T.plan_strand(f, [(100, 0), (228, 4)])]:
+        bad.append(f"되도록 안 쓰는 모양을 고르거나, 한 줄에 32도트 눕는 선에 ￣＼를 안 씀: {T.plan_strand(f, [(100, 0), (228, 4)])}")
     soft = T.smooth_points([(0, 0), (10, 4), (90, 8), (80, 12)])
     if min(x for x, _ in soft) < 0 or max(x for x, _ in soft) > 90.01 or soft[-1] != (80, 12):
         bad.append(f"부드러운 선이 꺾을 점 밖으로 나감: {soft}")
@@ -687,9 +689,10 @@ def test_gate():
             return r.returncode == 0, cv.read_bytes() != was, r.stdout + r.stderr
 
         cv.write_text(json.dumps(base), encoding="utf-8")
-        good, odd = {"3": [[30, "＼"]]}, {"3": [[30, "｀丶､"]]}
+        good, odd, rare = {"3": [[30, "＼"]]}, {"3": [[30, "｀丶､"]]}, {"3": [[30, "~''＜_"]]}
         steps = [("안 읽고 그리기", good, "ornament", [], False), ("읽고 그리기", good, "ornament", [], True), ("없는 이음", odd, "ornament", [], False),
-                 ("이유 있는 새 모양", odd, "ornament", ["--new", "｀丶､=>시험"], True), ("눈 없이 턱", good, "jaw", [], False)]
+                 ("이유 있는 새 모양", odd, "ornament", ["--new", "｀丶､=>시험"], True), ("되도록 안 쓰는 모양", rare, "ornament", [], False),
+                 ("딴 글자와 붙인 되도록 안 쓰는 모양", {"3": [[30, "~''＜_＿彡"]]}, "ornament", [], False), ("이유 있는 되도록 안 쓰는 모양", rare, "ornament", ["--new", "~''＜_=>시험"], True), ("눈 없이 턱", good, "jaw", [], False)]
         for name, rows, part, extra, want in steps:
             if name != "안 읽고 그리기":
                 read_rules(tool, "rules", part, "--file", str(cv))
