@@ -180,6 +180,8 @@ Before drafting or editing any AA, read [references/vocabulary-and-parts.md](ref
 
 Always execute [scripts/aa_tool.py](scripts/aa_tool.py) (`python` / `py -3`) relative to this skill folder. **Never write a monolithic 35-row Python coordinate generator script**—sculpt and inspect one region at a time on a persistent JSON canvas (`aa_tool.py canvas`)!
 
+In Antigravity a conversation without a project may only `write_file` into its own artifact folder (seen 2026-12-22): keep the canvas, the patches and the exports together there.
+
 ### Step 0: Nano Banana 1:1 Structural Line-Art Extraction (`나노바나나 단순화 흑백 선화 추출`)
 Extract a 1:1 monochrome structural line-art sheet (`lineart_nb.png`) (`image-generator` subagent in Antigravity or `gemini-api image ... -m gemini-nano-banana-3`), resized to exact `(source_w, source_h)` and verified by 1:1 overlay:
 1. **Exact 1:1 Pixel & Pose Registration** (zero re-posing, re-cropping, or head-leveling).
@@ -216,7 +218,7 @@ Start `stage1.json` (`frame --file`, or `canvas init`), inspect the entire 36-ro
   2. `pick jaw --file stage1.json chin=4 left=1 right=1`: choose before drawing. Outside the list: `'chin=<shape>=>reason'`; not visible in the picture: `'under=none=>reason'`.
   3. `canvas set --part jaw`: the whole part in one patch. Refused when a chosen form is missing or a numbered rule is broken.
   4. `done jaw`: the first call makes a picture to look at and asks; the second takes `--answer 'J8=R17 ＞　 __ 　＜ => what you see'`. The shape must stand in that row. When a shape holds `'` or a backtick, a shell eats it: write the answers one per line in a UTF-8 file and give `--from <file>` (also for `review`).
-  5. `review jaw --by ...`: the first call draws the picture and asks, the second takes `--verdict 'J9=fix R17 ＜ => what to change'`. By someone who did not draw it (agent `aa-reviewer`, called `aa-craft:aa-reviewer` when this came as a plugin; another chat; a person). Never review your own part.
+  5. `review jaw --by ...`: the first call draws the picture and asks, the second takes `--verdict 'J9=fix R17 ＜ => what to change'`. By someone who did not draw it (agent `aa-reviewer`, which the Claude Code plugin calls `aa-craft:aa-reviewer`; another chat; a person). Never review your own part.
   - The next part stays shut until `done`, and shuts again when a reviewer says `fix`: the jaw waits for the eyes, mouth, hair and ear wait for the jaw, ornament and body wait for the hair, hands wait for the bustline. Hair is one part with layers (`hair:crown`, `hair:bangs`, `hair:side`, `hair:long`), but the checks look at all of it, so the first patch holds every layer: `{"rows": ...}` with the whole hair and `--part hair`. `steps` shows where you are; `skip bust --why` is for a picture without one (a slender body or clothes that hide it: do not invent a bustline).
   - Breaking a rule (`--break`), drawing out of order (`--early`) and skipping all need a reason. `canvas export` writes them into `<name>.check.md`. **Hand that check list over with the AA.** It covers eyes, jaw, hair and bustline, and measures where the nose and mouth sit, so `통과` never means the whole picture is good. While it says `미완성`, tell the user the AA is not finished and what is missing.
   - Never edit the canvas `.json` by hand to get past a refusal.

@@ -1,0 +1,15 @@
+{
+  "aa-craft-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          { "type": "command", "command": "sh hooks/run.sh || py -3 -X utf8 hooks/guard.py || python -X utf8 hooks/guard.py", "timeout": 20 }
+        ]
+      }
+    ],
+    "Stop": [
+      { "type": "command", "command": "sh hooks/run.sh || py -3 -X utf8 hooks/guard.py || python -X utf8 hooks/guard.py", "timeout": 20 }
+    ]
+  }
+}

@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """
-Claude Code hook of the aa-craft plugin. Reads one event from stdin and answers with JSON, or with nothing when all is well.
+Hook of the aa-craft plugin, for Claude Code (hooks/hooks.json) and Antigravity (hooks.json). Reads one event from stdin and
+answers with JSON: `{}` when it has nothing to say, so the program's own permission questions go on as usual.
 
-  PreToolUse (Write, Edit): refuses to write an AA canvas by hand. A canvas holds the rules that were read, the answers and
+  PreToolUse (file writing and editing): refuses to write an AA canvas by hand. A canvas holds the rules that were read, the answers and
                             the reviews; `aa_tool.py` also notices a change by its seal, but only afterwards.
   Stop: when the last export of this turn said the AA is not finished and the closing message does not say so, sends it
         back once. The user should never have to find out alone.
+
+The two programs name things differently: Antigravity writes its fields in camelCase, calls the tools write_file and
+edit_file, and does not hand over the closing message, which is therefore read from the conversation log.
 """
 import json
 import os
@@ -21,23 +25,20 @@ def is_canvas(text: str) -> bool:
     return '"row_items"' in text and '"rows_count"' in text
 
 
-def on_write(event: dict):
-    what = event.get("tool_input") or {}
-    path = str(what.get("file_path") or "")
+def refuse_write(cwd: str, path: str, new: str) -> str:
+    """Why this file may not be written by hand, or ''."""
     if not path.lower().endswith(".json"):
-        return None
+        return ""
     try:
-        with open(os.path.join(event.get("cwd") or "", path), encoding="utf-8", errors="replace") as f:
+        with open(os.path.join(cwd, path), encoding="utf-8", errors="replace") as f:
             old = f.read()
     except OSError:
         old = ""
-    if not is_canvas(old) and not is_canvas(str(what.get("content") or "")):
-        return None
-    return {"hookSpecificOutput": {
-        "hookEventName": "PreToolUse", "permissionDecision": "deny",
-        "permissionDecisionReason": "This is an AA canvas: the rules read, the answers and the reviews live in it, so it is only changed through aa_tool.py. "
-                                    "Draw with `canvas set --part <part> --patch-json <patch>`, remove with `canvas clear`, start one with `frame` or `canvas init`. "
-                                    "If the tool refuses something, solve what it says instead of going around it."}}
+    if not is_canvas(old) and not is_canvas(new):
+        return ""
+    return ("This is an AA canvas: the rules read, the answers and the reviews live in it, so it is only changed through aa_tool.py. "
+            "Draw with `canvas set --part <part> --patch-json <patch>`, remove with `canvas clear`, start one with `frame` or `canvas init`. "
+            "If the tool refuses something, solve what it says instead of going around it.")
 
 
 def words(content) -> str:
@@ -49,21 +50,28 @@ def words(content) -> str:
     return "\n".join(words(c) for c in content) if isinstance(content, list) else ""
 
 
-def last_export(path: str) -> str:
-    """What the last `canvas export` since the user's last message said: 'complete', 'NOT FINISHED' or ''."""
+def newest_first(path: str):
+    """The entries of a conversation log, from the last one back."""
     try:
         with open(path, "rb") as f:
             f.seek(0, os.SEEK_END)
             f.seek(max(0, f.tell() - TAIL))
             lines = f.read().decode("utf-8", "replace").splitlines()
     except OSError:
-        return ""
+        return
     for line in reversed(lines):
         try:
             entry = json.loads(line)
         except ValueError:  # the first line may be cut
             continue
-        if not isinstance(entry, dict) or entry.get("type") != "user" or entry.get("isMeta"):
+        if isinstance(entry, dict):
+            yield entry
+
+
+def last_export(path: str) -> str:
+    """What the last `canvas export` since the user's last message said: 'complete', 'NOT FINISHED' or ''."""
+    for entry in newest_first(path):
+        if entry.get("type") != "user" or entry.get("isMeta"):
             continue
         content = (entry.get("message") or {}).get("content")
         results = [c for c in content if isinstance(c, dict) and c.get("type") == "tool_result"] if isinstance(content, list) else []
@@ -75,24 +83,56 @@ def last_export(path: str) -> str:
     return ""
 
 
-def on_stop(event: dict):
-    if event.get("stop_hook_active") or last_export(str(event.get("transcript_path") or "")) != "NOT FINISHED":
-        return None
-    if SAID_SO.search(str(event.get("last_assistant_message") or "")):
-        return None
-    return {"decision": "block",
-            "reason": "The check list of the AA you exported says it is not finished, and your message does not tell the user. "
-                      "Say in the user's language that it is unfinished and which steps are missing, or finish them."}
+def last_export_antigravity(path: str):
+    """The same from an Antigravity log, with everything the agent told the user after that export."""
+    full = os.path.join(os.path.dirname(path), "transcript_full.jsonl")  # transcript.jsonl cuts long texts in the middle
+    told = []
+    for entry in newest_first(full if os.path.exists(full) else path):
+        kind, text = entry.get("type"), words(entry.get("content") or "")
+        if kind == "USER_INPUT":
+            break
+        if kind == "PLANNER_RESPONSE":
+            told.append(text)
+        elif kind == "GENERIC" and EXPORTED.search(text):
+            return EXPORTED.findall(text)[-1], "\n".join(told)
+    return "", ""
+
+
+UNTOLD = ("The check list of the AA you exported says it is not finished, and your message does not tell the user. "
+          "Say in the user's language that it is unfinished and which steps are missing, or finish them.")
+
+
+def claude_code(event: dict) -> dict:
+    what = event.get("tool_input") or {}
+    if event.get("hook_event_name") == "PreToolUse":
+        why = refuse_write(event.get("cwd") or "", str(what.get("file_path") or ""), str(what.get("content") or ""))
+        if why:
+            return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}
+    elif event.get("hook_event_name") == "Stop" and not event.get("stop_hook_active"):
+        if last_export(str(event.get("transcript_path") or "")) == "NOT FINISHED" and not SAID_SO.search(str(event.get("last_assistant_message") or "")):
+            return {"decision": "block", "reason": UNTOLD}
+    return {}
+
+
+def antigravity(event: dict) -> dict:
+    what = (event.get("toolCall") or {}).get("args") or {}
+    if event.get("hookEventName") == "PreToolUse":
+        why = refuse_write(event.get("cwd") or "", str(what.get("Path") or ""), str(what.get("Content") or ""))
+        if why:
+            return {"decision": "deny", "reason": why}
+    elif event.get("hookEventName") == "Stop" and not event.get("continuationActive") and event.get("terminationReason", "NO_TOOL_CALL") == "NO_TOOL_CALL":
+        said, told = last_export_antigravity(os.path.expanduser(str(event.get("transcriptPath") or "")))
+        if said == "NOT FINISHED" and not SAID_SO.search(told):
+            return {"decision": "continue", "reason": UNTOLD}
+    return {}
 
 
 def main():
     try:
         event = json.loads(sys.stdin.read())
     except ValueError:
-        return
-    answer = {"PreToolUse": on_write, "Stop": on_stop}.get(event.get("hook_event_name"), lambda e: None)(event)
-    if answer:
-        print(json.dumps(answer))
+        event = {}
+    print(json.dumps(antigravity(event) if "hookEventName" in event else claude_code(event)))
 
 
 if __name__ == "__main__":

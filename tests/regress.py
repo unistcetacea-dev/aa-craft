@@ -16,7 +16,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -938,6 +938,72 @@ def test_plugin():
     return n, bad
 
 
+# https://antigravity.google/schemas/v1/plugin.json (2026-12-22). 여기 없는 이름은 Antigravity가 버림
+AGY_KEYS = {"$schema", "name", "displayName", "description", "version", "disabled", "logo", "suggestedPrompts", "skills", "author", "homepage", "repository", "license", "keywords", "extensions"}
+
+
+def test_antigravity():
+    """Antigravity 플러그인의 파일이 그쪽 형식에 맞고, 훅이 그쪽이 부르는 방법으로도 같은 것만 막는가"""
+    bad, n = [], 0
+    agy, hooks = (json.loads((ROOT / p).read_text(encoding="utf-8")) for p in (".antigravity-plugin/plugin.json", "hooks.json"))
+    claude = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    ours, theirs = ((ROOT / d / "aa-reviewer.md").read_text(encoding="utf-8").split("\n---\n", 1) for d in ("agents", "agents-claude"))
+    commands = {}
+    for hook in hooks.values():
+        for event, entries in hook.items():
+            for e in entries:  # 도구 앞뒤의 훅만 matcher로 한 번 더 묶음
+                commands[event] = e["hooks"][0]["command"] if "matcher" in e else e["command"]
+    for name, ok in (("모르는 이름", not set(agy) - AGY_KEYS), ("이름 모양", re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", agy["name"])), ("그림", (ROOT / agy["logo"]).exists()),
+                     ("설명 길이", 60 <= len(agy["description"]) <= 160), ("첫 질문은 셋", len(agy["suggestedPrompts"]) == 3), ("훅 둘", set(commands) == {"PreToolUse", "Stop"}),
+                     ("바로 안에 든 plugin.json 없음", not (ROOT / "plugin.json").exists()),
+                     # 도구를 안 적으면 명령을 못 돌리고, 그쪽이 모르는 이름이 섞이면 검수자가 멈출 수 있음 (2026-12-22에 앱에서 봄)
+                     ("검수자의 도구", re.findall(r"^  - (\w+)$", ours[0], re.M) == ["read_file", "run_command"]), ("두 검수자의 본문", ours[1] == theirs[1]),
+                     ("Claude Code 검수자에 그쪽 도구 이름 없음", "tools:" not in theirs[0]), ("Claude Code가 읽는 검수자", claude["agents"] == ["./agents-claude/aa-reviewer.md"])):
+        n += 1
+        if not ok:
+            bad.append(f"plugin.json이나 hooks.json이 안 맞음: {name}")
+    for p in re.findall(r"hooks/[\w.]+", " ".join(commands.values())):
+        n += 1
+        if not (ROOT / p).exists():
+            bad.append(f"훅이 없는 파일을 부름: {p}")
+
+    def ask(event):  # 윈도우는 cmd /c, 다른 곳은 sh -c로, 플러그인 폴더에서 부름
+        shell = ["cmd", "/c"] if sys.platform == "win32" else ["sh", "-c"]
+        r = subprocess.run([*shell, commands[event["hookEventName"]]], input=json.dumps(event, ensure_ascii=False), capture_output=True, encoding="utf-8", errors="replace", cwd=ROOT)
+        try:
+            return json.loads(r.stdout).get("decision", "") if r.returncode == 0 else f"끝 번호 {r.returncode}: {r.stderr[-200:]}"
+        except ValueError:
+            return f"JSON이 아님: {r.stdout[:200]!r}"
+
+    with tempfile.TemporaryDirectory() as td:
+        canvas, other = Path(td) / "그림.json", Path(td) / "p.json"
+        text = json.dumps({"rows_count": 3, "row_items": {}}, indent=2)
+        canvas.write_text(text, encoding="utf-8")
+        other.write_text('{"rows": {}}', encoding="utf-8")
+        events = []
+        for name, tool, args, want in (("캔버스 고치기", "edit_file", {"Path": str(canvas), "Target": "3", "Replacement": "4"}, "deny"), ("상대 경로", "edit_file", {"Path": canvas.name, "Target": "3", "Replacement": "4"}, "deny"),
+                                       ("새 캔버스를 손으로 쓰기", "write_file", {"Path": str(Path(td) / "n.json"), "Content": text}, "deny"),
+                                       ("패치 쓰기", "write_file", {"Path": str(other), "Content": '{"rows": {}}'}, ""), ("다른 파일", "write_file", {"Path": str(Path(td) / "a.py"), "Content": "x"}, "")):
+            events.append((name, {"hookEventName": "PreToolUse", "cwd": td, "toolCall": {"id": "1", "name": tool, "args": args}, "stepIdx": 1}, want))
+        user, no, yes = {"type": "USER_INPUT", "source": "USER_EXPLICIT", "content": "그려 줘"}, *({"type": "GENERIC", "source": "MODEL", "exit_code": 0, "content": f"Command output:\nCheck list -> a b.check.md: {s}\n  턱"} for s in ("NOT FINISHED, say so to the user", "complete"))
+        says = lambda s: {"type": "PLANNER_RESPONSE", "source": "MODEL", "content": s}  # noqa: E731
+        call = {"type": "PLANNER_RESPONSE", "source": "MODEL", "tool_calls": [{"name": "run_command"}]}
+        for i, (name, entries, more, want) in enumerate((("미완성을 숨김", (user, call, no, says("다 그렸어요!")), {}, "continue"), ("미완성이라고 말함", (user, call, no, says("아직 미완성이고 검수가 남았어요.")), {}, ""),
+                                                        ("이미 한 번 되돌림", (user, no, says("다 그렸어요!")), {"continuationActive": True}, ""), ("사용자가 멈춤", (user, no), {"terminationReason": "USER_CANCELED"}, ""),
+                                                        ("나중에 다 끝냄", (user, no, call, yes, says("다 그렸어요!")), {}, ""), ("지난번 그림", (user, no, user, says("안녕하세요")), {}, ""), ("기록이 없음", None, {}, ""))):
+            log = Path(td) / str(i) / "transcript.jsonl"
+            log.parent.mkdir()
+            if entries:
+                (log if i % 2 else log.with_name("transcript_full.jsonl")).write_text("잘린 줄\n" + "\n".join(json.dumps(e, ensure_ascii=False) for e in entries), encoding="utf-8")
+            events.append((name, {"hookEventName": "Stop", "cwd": td, "transcriptPath": str(log), "terminationReason": "NO_TOOL_CALL", **more}, want))
+        with ThreadPoolExecutor() as pool:
+            for (name, _, want), got in zip(events, pool.map(lambda e: ask(e[1]), events)):
+                n += 1
+                if got != want:
+                    bad.append(f"{name}: {got or '지나감'}")
+    return n, bad
+
+
 def test_share():
     """통째로 실은 작품은 모두 다이어리 번호가 있고, 글꼴이 함께 들어 있는가"""
     bad, n = [], 1
@@ -1034,7 +1100,7 @@ def main():
                 ("규칙 먼저·없는 이음", pool.submit(test_gate)), ("코·입 자리", pool.submit(test_face)), ("도트만 맞추기", pool.submit(test_align)), ("맞춤 점 줄이기", pool.submit(test_tidy)),
                 ("자리 잡기·부위별 그리기", pool.submit(test_place)), ("부위별 규칙표", pool.submit(test_rules_file)),
                 ("건너뛸 수 없는 순서", pool.submit(test_steps)), ("눈 순서", pool.submit(test_eye_steps)), ("머리 순서", pool.submit(test_hair_steps)), ("가슴선 순서", pool.submit(test_bust_steps)),
-                ("손수정 알아채기", pool.submit(test_seal)), ("플러그인·훅", pool.submit(test_plugin)), ("공유하는 예시", pool.submit(test_share))]
+                ("손수정 알아채기", pool.submit(test_seal)), ("플러그인·훅", pool.submit(test_plugin)), ("안티그래비티 플러그인", pool.submit(test_antigravity)), ("공유하는 예시", pool.submit(test_share))]
         results = []
         for name, call in [("작가 작품 이음새", lambda: test_works(a.update, pool))] + [(k, j.result) for k, j in jobs]:
             try:
