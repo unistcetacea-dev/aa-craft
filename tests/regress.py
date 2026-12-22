@@ -104,7 +104,7 @@ def test_docs_work():
     n += 1
     if len(re.findall(r"<!-- part: [a-z, ]+ -->", shown)) != shown.count("<!-- /part -->"):
         bad.append("부위 표시를 열고 닫은 수가 다름")
-    must = {"mouth": "Nose to mouth", "ear": "Ear", "hair": "Twin-Drills", "tone": "Three-Tier", "bust": "convex-upward", "eyes": "eyes:brow"}
+    must = {"mouth": "Nose to mouth", "ear": "Ear", "hair": "Twin-Drills", "tone": "tells objects apart", "bust": "convex-upward", "eyes": "eyes:brow"}
     with ThreadPoolExecutor(5) as pool:
         said = dict(zip(T.PARTS, pool.map(lambda p: subprocess.run([sys.executable, "-X", "utf8", str(TOOL), "rules", p], capture_output=True, encoding="utf-8").stdout, T.PARTS)))
     for p, s in said.items():
@@ -129,13 +129,22 @@ def test_tone():
     with tempfile.TemporaryDirectory() as td:
         cv, tool, put, expect, out = steps_bench(td, {"skipped": {"eyes": "시험용", "jaw": "시험용", "hair": "시험용", "bust": "시험용"}})
         fill = {"8": [[110, ":i:i:i:i"]]}
+        plan = ("pick", "tone", "hair=i:=>시험용 검은 머리", "coat=ﾆ=>시험용 검은 외투", "face=blank=>시험용 얼굴은 비움")
         tool("rules", "tone"), tool("rules", "body")
         expect("승인 전 명암", put("tone", fill), False, "approved")
         expect("다른 부위 이름으로 넣는 명암", put("body", fill), False, "approved")
         expect("승인 전에 단계만 바꾸기", put("tone", {"8": []}), False, "approved")
         expect("선화의 띠", put("body", {"9": [[110, "_ -=ﾆ￣"]]}), True)
-        expect("승인 뒤 명암", put("tone", fill, "--approved", "시험용 승인"), True)
-        expect("확인표에 남은 승인", tool("report"), True, "시험용 승인")
+        out[0] += 1
+        if "## 톤" in tool("report").stdout:
+            out[1].append("승인 전인데 확인표가 톤을 물음")
+        expect("톤을 안 정하고 칠하기", put("tone:hair", fill, "--approved", "시험용 승인"), False, "list the objects first")
+        for name, item in (("없는 톤", "hair=회색=>시험용 검은 머리"), ("까닭 없는 톤", "hair=i:=>음")):
+            expect(name, tool("pick", "tone", item), False)
+        expect("톤 정하기", tool(*plan), True)
+        expect("이름 없는 톤", put("tone", fill, "--approved", "시험용 승인"), False, "T1")
+        expect("승인 뒤 명암", put("tone:hair", fill, "--approved", "시험용 승인"), True)
+        expect("확인표에 남은 승인", tool("report"), False, "시험용 승인")  # 톤을 아직 끝내지 않음
         f, _ = T.load_fonts()
         st = json.loads(cv.read_text(encoding="utf-8"))
         out[0] += 1
@@ -154,6 +163,90 @@ def test_tone():
         out[0] += 1
         if not all(a) or a != b:
             out[1].append(f"눈썹을 그리면 눈을 재는 값이 달라짐: {a} -> {b}")
+    return out
+
+
+def test_tone_steps():
+    """톤의 막는 규칙 T1~T5와 `fill`: 물건마다 톤 하나, 검은 것끼리는 `ﾆ`와 `i:`, 사이의 선, 선에 닿기, 얼굴 고정, 남는 도트"""
+    f, _ = T.load_fonts()
+    out = [0, []]
+    for tone in ("i:", "::::", "ﾆ", ": : :", ". . ."):
+        for w in range(18, 160):
+            t = T.tone_fill(w, tone)
+            out[0] += 1
+            if t and (T.str_width(f, t) != w or "  " in t or (w > 24 and T.tone_kind(t) != tone)) or not t and tone in ("i:", "::::"):
+                out[1].append(f"`{tone}` {w}도트를 {t!r} 로 채움")
+    out[0] += 1
+    if [T.tone_fill(w, "i:") for w in (30, 31, 32)] != ["i:i:i:i:i:", "i:i:i:i:ｉ:", "i:i:i:i:i "]:
+        out[1].append("`i:` 톤의 남는 1도트는 `ｉ`, 2도트는 오른쪽 빈칸이어야 함")
+    out[0] += 1
+    if [T.tone_fill(w, "ﾆ") for w in (40, 43, 45, 42)] != ["ﾆﾆﾆﾆ", "ﾆﾆﾆﾆ:", "ﾆﾆﾆニ", ""] or [T.tone_fill(w, "i:") for w in (6, 7, 8)] != ["i:", "ｉ:", "i "]:
+        out[1].append("`ﾆ` 톤이나 좁은 `i:` 톤을 다이어리와 다르게 채움")
+    with tempfile.TemporaryDirectory() as td:
+        # 가운데 선을 두고 맞닿은 두 물건, 왼쪽에 끝낸 입
+        rows = {str(r): [[0, "|"], [60, "|"], [124, "|"], [185, "|"]] for r in range(3, 9)}
+        own = {r: [[x, t, "body"] for x, t in v] for r, v in rows.items()}
+        rows["10"], own["10"] = [[30, "､ 　 ′"], [90, "|"]], [[30, "､ 　 ′", "mouth"], [90, "|", "body"]]
+        cv, tool, put, expect, more = steps_bench(td, {"skipped": {p: "시험용" for p in ("eyes", "jaw", "hair", "bust")}, "row_items": rows, "owner": own,
+                                                       "pure_lineart_stage": False, "approved": "시험용 승인"})
+        tool("rules", "tone")
+        spans = {"hair": 30, "coat": 90, "cape": 150}
+
+        def paint(name, extra=()):
+            pj = Path(td) / "fill.json"
+            r = tool("fill", "--object", name, "--at", f"3..8:{spans[name]}", "--out", str(pj))
+            return put(f"tone:{name}", json.loads(pj.read_text(encoding="utf-8"))["rows"], *extra) if r.returncode == 0 else (False, r.stdout + r.stderr)
+
+        expect("검은 것 둘에 같은 톤 정하기", tool("pick", "tone", "hair=i:=>시험용 검은 머리", "coat=i:=>시험용 검은 외투", "cape=::::=>시험용 남색 망토", "face=blank=>시험용 얼굴은 비움"), True)
+        expect("검은 머리", paint("hair"), True)
+        expect("검은 것끼리 같은 톤", paint("coat"), False, "T2", "`ﾆ`")
+        expect("까닭을 적고 같은 톤", (tool("fill", "--object", "coat", "--at", "3..8:90", "--out", str(Path(td) / "x.json"))), True, "stretches of `i:`")
+        expect("외투를 `=`계로", tool("pick", "tone", "coat=ﾆ=>검은 머리와 가르려고"), True)
+        expect("검은 외투", paint("coat"), True)
+        T.Image.new("RGB", (300, 252), (20, 20, 90)).save(Path(td) / "그림.png")
+        withpic = {k: v for k, v in json.loads(cv.read_text(encoding="utf-8")).items() if k != "seal"} | {"image": "그림.png"}
+        (Path(td) / "pic.json").write_text(json.dumps(withpic, ensure_ascii=False), encoding="utf-8")
+        expect("칠할 자리 찾기", subprocess.run([sys.executable, "-X", "utf8", str(TOOL), "gaps", "--file", str(Path(td) / "pic.json"), "--rows", "3..4"], capture_output=True, encoding="utf-8"),
+               True, "A #14145a (6)", "R03 32(56)A=hair  94(60)A=coat  156(57)A")
+        expect("한 물건에 두 톤", put("tone:cape", {str(r): [[128, "::::::::: "[:9]], [160, "i:i:i:"]] for r in range(3, 9)}), False, "T1")
+        expect("선에서 떨어진 톤", put("tone:cape", {str(r): [[140, "::::::::::"]] for r in range(3, 9)}), False, "T4")
+        expect("망토", paint("cape"), True)
+        state = json.loads(cv.read_text(encoding="utf-8"))
+        line = T.assemble_canvas_rows(f, T.load_fonts()[1], state)[0][5]
+        out[0] += 1
+        if line != "|i:i:i:i:i:i:i:i:i |ﾆﾆﾆﾆﾆﾆ|:::::::::::::::::::|":
+            out[1].append(f"채운 줄이 다름: {line}")
+        bare = json.loads(json.dumps(state))
+        for r in range(3, 9):
+            bare["row_items"][str(r)] = [i for i in bare["row_items"][str(r)] if i[0] != 60]
+            bare["owner"][str(r)] = [i for i in bare["owner"][str(r)] if i[0] != 60]
+        moved = json.loads(json.dumps(state))
+        moved["row_items"]["10"][0][0], moved["owner"]["10"][0][0], moved["locked_zones"] = 38, 38, {}
+        for name, st, check, want in (("선이 있음", state, "fenced", False), ("선이 없음", bare, "fenced", True), ("입이 그대로", state, "face_still", False), ("입이 밀림", moved, "face_still", True)):
+            out[0] += 1
+            if bool(T.tone_fault(f, st, check)) != want:
+                out[1].append(f"{name}: {T.tone_fault(f, st, check)!r}")
+        odd = json.loads(json.dumps(state))  # 두 선 사이가 62도트: `ﾆ`로는 안 떨어지니 `|`를 `l`로 바꿔 채운다
+        odd["row_items"]["4"] = [[0, "|"], [60, "|"], [126, "|"], [185, "|"]]
+        odd["owner"]["4"] = [[x, t, "body"] for x, t in odd["row_items"]["4"]]
+        for k in ("locked_zones", "locked_pins", "seal"):
+            odd.pop(k, None)
+        (Path(td) / "odd.json").write_text(json.dumps({**odd, "locked_zones": {}}, ensure_ascii=False), encoding="utf-8")
+        r = subprocess.run([sys.executable, "-X", "utf8", str(TOOL), "fill", "--file", str(Path(td) / "odd.json"), "--object", "coat", "--at", "4:90", "--out", str(Path(td) / "odd.p.json")], capture_output=True, encoding="utf-8")
+        expect("폭이 안 떨어지는 자리", r, True, "1 gaps do not come out even", "R04 x=64")
+        out[0] += 1
+        if json.loads((Path(td) / "odd.p.json").read_text(encoding="utf-8"))["rows"] != {"4": [[63, "ﾆﾆﾆﾆﾆﾆ:"]]}:
+            out[1].append("안 떨어지는 자리를 `|`와 `l`로 풀지 않음")
+        expect("끝내기 전에 묻기", tool("done", "tone"), True, "T6=", "T7=", "T8=")
+        expect("답을 적고 끝내기", tool("done", "tone", *(w for i in ("T6", "T7", "T8") for w in ("--answer", f"{i}=R05 i |ﾆﾆﾆ => 머리는 검게, 외투는 줄무늬로 갈라져 보임"))), True)
+        expect("검수가 남음", tool("steps"), True, "review tone")
+        judge = [w for i in ("T6", "T7", "T8") for w in ("--verdict", f"{i}=ok R05 i |ﾆﾆﾆ => 세 물건이 따로 보이고 선이 남아 있음")]
+        expect("보지 않은 검수", tool("review", "tone", "--by", "시험용 검수자", *judge), True, "judge for yourself")
+        expect("톤 검수", tool("review", "tone", "--by", "시험용 검수자", *judge), True)
+        out[0] += 1
+        if "review tone" in tool("steps").stdout:
+            out[1].append("검수를 마쳤는데 톤 검수가 남아 있음")
+    out[0], out[1] = out[0] + more[0], out[1] + more[1]
     return out
 
 
@@ -696,6 +789,27 @@ def test_tidy():
     return n, bad
 
 
+def test_marks():
+    """모서리·이음 글자, 버릇 글자, 눈에 견줘 너무 큰 캔버스를 알아채는가"""
+    bad = []
+    wire = ["　　　/　　　|　　　＼　　　|　　　/　　　|"] * 20
+    joined = ["　　　/　　┌|　　　＼　　|　　　/　　　|]"] * 20
+    habit = ["　　　‘i,　　|　　　/　　八　　　|　　]|"] * 20
+    text = lambda rows: " ".join(T.mark_hints(rows))
+    frame = lambda cols, rows: {"rows_count": rows, "spot": {"size": [400, 400], "points": [{"lid": [[100, 90], [140, 90]], "iris": [[110, 100]] * 3}, {"lid": [[210, 90], [250, 90]], "iris": [[220, 100]] * 3}]},
+                                "framing": {"turn": 0, "scale": 1, "dx": 0, "dy": 0, "cols": cols}}
+    small, big = T.eye_room(frame(500, 34)), T.eye_room(frame(980, 70))
+    low = T.diary_marks()
+    rules = [T.part_rules(p) for p in ("body", "ornament", "ear", "bust")]
+    checks = (("선뿐인 그림", "[JOINT]" in text(wire)), ("이음이 있는 그림", "[JOINT]" not in text(joined)), ("짧은 조각은 안 봄", not T.mark_hints(wire[:3])),
+              ("버릇 글자", "[HABIT]" in text(habit) and "‘i," in text(habit)), ("톤은 안 셈", T.mark_report(["　:i:i:i:i:i:i|"])["marks"] == 1),
+              ("보통 크기", abs(small[0] - .3) < .01 and small[1] < 36), ("너무 큰 크기", big[0] < .2 and big[1] > 36), ("자리를 안 찾은 캔버스", T.eye_room({}) == (0.0, 0.0)),
+              ("다이어리에서 센 값", 3 < low["joint"]["5"] < low["joint"]["50"] < 20 and low["works"] > 300), ("이음 규칙이 부위마다 나옴", all("Where Things Meet" in r or "맞물리는 자리" in r for r in rules)),
+              ("도구가 넣은 l은 |로 셈", "'l'" not in text(["　　　l　　/　　　l　　＼　　l　　/　　＼"] * 20)),
+              ("가닥에 ‘i,를 안 씀", "‘i," not in str(T.plan_strand(T.load_fonts()[0], [(100, 2), (180, 12)]))))
+    return len(checks), [name for name, ok in checks if not ok]
+
+
 def test_place():
     """그림을 앉히는 자리와 눈 자리 찾기가 아는 답과 맞고, 부위별 패치가 남의 부위를 건드리지 않는가"""
     f, m = T.load_fonts()
@@ -1229,12 +1343,12 @@ def main():
     a = ap.parse_args()
     failed = 0
     with ProcessPoolExecutor(min(8, os.cpu_count() or 4)) as pool:
-        jobs = [("문서의 폭·걸음", pool.submit(test_docs)), ("문서대로 되는가", pool.submit(test_docs_work)), ("명암·눈썹", pool.submit(test_tone)), ("막다른 길", pool.submit(test_dead_ends)), ("규칙 장부", pool.submit(test_ledger)),
+        jobs = [("문서의 폭·걸음", pool.submit(test_docs)), ("문서대로 되는가", pool.submit(test_docs_work)), ("명암·눈썹", pool.submit(test_tone)), ("톤 순서", pool.submit(test_tone_steps)), ("막다른 길", pool.submit(test_dead_ends)), ("규칙 장부", pool.submit(test_ledger)),
                 ("형식 검사", pool.submit(test_format)), ("작품 기록·얼굴 잠금", pool.submit(test_cases)),
                 ("파츠 찾기·영역 재기", pool.submit(test_lookup)), ("눈썹 각도", pool.submit(test_lash)), ("1도트 라인", pool.submit(test_one_dot)),
                 ("머리 가닥·획 이음", pool.submit(test_strand)), ("기울기", pool.submit(test_tilt)),
                 ("규칙 먼저·없는 이음", pool.submit(test_gate)), ("코·입 자리", pool.submit(test_face)), ("도트만 맞추기", pool.submit(test_align)), ("맞춤 점 줄이기", pool.submit(test_tidy)),
-                ("자리 잡기·부위별 그리기", pool.submit(test_place)), ("부위별 규칙표", pool.submit(test_rules_file)),
+                ("모서리·버릇·크기", pool.submit(test_marks)), ("자리 잡기·부위별 그리기", pool.submit(test_place)), ("부위별 규칙표", pool.submit(test_rules_file)),
                 ("건너뛸 수 없는 순서", pool.submit(test_steps)), ("눈 순서", pool.submit(test_eye_steps)), ("머리 순서", pool.submit(test_hair_steps)), ("가슴선 순서", pool.submit(test_bust_steps)),
                 ("손수정 알아채기", pool.submit(test_seal)), ("플러그인·훅", pool.submit(test_plugin)), ("안티그래비티 플러그인", pool.submit(test_antigravity)), ("공유하는 예시", pool.submit(test_share))]
         results = []

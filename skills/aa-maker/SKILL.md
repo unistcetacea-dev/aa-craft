@@ -24,7 +24,7 @@ East Asian AA (2ch / Yaruo / 어장식 아스키 아트) is **variable-width vec
 4. **`x0,x1,lower_row` of an eye** (`face`, `parts`): where its lash string starts and ends in dots, without the outer corner `込､` / `ﾉ`, and the row of its iris.
 5. **What goes under which name**: brows `eyes:brow` (before `done eyes`), nose and mouth together `mouth`, neck, shoulders, arms and clothes `body`, hat, horns, ribbon and jewellery `ornament:<name>`, hair in layers `hair:crown`, `hair:bangs`, `hair:side`, `hair:long`, shading `tone`.
 6. **Closing sweep and hand-over**: `check`, Gate D (§3), then `canvas export`. Give the user the AA together with `<name>.check.md`. While that list says `미완성`, say that the AA is not finished and what is missing.
-7. **Tone only after the user has approved the line-art**: until then `canvas set` refuses it (§3 Step 3).
+7. **Tone only after the user has approved the line-art**: until then `canvas set` refuses it. Tone tells objects apart, one object one tone: `rules tone` → `pick tone` → `gaps` → `fill` → `canvas set --part tone:<object>` → `done tone` → `review tone` (§3 Step 3).
 
 **Another size or height means a new canvas**: `frame` again with a new `--file` and a new `--out-dir`. The old canvas keeps its old place and its measurements would be wrong on new pictures.
 
@@ -33,7 +33,7 @@ When the tool refuses, do what it asks or tell the user; never edit the canvas `
 <!-- part: all -->
 - **In every part and every row** (reasons in SKILL.md §1):
   - **Blanks**: `　` `11d`, one ` ` `5d`, and a width dot `3d` that touches a stroke: `:` before an upright (`:|`), `.` before `/` `／` `√`. Never two halfwidth blanks together, no halfwidth blank at the start of a row, no dot standing alone between blanks, no dot on skin.
-  - **Even steps, within `1d`**: `|` stands exactly under `|`. Per row: `√` `-4d`, `‘,` `+6d`, `V/` `+6d`, `/` `-8d`, `‘i,` `+8d`, `` `､ `` `+11d`, `＼` `+17d`, `／` `-18d`. Show a lean in blocks (`/ / / | | |`), never by sliding `|` or changing the glyph for a single row. Clear `[1DOT]`, `[SLIDE]` and `[BLIP]` before the next part.
+  - **Even steps, within `1d`**: `|` stands exactly under `|`. Per row: `√` `-4d`, `‘,` `+6d`, `V/` `+6d`, `/` `-8d`, `‘i,` `+8d`, `` `､ `` `+11d`, `＼` `+17d`, `／` `-18d`. Show a lean in blocks (`/ / / | | |`), never by sliding `|` or changing the glyph for a single row. Clear `[1DOT]`, `[SLIDE]` and `[BLIP]` before the next part, or say why one stays (a `1d` step whose repair would put a dot on skin).
   - **Not as lines**: backslash, `T` `Y` `y` `ｷ` `ｼ` `ﾜ` `∥` (other widths elsewhere), `た` `や` `キ` `∠` `ⅰ`–`ⅹ` `(:)` (read as text), chains of `ヽ`, and lines with wide gaps inside such as `_　-　￣`.
   - **No list is a ranking (`목록 순서는 순위가 아니다`)**: numbers, tables and rows of examples stand in no order of preference, and a shape that is common in the diary is not therefore right here. Look at the source line first, then take the shape that draws it, the first entry no sooner than the last.
   - **Shapes come from this printout, `parts` or `suggest`**, not from habit. A join the artist never made needs `--new 'cluster=>reason'`.
@@ -172,7 +172,7 @@ When the tool refuses, do what it asks or tell the user; never edit the canvas `
   - At the edge of the source picture just stop the lines; do not invent tips.
 <!-- /part -->
 <!-- part: hair, body, hands -->
-- **Steep lines falling right (`오른쪽 아래로 가파른 선`)**: there is no backslash, but the line need not go faint. Repeat **`V/`** or `V∧` at `+6d` to `+7d` per row for an outline (`107` of `268` diary works, about one in three with no tone beside it), or `/,` at about `+5d` for blades and ribbons. Keep `‘,` for light inner lines. For a very long soft edge (ten rows and more, such as a ribbon or a sleeve) one even chain of `‘i,` at `+8d` can look calmer at `1x` than `V/` (candidate C23); it still counts as faint, so not for the lines that carry the mass.
+- **Steep lines falling right (`오른쪽 아래로 가파른 선`)**: there is no backslash, but the line need not go faint. Repeat **`V/`** or `V∧` at `+6d` to `+7d` per row for an outline (`107` of `268` diary works, about one in three with no tone beside it), or `/,` at about `+5d` for blades and ribbons. Keep `‘,` for light inner lines. For a slope of `5–11d` per row over five rows and more the diary uses `‘,` (a quarter of the marks), `/∧`, `V/`, and blocks of `|` with a `＼` between. **Do not chain `‘i,`**: 44 of 309 works use it at all, mostly once or twice.
 <!-- /part -->
 <!-- part: hair -->
 - **Under a hat**, hair starts in the row right below the brim, not in mid-air; keep that row free for it, since the hat is drawn after the hair, and pick `'crown=none=>the hat covers it'`.
@@ -194,7 +194,25 @@ When the tool refuses, do what it asks or tell the user; never edit the canvas `
      - Close weighty round underbusts with **`__,,.､vヽ``**, **`⌒〕Iｯ｡,,_`**, or both in one row, `⌒〕Iｯ｡,,_ __,,.､vヽ`` (`112d`, one diary work, no. 482), keeping left/right 3/4 height asymmetry and leaving central chest skin open white around the cleavage Y-hint.
 <!-- /part -->
 
-### 2.5 Ears & Ornaments
+### 2.5 Where Things Meet, Ears & Ornaments
+<!-- part: body, bust, ornament, ear -->
+- **Draw things lying on each other, not a wire frame (`물건이 맞물리는 자리`)**: a picture of long strokes alone looks empty even when every line is right. In the diary about `11` marks in `100` are corners and joints (`[` `]` `┌` `┐` `L` `√` `厂` `八` `/∧`), and never as few as in the line-art this skill used to give (`0–3`). They all stand where one thing meets another. Before drawing clothes or ornaments, list those places on the source, then give each one its joint:
+  - **Every band has two edges and two ends**: collar, hem, strap, cuff, armlet, ribbon. Run both edges parallel, about `11–20d` apart, and close the ends with a corner. A single line is a crease, not a band.
+  - **What lies in front stops the line behind it**: the line behind runs up to the front edge and ends there; it neither crosses nor fades out in the air before it.
+  - **A strap or an edge that crosses the body**: `][`, `]|`, `] |`, one per row, in one column.
+  - **A sleeve, a cuff or a collar that turns**: `┐` or `┘` at the end of the flat line, `√` or `厂` where an upright turns into it.
+  - **Ear, earring, choker**: small uprights closed by corners.
+  - **An ornament**: all four corners closed, one or two dots of white around it, lying on the hair or the cloth so that it cuts the line under it.
+  - Pieces from the diary (works 317, 195, 319), to see how, not to paste:
+```text
+hairpin 317        hairpin 195          ear and choker 317     two edges of a sleeve 317
+ ＼ __┐            ＿｢ﾆ|                :LL　 :|               ] |
+＼ L ]=┐           　[ﾆﾆﾆﾆ]             厂[ | :|               ] |
+ ＼　 Lへ]          　 〈ﾆ/__｢ﾆ__        ｲ :][ |:ﾉ/             ] |-|
+```
+  - `[JOINT]` in `check`, `canvas set` and the check list says when a picture has fewer than nearly every diary work. **The number is no goal**: a corner where nothing meets is worse than none. Go back to the source and look for a band drawn as one line.
+- **Leaning on one mark (`버릇 글자`)**: `[HABIT]` names a mark used more than twice as much as in almost any diary work. Usually one slope was drawn the same way everywhere; look at those lines again on the source.
+<!-- /part -->
 <!-- part: ear -->
 - **Ear**: simplify to `{:`, `〈⌒‘,` + `＼:_〉`, or `|rう　〉`; never stuff `ぃ` inside. Long elf ears: one closed outline, tip first, no inner detail that breaks it.
 <!-- /part -->
@@ -228,6 +246,7 @@ python "<skill_dir>/scripts/aa_tool.py" frame --spot "<scratch>/spots.json" --ta
 - **Open `sizes.png`, then move two or three promising sizes and open those sheets too.** For each place `eyespot` prints how far the lash lies from the lid, how far the iris ends below or above the drawn one, and how wide both eyes are together (a median of `149d` in the diary). `[EDGE]` means the best size lies at the end of the range: go on in that direction. Unturned first; `--turns=-6,-3` only when nothing fits.
 - `frame --spot` refuses a place whose size was never moved up and down, and a search over fewer than five sizes. A canvas framed with plain `--scale` refuses eyes (`E1`).
 - `frame` writes `color.png`, `lineart.png` and `grid.png` with **two pixels per dot** (halve an X that you read off the picture; `grid.png` has dots and rows written on it), starts the canvas on them, and prints where the eyes now lie. Use those rows, not the ones on the `eyespot` sheets; `--eye-row` moves the lash row. **Without line-art it draws one out of the colour picture**, so Step 0 can be skipped when no image tool is at hand; look at the result before trusting it. Use `--dx` to choose which part of the picture the canvas shows; keep the leftmost outline at `33d` or more.
+- **Look at `[SIZE]`**: `frame` prints how much of the canvas width both eyes take and how many rows stand against them. Two-row eyes on a canvas of `70` rows gave a picture that was `70%` blank (a pale diary work: `37%`). When it speaks up, crop the body, or decide now what fills the wide places, and tell the user (candidate C25). The eyes stay as they are.
 - For looking only: `phase` (row splits at several `--dy`), `grid` (trace grid), `trace` (ink vectors per row), all with `--eye-box "<x,y,w,h>" --eye-row 12`. Their coordinates do **not** match a canvas made by `frame`.
 
 ### Step 1b: Measure Areas & Look Up The Artist's Own Parts (`region`, `parts`)
@@ -260,11 +279,20 @@ python "<skill_dir>/scripts/aa_tool.py" parts --eye-l <x0,x1,lower_row> --eye-r 
 - **Gate C — Body, Parabolic Bustline/Cleavage, Sleeves & Waist, then Hands (`2x` zoom + `1x` White Paper alone)**: Sculpt the long body lines, cleavage Y-hint with open negative space, convex-upward upper swells (`､丶｀` / `_､ ''｀` / overlapping `_ -￣`), softened side turns (`√`, `′`, `八`, `)>｡`), and parabolic underbust arcs (`⌒〕Iｯ｡,,_ __,,.､vヽ`` — never flat `＼＿＿＿＿` floors, never inverted `､丶｀` on bottom-right), then the gesture window and the fingers (§2.3), then verify the **standalone White Paper PNG** (`canvas export --out-white`, no trace overlay) and get the user's Stage 1 approval before adding tones!
 - **Gate D — Closing Sweep (`마무리 훑기`)**: before showing anything, walk the outline once, right edge first, and close broken strokes, missing parts and (Stage 2) unfilled tone; then delete leftover specks. `aa_tool.py check` lists rows that end `45d+` short of both neighbours as `[EDGE]` hints: open each one and either close it or leave it on purpose. Most of the artist's own corrections are of this kind. Also compare the render with the one before each patch (candidate C14): a row patch can silently drop a neighbouring stroke, and `check` does not see it.
 
-### Step 3: Stage 2 — Three-Tier Tone Hierarchy & Final Bitmap Audit (`2차 음영·톤 채우기`)
+### Step 3: Stage 2 — Tone That Tells Objects Apart (`2차 톤: 물건 가르기`)
 <!-- part: tone -->
-- **Only after the user has approved the line-art.** Copy `stage1.json` to `stage2.json`, then give the first patch `--part tone --approved '<what the user said>'`; without it `canvas set` refuses every fill. The words go into the check list, so never write an approval that was not given.
-- **Tone is a part of its own (`--part tone`)**: it goes into the blanks between the lines and never replaces a stroke, so finished parts stay finished. It has no numbered rules and no `done` yet: show the user the result at `1x`.
-- **Decide by colour first**: dark hair and dark clothes get a fill, light ones stay blank. Use at least two tone textures so neighbouring areas separate. Then fill contrasting tones (`:i:i:` core blacks/gloves/choker/bows, `-=ﾆ` beret/skirt rim gloss, `. :` / `:.` light hair shading) while preserving `clean_zones`, and run `aa_tool.py check --lineart ...` to verify `0` hard/habit/form errors and clean White Paper readability.
+- **Tone says which object this is, not how bright it is (`구분 > 명암`)**: copying the light and dark of the picture gives a grey blur, because an AA has only a few textures and no gradient between them. One object keeps one tone from edge to edge, also where the source shines. Shape comes before tone: a stroke or a small ornament is never given up for a fill.
+- **Shading is the exception (`shade`)**: only where a voluptuous body is shown on purpose. Then a few faint dots mark the spine, a shoulder blade or the underside of a curve, as a line weaker than a line. Never on a face.
+- **Tone is half of the finished look**: `269` of `309` diary works carry it, and without it a body loses its weight. So hand the line-art over with one line that says which areas would get which tone, and ask whether to go on. Do not leave the user with the impression that line-art is the end.
+- **Only after the user has approved the line-art.** Copy `stage1.json` to `stage2.json`, then give the first patch `--part tone:<object> --approved '<what the user said>'` (`--part tone --approved` in short); without it `canvas set` refuses every fill. The words go into the check list, so never write an approval that was not given. Eyes, jaw and mouth are locked from that patch on.
+- **Order**: `rules tone` → `pick tone` → `gaps` → `fill` → `canvas set --part tone:<object>` → `done tone` → `review tone`.
+  1. **List the objects first**, with short names, also the ones that stay blank: `pick tone --file stage2.json 'coat=ﾆ=>why' 'hair=i:=>why' 'face=blank=>why'`. **Decide by colour first**: dark hair and dark clothes get a fill, light ones stay blank or take the thinnest dots where they must come apart from a neighbour; face, bare skin, narrow trims and small ornaments always stay blank. Use at least two tone textures so neighbouring areas separate.
+  2. **Dots are enough for most things**: `::::` (also `.:.:`), `: : :`, `. . .`. Even a dark blue cloth reads well as `::::`. **`i:` belongs to black hair and other things that are really black**: from `i:` on a tone stands so far from its neighbours that nothing leads over to it.
+  3. **Black on black (`검은 것끼리 겹칠 때`)**: give one the `=` family (`ﾆﾆ`, `ニニ`) and the other `i:`, so black hair on a black coat, gloves on a suit or a coat over dark clothes come apart at once. In the diary the two meet side by side in `11` works, and in `88` of `89` places a line stands between them.
+  4. **Two objects that touch never share a tone, and a line stands between them.** A change of tone alone is no border. `ﾆ=-` ends are faint: close such a cloth with `＼`, `/`, `V/`, `/∧`, `|`.
+  5. **Find the places**: `aa_tool.py gaps --file stage2.json` lists every space between the lines with its middle `x`, its width and the colour of the source there. Go through it with the picture beside you, object by object, also the folds and strands: a space forgotten inside a dark object shines out. Where an object has no line on one side, close its outline first (`body`, `ornament`), or its tone breaks off in the air.
+  6. **The tone reaches the line**: `aa_tool.py fill --file stage2.json --object coat --at '5..9:330,400;10:350' --out patch.json` cuts each stretch to the dot, places the leftover dots as the diary does: first inside the tone (`i` → `ｉ` for one dot), then with one halfwidth blank at the right end, and it names every gap that still does not come out even. There `|` and `l` trade places or the stroke beside it gives way by `1d`: look at those lines at `1x`. A row left blank tears a hole into the object.
+- **Look at `1x` and count the objects you can tell apart** without the source. If one falls into two or two run together, change the tone of one, never the shape. Then run `aa_tool.py check --lineart ...` to verify `0` hard errors and nothing new against the approved line-art.
 <!-- /part -->
 
 ---

@@ -40,10 +40,12 @@ Zero-dependency beyond Pillow (PIL) + Python 3 stdlib:
      shows source, AA and 1x side by side, and `--try` compares variants without saving.
  21. `canvas tidy` moves strokes by 1-2 dots to places that need no width dot, and leaves eyes, jaw and mouth alone.
  22. Every canvas carries a seal. One that was changed outside this tool is refused until `canvas adopt` puts that on the record.
+ 23. `check` and `canvas set` print `[JOINT]` (hardly any corners and joints) and `[HABIT]` (one mark leaned on), counted against
+     resources/diary_marks.json; `frame` prints `[SIZE]` when the canvas is far larger than the diary makes it for such eyes.
 """
 
 import argparse
-from collections import deque
+from collections import Counter, deque
 from functools import lru_cache
 import hashlib
 import heapq
@@ -63,6 +65,7 @@ SKILL_DIR = SCRIPT_DIR.parent
 BUNDLED_FONT = SKILL_DIR / "resources" / "HeadKasen-Web.ttf"
 FACE_DATA = SKILL_DIR / "resources" / "diary_faces.json"
 PAIR_DATA = SKILL_DIR / "resources" / "diary_pairs.json"
+MARK_DATA = SKILL_DIR / "resources" / "diary_marks.json"
 SKILL_DOC = SKILL_DIR / "SKILL.md"
 RULE_DOCS = (SKILL_DOC, SKILL_DIR / "references" / "vocabulary-and-parts.md")  # both hold marked rules per part
 WINDOWS_MSGOTHIC = Path(r"C:\Windows\Fonts\msgothic.ttc")
@@ -114,7 +117,7 @@ FORM_TRAP_PATTERNS = [
 ]
 
 # Sparse tone such as `. . . .` or `: . : .`: three or more dots at a steady one-blank pitch are shading, not stray dots.
-SPARSE_TONE = re.compile(r"(?:[.:]+[ 　]){2,}[.:]+")
+SPARSE_TONE = re.compile(r"(?:[.:]+[ 　]){2,}[.:]+|(?<=[^ 　.:])[.:] [.:](?=[^ 　.:])")
 
 # Comprehensive candidate pool for bitmap template matching (`suggest`).
 # Filtered dynamically at runtime to guarantee CP932 + (MS PGothic width == HeadKasen width).
@@ -947,7 +950,7 @@ def smooth_points(points: list[tuple[float, float]]) -> list[tuple[float, float]
 ONE_ROW = 1.5  # what a glyph used for one row only costs a planned line: about two dots of distance from the path
 
 
-def plan_strand(font: ImageFont.FreeTypeFont, points: list[tuple[float, float]], strokes=("|", "/", "／", "＼", "‘,", "‘i,", "`､", "八"), curve: bool = False):
+def plan_strand(font: ImageFont.FreeTypeFont, points: list[tuple[float, float]], strokes=("|", "/", "／", "＼", "‘,", "`､", "八"), curve: bool = False):
     """
     Strokes for one hair strand through a few bend points (x in dots, y in rows): straight between the points (one soft
     curve with `curve`), each row placed where the artist's diary continues the stroke above. It keeps one glyph over several
@@ -1340,6 +1343,53 @@ def faint_share(lines: list[str]) -> float:
     return faint / (faint + strong) if faint + strong else 0.0
 
 
+# One mark as the eye reads it, and the marks that stand where one thing meets another or a band ends
+MARK = re.compile(r"_ ?-=ﾆ￣|￣ﾆ=- _|_､ ''｀|~''＜_|｀`～､[､、]|‘i,|‘,|'，|`､|/∧|V/|/,|､丶｀|_､＜⌒|´\^''[=冖][^｀]*｀|''\"ﾟ?~[~￣]*~ﾟ?\"''|[^\s　.:;,_￣＿ー‐\-=ﾆニiｉ]")
+JOINT = re.compile(r"[\[\]┌┐┘└｢｣「」L⌒√厂冂乂八人]|/∧")
+
+
+@lru_cache(maxsize=1)
+def diary_marks() -> dict:
+    return json.loads(MARK_DATA.read_text(encoding="utf-8"))
+
+
+def mark_report(lines: list[str]) -> dict:
+    """
+    `marks` = how many marks the lines hold without shading, `joint` = how many in 100 are corners and joints,
+    `habits` = (mark, count, share in 100, the most that 99 of 100 diary works have) for marks used twice as much as in those, 12 times or more.
+    """
+    text = "\n".join(TONE_FILL.sub(" ", ln) for ln in lines)
+    got = Counter(MARK.findall(text))
+    # The tool itself writes `l` (3d) for `|` (4d) to save a width dot, so both are one upright here.
+    got["|"] += got.pop("l", 0)
+    n = sum(got.values())
+    if not n:
+        return {"marks": 0, "joint": 0.0, "habits": []}
+    most = diary_marks()["most"]
+    habits = [(t, c, 100 * c / n, most.get(t, 0.0)) for t, c in got.most_common() if c >= 12 and t in most and 100 * c / n > 2 * max(most[t], .5)]
+    return {"marks": n, "joint": 100 * len(JOINT.findall(text)) / n, "habits": habits}
+
+
+def mark_hints(lines: list[str]) -> list[str]:
+    rep, low = mark_report(lines), diary_marks()["joint"]
+    out = []
+    if rep["marks"] >= 80 and rep["joint"] < low["5"]:
+        out.append(f"[JOINT] {rep['joint']:.1f} corner and joint marks in 100 (artist's diary: middle {low['50']}, under {low['5']} in one work of twenty). "
+                   "Lines alone look like a wire frame: see `rules ornament` for where straps, collars, hems and ornaments meet. Add one only where two things really meet")
+    for t, c, share, most in rep["habits"]:
+        out.append(f"[HABIT] {t!r} stands {c} times, {share:.0f} in 100 marks; 99 of 100 diary works stay under {most:.0f}. Look at each line again and draw its slope another way")
+    return out
+
+
+def eye_room(state: dict) -> tuple[float, float]:
+    """Both eyes together as a share of the canvas width, and canvas rows for every 100 dots of them. Zeros without a spot."""
+    eyes = spot_points(state)
+    if not eyes:
+        return 0.0, 0.0
+    span = eyes[1]["lid"][-1][0] - eyes[0]["lid"][0][0]
+    return span / state["framing"]["cols"], 100 * state["rows_count"] / span
+
+
 def print_one_dot(font: ImageFont.FreeTypeFont, lines: list[str], rows=None):
     rep = one_dot_report(font, lines)
     hits = [w for w in rep["wobbles"] if rows is None or any(abs(w[0] - r) <= 1 for r in rows)]
@@ -1358,6 +1408,10 @@ def print_one_dot(font: ImageFont.FreeTypeFont, lines: list[str], rows=None):
         dots = re.findall(r"(?:^|(?<=[ 　]))([.:])[|l]", text, re.M)
         print(f"Closed ends (八 人 乂 彡): {len(LOCK_TIP.findall(text))} (artist's diary: usually 8-17, under 3 in 3% of works)")
         print(f"Gentle curves (_､ ''｀ ､丶｀ ｀`～､、 ´^''=): {len(GENTLE_CURVE.findall(text))} (artist's diary: usually 6-15)")
+        marks = mark_report(lines)
+        print(f"Corner and joint marks ([ ] ┌ ┐ L √ 八 ...): {marks['joint']:.1f} in 100 marks (artist's diary: usually 9-15)")
+        for hint in mark_hints(lines):
+            print("  " + hint)
         if dots:
             print(f"Width dot in front of an upright stroke: `:` in {dots.count(':')} of {len(dots)} places (artist 89%; a `.` there leaves a speck)")
     for r, x, better in hits:
@@ -1495,6 +1549,8 @@ def score_against_lineart(font: ImageFont.FreeTypeFont, lines: list[str], framed
     dr_aa = ImageDraw.Draw(aa_im)
     for idx, ln in enumerate(lines):
         dr_aa.text((0, idx * LINE_HEIGHT + 1), ln, fill=0, font=font)
+        for m in TONE_FILL.finditer(ln):  # shading has no line under it
+            dr_aa.rectangle((str_width(font, ln[:m.start()]), idx * LINE_HEIGHT, str_width(font, ln[:m.end()].rstrip(" ")) - 1, (idx + 1) * LINE_HEIGHT - 1), fill=255)
     aa_px = aa_im.load()
 
     total_ink = 0
@@ -2845,7 +2901,8 @@ def unknown_pairs(text: str) -> list[str]:
 
 
 def print_new_shapes(lines: list[str], reasons: dict[str, str]):
-    rows = [(r, c, unknown_pairs(c)) for r, ln in enumerate(lines) for c in clusters_of(ln)]
+    beside_tone = set("ﾆニ二ｉ") if any(TONE_FILL.search(ln) for ln in lines) else set()  # a fill may touch any stroke
+    rows = [(r, c, [p for p in unknown_pairs(c) if not set(p) & beside_tone]) for r, ln in enumerate(lines) for c in clusters_of(ln)]
     bad = [(r, c, p) for r, c, p in rows if p]
     if not rows:
         return
@@ -3093,6 +3150,8 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
     """What breaks this rule in the drawing, '' when it is kept. Only rules a program can judge end up here."""
     tokens = part_tokens(state, part)
     rows, check = part_text(font, tokens), rule.get("check")
+    if part == "tone":
+        return tone_fault(font, state, check)
     if rule["kept"] == "pick":
         if rule["slot"] not in state.get("picks", {}).get(part, {}):  # drawn before this choice existed
             return f"no form chosen for {rule['slot']}: aa_tool.py pick {part}"
@@ -3187,6 +3246,248 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
     raise ValueError(f"{rule['id']}: no check called {check!r}")
 
 
+TONES = {"blank": "비움", ". . .": "아주 옅은 점", ": : :": "옅은 점", "::::": "촘촘한 점 (`.:.:`, `.::.`도)", "i:": "검은 것", "ﾆ": "`=`계 (`ﾆﾆ`, `ニニ`)", "shade": "몸의 음영을 점으로만"}
+TONE_NEAR = 24  # dots between two tones that still lie side by side
+FACE_PARTS = ("eyes", "jaw", "mouth")
+
+
+def tone_kind(text: str) -> str:
+    """The texture a piece of tone reads as; '' when it is too short to tell."""
+    marks = re.sub(r"[ 　]", "", text)
+    if re.search("[iｉ]", marks):
+        return "i:"
+    if re.search("[ﾆニ二]", marks):
+        return "ﾆ"
+    if len(marks) < 3 or set(marks) - set(".:"):
+        return ""
+    if len(re.findall(r"[.:](?=[.:])", text)) >= len(marks) / 2:
+        return "::::"
+    colons = marks.count(":") * 2
+    return "" if colons == len(marks) else ": : :" if colons > len(marks) else ". . ."
+
+
+def token_places(font, items: list, line: str) -> list[tuple[int, int, str]]:
+    """Where the pieces of a row really stand: from dot, to dot, the piece as it is stored."""
+    out, at = [], 0
+    for x, t in sorted(items, key=lambda i: i[0]):
+        hits = [(abs(str_width(font, line[:m.start()]) - x), m.start(), v) for v in VERTICAL_WIDTH_SWAPS.get(t, [t]) for m in re.finditer(re.escape(v), line) if m.start() >= at]
+        if hits:
+            _, i, v = min(hits)
+            out.append((str_width(font, line[:i]), str_width(font, line[:i + len(v)]), t))
+            at = i + len(v)
+    return out
+
+
+def tone_layers(state: dict) -> dict[int, list[tuple[int, str, str]]]:
+    """Per row: where each piece of tone starts, what it is, and the object it belongs to (`tone:hood` -> 'hood')."""
+    return {int(r): sorted((x, t, p.partition(":")[2]) for x, t, p in items if p.partition(":")[0] == "tone")
+            for r, items in state.get("owner", {}).items() if any(p.partition(":")[0] == "tone" for _, _, p in items)}
+
+
+def tone_meets(font, state: dict) -> list[tuple[int, str, str, bool]]:
+    """Two objects with a tone each, side by side in a row or one above the other: (row, one, other, a line stands between)."""
+    out, rows = [], tone_layers(state)
+    for r, items in rows.items():
+        lines = [x for x, t, p in state["owner"][str(r)] if p.partition(":")[0] != "tone"] + [x for x, t in state["row_items"].get(str(r), []) if not owner_of(state, r, x, t)]
+        for (x, t, a), (y, _, b) in zip(items, items[1:]):
+            end = x + str_width(font, t)
+            if a != b and y - end <= TONE_NEAR:
+                out.append((r, a, b, any(end - 2 <= k < y for k in lines)))
+        for x, t, a in items:
+            for y, u, b in rows.get(r + 1, []):
+                if a != b and min(x + str_width(font, t), y + str_width(font, u)) - max(x, y) >= 12:
+                    out.append((r, a, b, True))  # rows are apart by themselves
+    return out
+
+
+def tone_fault(font, state: dict, check: str) -> str:
+    """The rules of the tone a program can judge (T1 to T5)."""
+    plan, rows = state.get("picks", {}).get("tone", {}), tone_layers(state)
+    if check == "one_tone":
+        bad = []
+        for name in sorted({p for items in rows.values() for _, _, p in items}):
+            if name not in plan:
+                bad.append(f"no tone chosen for {name or 'a tone without a name'!r}: --part tone:<object>, after pick tone '<object>=<tone>=>why'")
+            elif plan[name] != "shade":
+                odd = [f"R{r:02d} {t!r}" for r, items in rows.items() for x, t, p in items if p == name and tone_kind(t) not in ("", plan[name])]
+                bad += [f"`{name}` was given `{plan[name]}` but holds {', '.join(odd[:4])}"] if odd else []
+        return "; ".join(bad)
+    if check == "neighbours":
+        seen = {}
+        for r, a, b, _ in tone_meets(font, state):
+            if plan.get(a) == plan.get(b) != "shade":
+                seen.setdefault(tuple(sorted((a, b))), []).append(r)
+        return "; ".join(f"`{a}` and `{b}` both carry `{plan.get(a)}` and touch in {len(r)} places from R{r[0]:02d}" + (": of two dark objects one takes `ﾆ`, the other `i:`" if plan.get(a) in ("i:", "ﾆ") else "")
+                         for (a, b), r in seen.items() if len(r) >= 3)
+    if check == "fenced":
+        open_ = [f"R{r:02d} `{a}` | `{b}`" for r, a, b, line in tone_meets(font, state) if not line]
+        return f"no line between {len(open_)} neighbours: {', '.join(open_[:5])}" if len(open_) > 2 else ""
+    if check in ("flush", "face_still"):
+        lines = assemble_canvas_rows(font, load_fonts()[1], state)[0]
+    if check == "flush":
+        ends, loose = 0, []
+        for r in rows:
+            put, tones = token_places(font, state["row_items"].get(str(r), []), lines[r]), {t for _, t, _ in rows[r] if tone_kind(t)}
+            for i, (x, y, t) in enumerate(put):
+                if t in tones:
+                    for gap in ([x - put[i - 1][1]] if i else []) + ([put[i + 1][0] - y] if i + 1 < len(put) else []):
+                        ends += 1
+                        if 5 < gap <= 16:
+                            loose.append(f"R{r:02d} x={x}")
+        return f"{len(loose)} of {ends} ends stop 6 to 16 dots short of the line: {', '.join(loose[:6])}" if len(loose) > max(3, .15 * ends) else ""
+    if check == "face_still":
+        moved = []
+        for r, at, v in state.get("face_held", []):
+            if not any(str_width(font, lines[int(r)][:m.start()]) == at for m in re.finditer(re.escape(v), lines[int(r)])):
+                moved.append(f"R{int(r):02d} {v!r} was at x={at}")
+        return "; ".join(moved)
+    raise ValueError(check)
+
+
+def pin_face(font, state: dict, lines: list[str]) -> list[int]:
+    """Hold eyes, jaw and mouth where the approved picture shows them: a row that takes a fill is spaced anew. Returns the rows it could not find them in."""
+    for r, items in state.get("owner", {}).items():
+        for x, t, p in items:
+            if p.partition(":")[0] in FACE_PARTS and [x + 1, x + str_width(font, t) - 1] not in state["locked_zones"].setdefault(r, []):
+                state["locked_zones"][r].append([x + 1, x + str_width(font, t) - 1])
+    state["locked_zones"] = {r: z for r, z in state["locked_zones"].items() if z}
+    missing = record_lock_pins(font, state, lines)
+    state["face_held"] = [[r, at, v] for r, pins in state.get("locked_pins", {}).items() for x, tok, at, v in pins if owner_of(state, r, x, tok).partition(":")[0] in FACE_PARTS]
+    return missing
+
+
+def tone_fill(width: int, tone: str) -> str:
+    """One stretch of a tone, exactly `width` dots wide, with the leftover dots placed as in the diary; '' when this width does not come out even.
+    Diary: `i:` with 1 dot over takes one wide `ｉ` near its end (234 of 248), with 2 over a blank on the right (313 of 388, else two `ｉ`);
+    dense dots with 2 over take a blank on the right (10 to 1, outline or not), with 1 over a blank on each side;
+    `ﾆ` comes in steps of 5 with one `ニ`, 3 over take a `:` at the right end (187 of 1,416), and `二` is hardly used (6)."""
+    if tone == "i:":
+        n, wide = divmod(width, 3)
+        if wide == 2 and width >= 8:
+            return "".join("i:"[i % 2] for i in range((width - 5) // 3)) + " "
+        spots = [i for i in range(n) if i % 2 == 0][-wide:] if wide else []
+        return "" if n < 2 or len(spots) < wide else "".join(":" if i % 2 else "ｉ" if i in spots else "i" for i in range(n))
+    if tone == "ﾆ":
+        for end in ("", ":"):
+            rest = width - 3 * len(end)
+            if rest >= 10 and rest % 5 == 0:
+                return ("ﾆ" * (rest // 10) if rest % 10 == 0 else "ﾆ" * ((rest - 15) // 10) + "ニ") + end
+        return ""
+    if tone == "::::":
+        for blank in (0, 1, 2):
+            rest = width - 5 * blank
+            if rest >= 3 and rest % 3 == 0:
+                return " " * (blank == 2) + ":" * (rest // 3) + " " * (blank > 0)
+        return ""
+    dot, other = tone[0], "." if tone[0] == ":" else ":"
+    n, over = divmod(width, 8)
+    if n:
+        if over == 3:
+            return " ".join([dot] * (n + 1))
+        if over in (0, 5):
+            return " " * (over == 5) + " ".join([dot] * n) + " "
+        if over == 6:  # one more mark beside the last
+            return " ".join([dot] * (n + 1)) + other
+        if over == 1 and n > 1:
+            return other + " ".join([dot] * n) + other
+    return ""
+
+
+def cmd_fill(args):
+    """Tone for the gaps between lines that hold the given points, cut to fit; writes a patch for `canvas set`."""
+    font, f_msp = load_fonts()
+    state, name = load_state(args.file), args.object
+    tone = state.get("picks", {}).get("tone", {}).get(name)
+    if tone in (None, "blank", "shade"):
+        raise SystemExit(f"{REFUSED}`{name}` " + ("has no tone yet: aa_tool.py pick tone --file " + args.file + f" '{name}=<tone>=>why'" if tone is None else f"was given `{tone}`; there is nothing to fill"))
+    bare = json.loads(json.dumps(state))
+    for r, items in tone_layers(state).items():
+        gone = {(x, t) for x, t, p in items if p == name}
+        bare["row_items"][str(r)] = [[x, t] for x, t in bare["row_items"][str(r)] if (x, t) not in gone]
+    lines, rows, odd, aside = assemble_canvas_rows(font, f_msp, bare)[0], {}, [], []
+    for chunk in filter(None, (c.strip() for c in args.at.split(";"))):
+        span, _, xs = chunk.partition(":")
+        first, _, last = span.partition("..")
+        for r in range(int(first), int(last or first) + 1):
+            drawn = [(x, x + str_width(font, t)) for x, t in sorted(bare["row_items"].get(str(r), []), key=lambda i: i[0])]
+            shown = [(a, b) for a, b, _ in token_places(font, bare["row_items"].get(str(r), []), lines[r])] if r < len(lines) else []
+            for x in (int(v) for v in xs.split(",")):
+                gaps = []
+                for runs in (drawn, shown):  # the places on the drawing first; without the tone a blank may have pushed a stroke 1 or 2 dots off
+                    left, right = max((b for _, b in runs if b <= x), default=0), min((a for a, _ in runs if a >= x), default=None)
+                    if right is not None and not any(a < x < b for a, b in runs):
+                        gaps.append((left, right))
+                if not gaps:
+                    odd.append(f"R{r:02d} x={x}: " + ("stands on a line" if any(a < x < b for a, b in drawn) else "has no line on its right; close the outline first"))
+                    continue
+                left, right = min(gaps, key=lambda g: (not tone_fill(g[1] - g[0], tone), tone_fill(g[1] - g[0], tone).strip(" ") != tone_fill(g[1] - g[0], tone)))
+                text, at = tone_fill(right - left, tone), left
+                if left == 0:
+                    odd.append(f"R{r:02d} x={x}: no line on its left, taken from the edge of the picture; right only if the object is cut off there")
+                if not text or left == 0 and text.startswith(" "):  # one dot more or less: `|` and `l` trade places, or the stroke on the right gives way
+                    beside = next((t for k, t in bare["row_items"][str(r)] if k + str_width(font, t) == left), "")
+                    for d in (1, -1) if not beside.endswith("l") else (-1, 1):
+                        text = tone_fill(right - left + d, tone)
+                        if text and left == 0 and text.startswith(" "):  # no row starts with a halfwidth space
+                            text = ""
+                        if text:
+                            swap = beside.endswith("|" if d > 0 else "l")
+                            at = left - d if swap else left
+                            aside.append(f"R{r:02d} x={right if not swap else left}")
+                            break
+                if text:
+                    piece = [at + 5 * text.startswith(" "), text.strip(" ")]
+                    if piece not in rows.setdefault(str(r), []):
+                        rows[str(r)].append(piece)
+                else:
+                    odd.append(f"R{r:02d} {left}..{right}: {right - left} dots are too few for `{tone}`; leave it blank or move a stroke")
+    if aside:
+        odd.append(f"{len(aside)} gaps do not come out even; there `|` and `l` trade places or the stroke gives way by 1 dot, so look at these lines at 1x: {', '.join(aside)}")
+    Path(args.out).write_text(json.dumps({"rows": {r: sorted(v) for r, v in rows.items()}}, ensure_ascii=False), encoding="utf-8")
+    print(f"{sum(map(len, rows.values()))} stretches of `{tone}` in {len(rows)} rows -> {args.out}\n" + "".join(f"  {o}\n" for o in odd)
+          + f"In these rows the patch replaces all tone of `{name}`. Then: aa_tool.py canvas set --file {args.file} --patch-json {args.out} --part tone:{name}")
+
+
+def cmd_gaps(args):
+    """Every space between two lines, with the colour the source has there: the points `fill --at` wants."""
+    font, f_msp = load_fonts()
+    state = load_state(args.file)
+    first, _, last = args.rows.partition("..") if args.rows else ("0", "", str(state["rows_count"] - 1))
+    picture = canvas_picture(state, "color")
+    zoom, groups, rows = picture.width / picture.info["dots"], [], []
+    for r in range(int(first), min(int(last or first), state["rows_count"] - 1) + 1):
+        inside = {(x, t): p for x, t, p in tone_layers(state).get(r, [])}
+        strokes = sorted((x, x + str_width(font, t)) for x, t in state["row_items"].get(str(r), []) if (x, t) not in inside)
+        for a, b in zip([0] + [e for _, e in strokes], [s for s, _ in strokes]):
+            if b - a < args.least:
+                continue
+            box = picture.crop((int((a + 2) * zoom), int((r * LINE_HEIGHT + 4) * zoom), max(int((b - 2) * zoom), int((a + 2) * zoom) + 1), int((r * LINE_HEIGHT + 14) * zoom))).tobytes()
+            colour = tuple(sorted(box[c::3])[len(box) // 6] for c in range(3))
+            group = min(groups, key=lambda g: sum(abs(p - q) for p, q in zip(g[0], colour)), default=None)
+            if group is None or sum(abs(p - q) for p, q in zip(group[0], colour)) > args.tol:
+                group = [colour, 0]
+                groups.append(group)
+            group[1] += 1
+            rows.append((r, (a + b) // 2, b - a, group, next((p for (x, _), p in inside.items() if a <= x < b), "")))
+    named = {id(g): chr(65 + i) if i < 26 else f"Z{i - 25}" for i, g in enumerate(sorted(groups, key=lambda g: -g[1]))}
+    print("Colours of the source (middle value of each gap, similar ones together): " + "  ".join(f"{named[id(g)]} #{g[0][0]:02x}{g[0][1]:02x}{g[0][2]:02x} ({g[1]})" for g in sorted(groups, key=lambda g: -g[1])))
+    print("Each gap: x of its middle, width in dots, colour, =tone it holds already. A colour is a hint, no object: compare with the picture. The first gap of a row lies left of all lines.")
+    for r in sorted({v[0] for v in rows}):
+        print(f"  R{r:02d} " + "  ".join(f"{x}({w}){named[id(g)]}{'=' + p if p else ''}" for q, x, w, g, p in rows if q == r))
+
+
+def pick_tones(state: dict, choices: list[str]):
+    """Which tone each object gets. The objects have the names their layers will have."""
+    plan, whys = state.setdefault("picks", {}).setdefault("tone", {}), state.setdefault("pick_why", {}).setdefault("tone", {})
+    for item in choices:
+        m = re.fullmatch(r"\s*([^=:\s]+)=(.+?)=>(.*)", item, re.S)
+        if not m or m[2].strip() not in TONES:
+            raise SystemExit(f"{REFUSED}{item!r} must read '<object>=<tone>=>why', with one of these tones: " + ", ".join(f"`{t}` {n}" for t, n in TONES.items()))
+        if len(m[3].strip()) < 8:
+            raise SystemExit(f"{REFUSED}`{m[1]}`: say what the object is and which neighbours the tone sets it apart from")
+        plan[m[1]], whys[m[1]] = m[2].strip(), m[3].strip()
+
+
 def part_faults(font, state: dict, part: str) -> list[tuple[dict, str]]:
     found = [(r, rule_fault(font, state, part, r)) for r in steps()["parts"][part]["rules"] if r["kept"] != "answer"]
     return [(r, w) for r, w in found if w]
@@ -3242,6 +3543,8 @@ def step_gate(state: dict, parts: list[str], early: str, path: str):
                 state.setdefault("early", {})[p] = {"before": need, "why": early}
         if p in steps()["parts"]:
             open_slots = [s for s in steps()["parts"][p]["slots"] if s not in state.get("picks", {}).get(p, {})]
+            if p == "tone" and len(state.get("picks", {}).get(p, {})) < 2:
+                raise SystemExit(f"{REFUSED}list the objects first, those that stay blank too, and give each one tone. Run: aa_tool.py pick tone --file {path} 'hood=::::=>why' 'face=blank=>why' ...")
             if open_slots:
                 raise SystemExit(f"{REFUSED}choose the forms first. Run: aa_tool.py pick {p} --file {path} " + " ".join(f"'{s}=N=>why'" for s in open_slots))
 
@@ -3254,7 +3557,7 @@ def step_check(font, state: dict, parts: list[str], broken: dict[str, str]):
         faults = part_faults(font, state, p)
         left = [(r, w) for r, w in faults if r["id"] not in broken]
         if left:
-            raise SystemExit(f"{REFUSED}`{p}` breaks {len(left)} rule(s). Draw the whole part in one patch.\n"
+            raise SystemExit(f"{REFUSED}`{p}` breaks {len(left)} rule(s)." + ("" if p == "tone" else " Draw the whole part in one patch.") + "\n"
                              + "\n".join(f"  {r['id']} {r['say']}\n     {w}" for r, w in left)
                              + "\n  A rule may only be broken on purpose: --break 'ID=>reason' (shown to the user)")
         state.setdefault("broken", {})[p] = {r["id"]: broken[r["id"]] for r, _ in faults}
@@ -3336,6 +3639,11 @@ def cmd_pick(args):
     why = rules_problem(state, args.part)
     if why:
         raise SystemExit(f"{REFUSED}`{args.part}`: {why}.\n  Run: aa_tool.py rules {args.part} --file {args.file}")
+    if args.part == "tone":
+        pick_tones(state, args.choice)
+        save_state(args.file, state)
+        print("\n".join(f"  {name}: `{t}` {TONES[t]} · {state['pick_why']['tone'][name]}" for name, t in state["picks"]["tone"].items()))
+        return
     picks, whys = state.setdefault("picks", {}).setdefault(args.part, {}), state.setdefault("pick_why", {}).setdefault(args.part, {})
     for item in args.choice:
         slot, _, value = item.partition("=")
@@ -3373,18 +3681,26 @@ def squeeze(s: str) -> str:
     return re.sub(r"[ 　.]", "", s)
 
 
+def shown_rows(f_hk, f_msp, state: dict, part: str) -> dict[int, str]:
+    """What an answer may quote: the strokes of the part, for the tone the whole row, since it is judged by what it touches."""
+    return dict(enumerate(assemble_canvas_rows(f_hk, f_msp, state)[0])) if part == "tone" else part_text(f_hk, part_tokens(state, part))
+
+
 def parse_answers(items: list[str], rules: list[dict], rows: dict[int, str]) -> dict:
     """'J8=R17 ＞　 __ 　＜ => what was seen'. The shape must really stand in that row of the part."""
-    out, known = {}, {r["id"]: r for r in rules}
+    out, known, wrong = {}, {r["id"]: r for r in rules}, []
     for item in items:
         m = re.fullmatch(r"\s*(\w+)\s*=\s*R(\d+)\s+(.+?)\s*=>\s*(.+?)\s*", item, re.S)
         if not m or m[1] not in known:
             raise SystemExit(f"{REFUSED}answer {item!r} must read 'ID=R<row> <shape in that row> => what you see', for {', '.join(known)}")
         if not squeeze(m[3]) or squeeze(m[3]) not in squeeze(rows.get(int(m[2]), "")):
-            raise SystemExit(f"{REFUSED}{m[1]}: R{int(m[2]):02d} does not hold {m[3]!r}; it holds {rows.get(int(m[2]), '')!r}")
+            wrong.append(f"{m[1]}: R{int(m[2]):02d} does not hold {m[3]!r}; it holds {rows.get(int(m[2]), '')!r}")
+            continue
         if len(m[4]) < 10:
             raise SystemExit(f"{REFUSED}{m[1]}: say what you see there, not only that it is fine")
         out[m[1]] = {"row": int(m[2]), "shape": m[3], "how": m[4]}
+    if wrong:
+        raise SystemExit(REFUSED + "\n  ".join(wrong))
     return out
 
 
@@ -3490,7 +3806,7 @@ def cmd_done(args):
         raise SystemExit(f"{REFUSED}nothing is drawn as `{args.part}`; if the picture has none, use `skip`")
     if args.part == "eyes" and not state.get("eyes") and not eyes_unmeasured(state):
         raise SystemExit(f"{REFUSED}register where the eyes are first, jaw and mouth are fitted to them: aa_tool.py face --file {args.file} --eye-l x0,x1,lower_row --eye-r x0,x1,lower_row")
-    rows, sha = part_text(f_hk, tokens), part_sha(state, args.part)
+    sha = part_sha(state, args.part)
     ask = [r for r in me["rules"] if r["kept"] == "answer"]
     broken = state.get("broken", {}).get(args.part, {})
     left = [(r, w) for r, w in part_faults(f_hk, state, args.part) if r["id"] not in broken]
@@ -3504,7 +3820,7 @@ def cmd_done(args):
         for r in ask:
             print(f"  --answer '{r['id']}=R<row> <shape> => what you see'   {r['say']}")
         return
-    answers = parse_answers(args.answer, ask, rows)
+    answers = parse_answers(args.answer, ask, shown_rows(f_hk, f_msp, state, args.part))
     missing = [r for r in ask if r["id"] not in answers]
     if missing:
         raise SystemExit(f"{REFUSED}no answer for " + "; ".join(f"{r['id']} {r['say']}" for r in missing))
@@ -3537,7 +3853,7 @@ def cmd_review(args):
     verdicts = [re.fullmatch(r"\s*(\w+)\s*=\s*(ok|fix)\s+(.+)", v, re.S) for v in args.verdict]
     if not all(verdicts):
         raise SystemExit(f"{REFUSED}a verdict reads 'ID=ok R<row> <shape> => what you see' or 'ID=fix R<row> <shape> => what to change'")
-    seen = parse_answers([f"{m[1]}={m[3]}" for m in verdicts], ask, part_text(f_hk, part_tokens(state, args.part)))
+    seen = parse_answers([f"{m[1]}={m[3]}" for m in verdicts], ask, shown_rows(f_hk, f_msp, state, args.part))
     if set(seen) != {r["id"] for r in ask}:
         raise SystemExit(f"{REFUSED}no verdict for {', '.join(r['id'] for r in ask if r['id'] not in seen)}")
     got = {m[1]: {"ok": m[2] == "ok", "row": seen[m[1]]["row"], "shape": seen[m[1]]["shape"], "note": seen[m[1]]["how"]} for m in verdicts}
@@ -3546,10 +3862,16 @@ def cmd_review(args):
     print(f"`{args.part}`: " + ", ".join(f"{i} {'ok' if v['ok'] else 'fix'}" for i, v in got.items()))
 
 
+def tone_begun(state: dict) -> bool:
+    return bool(state.get("approved") or part_tokens(state, "tone"))
+
+
 def check_report(font, state: dict) -> tuple[str, list[str]]:
     """The check list that travels with the AA, in Korean for the user, and what keeps it from being complete."""
     out, open_ = [], []
-    for p, me in steps()["parts"].items():
+    begun = [p for p in steps()["parts"] if p != "tone" or tone_begun(state)]
+    for p in begun:
+        me = steps()["parts"][p]
         name = me["name"]
         out.append(f"\n## {name}")
         if p in state.get("skipped", {}):
@@ -3563,6 +3885,8 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
                 out.append(f"- {ko}")
                 continue
         done, broken = state["done"][p], state.get("broken", {}).get(p, {})
+        if p == "tone":
+            out += [f"- {n}: {TONES[t]}" + (f" `{t}`" if t not in ("blank", "shade") else "") + f" · {state['pick_why']['tone'].get(n, '')}" for n, t in state["picks"]["tone"].items()]
         seen = last_review(state, p)
         for r in me["rules"]:
             i, form = r["id"], done["forms"].get(r["id"], {})
@@ -3601,6 +3925,14 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
             elif bad:
                 open_.append("코와 입: 자리나 모양이 어긋남")
                 out += [f"- 고칠 것: {b}" for b in bad]
+    lines = assemble_canvas_rows(font, load_fonts()[1], state)[0]
+    marks, low = mark_report(lines), diary_marks()["joint"]
+    if marks["marks"] >= 80:
+        out.append(f"\n- 모서리와 이음 글자: 획 100개에 {marks['joint']:.1f}개 (다이어리 가운데 값 {low['50']}개)" + (" → 적음. 옷깃, 끈, 장식이 맞물리는 자리를 볼 것" if marks["joint"] < low["5"] else ""))
+        out += [f"\n- 버릇 글자: `{t}`가 {c}번. 다이어리에서는 이만큼 쓴 작품이 거의 없음" for t, c, _, _ in marks["habits"]]
+    share, tall = eye_room(state)
+    if tall > 36 or 0 < share < .2:
+        out.append(f"\n- 두 눈이 그림 폭의 {share:.0%}: 다이어리보다 그림이 커서 휑해 보일 수 있음")
     if state.get("approved"):
         out.append(f"\n- 선화 승인을 받고 명암을 시작함: {state['approved']}")
     for p, e in state.get("early", {}).items():
@@ -3614,7 +3946,7 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
     odd = [(r, c) for r, ln in enumerate(assemble_canvas_rows(font, load_fonts()[1], state)[0]) for c in clusters_of(ln) if unknown_pairs(c) and not any(k in c for k in known)]
     if odd:  # joins that only arise where two tokens meet are not refused when drawn
         out.append("\n- 작가가 쓴 적 없는 붙임 (이유를 적지 않음): " + ", ".join(f"R{r:02d} {c}" for r, c in odd))
-    names = ", ".join(me["name"] for p, me in steps()["parts"].items() if p not in state.get("skipped", {}))
+    names = ", ".join(steps()["parts"][p]["name"] for p in begun if p not in state.get("skipped", {}))
     blank = other_parts(state)[1]
     if blank:
         out.append("\n- 그리지 않은 부위: " + ", ".join({"mouth": "코와 입", "ear": "귀", "hands": "손", "body": "몸과 옷", "ornament": "장식"}[p] for p in blank) + ". 원본에 있는데 빠뜨린 것이 아닌지 보세요")
@@ -3626,7 +3958,7 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
 def other_parts(state: dict) -> tuple[list[str], list[str]]:
     """Parts without steps: drawn, and not drawn."""
     mine = {o[2].partition(":")[0] for v in state.get("owner", {}).values() for o in v}
-    rest = [p for p in PARTS if p not in steps()["parts"] and p != "tone"]
+    rest = [p for p in PARTS if p not in steps()["parts"]]
     return [p for p in rest if p in mine], [p for p in rest if p not in mine]
 
 
@@ -3635,6 +3967,8 @@ def cmd_steps(args):
     todo = ""
     print("place of the eyes: " + ("registered" if state.get("eyes") else "not registered (`face --eye-l --eye-r`)"))
     for p in steps()["parts"]:
+        if p == "tone" and not tone_begun(state):
+            continue
         why, later = part_open(state, p), [q for q, need in steps()["needs"].items() if p in need]
         note = f"skipped, {state['skipped'][p]}" if p in state.get("skipped", {}) else why or ("finished and reviewed" if last_review(state, p) else "finished, NOT REVIEWED")
         print(f"{p}: {note}" + (f" | keeps back {', '.join(later)}" if why and later else ""))
@@ -3648,7 +3982,7 @@ def cmd_steps(args):
     if todo and not part_open(state, todo):
         print(f"Next: review {todo}, by someone who did not draw it")
     elif todo:
-        print("Next: " + ("eyespot -> frame --spot -> rules eyes -> canvas set --part eyes -> face" if todo == "eyes" else f"rules {todo} --sheet -> pick {todo} -> canvas set --part {todo}") + f" -> done {todo} -> review {todo}")
+        print("Next: " + ("eyespot -> frame --spot -> rules eyes -> canvas set --part eyes -> face" if todo == "eyes" else "rules tone -> pick tone -> fill -> canvas set --part tone:<object>" if todo == "tone" else f"rules {todo} --sheet -> pick {todo} -> canvas set --part {todo}") + f" -> done {todo} -> review {todo}")
 
 
 def cmd_report(args):
@@ -3750,6 +4084,12 @@ def cmd_frame(args):
         for side, e in zip(("left", "right"), spot_points(state)):  # the sheets of `eyespot` number their rows otherwise
             print(f"  {side} eye here: lid x {e['lid'][0][0]:.0f}..{e['lid'][-1][0]:.0f}, highest in R{int(min(y for _, y in e['lid']) // LINE_HEIGHT):02d}; "
                   f"iris x {e['iris'][0][0]:.0f}..{e['iris'][-1][0]:.0f}, ends in R{int((max(y for _, y in e['iris']) - 1) // LINE_HEIGHT):02d}")
+        share, tall = eye_room(state)
+        if share:
+            print(f"Both eyes take {share:.0%} of the canvas width, {tall:.0f} rows for every 100 dots of them (30 diary faces: usually 25-35% and 15-27 rows)")
+            if tall > 36 or share < .2:
+                print("[SIZE] the canvas is large for these eyes, larger than nearly all diary works: the picture will look empty. Crop the body, or decide now what fills the wide places. "
+                      "Never shrink the eyes for it. Tell the user before you go on")
 
 
 LASH_BASE = ("xfぞ㍉", "抖尖ミ", "jI抖尖ミ", "jI斗劣ミ", "jI斗f‐-ミ", "xf劣ミ", "笊抒ミ", "xf笊ぅトﾐ", "抖劣羔ミ", "抖劣-ミ", "抖宍ミ", "抖劣ミ")
@@ -4240,6 +4580,7 @@ def cmd_canvas(args):
         if args.clear:
             state["locked_zones"] = {}
             state["locked_pins"] = {}
+            state.pop("face_held", None)  # the next tone patch holds the face where it stands then
             save_state(cpath, state)
             print(f"Cleared all locked_zones in {cpath.name}")
             return
@@ -4367,8 +4708,9 @@ def cmd_canvas(args):
         if set(parts) & {"jaw", "mouth"} and not state.get("eyes") and not eyes_unmeasured(state):
             raise SystemExit("REFUSED, nothing saved: jaw and mouth are fitted to the eyes. Run: aa_tool.py face --file "
                              f"{args.file} --eye-l x0,x1,lower_row --eye-r x0,x1,lower_row")
-        step_gate(state, parts, args.early.strip(), args.file)
         patch = json.loads(Path(args.patch_json).read_text(encoding="utf-8"))
+        if not (state.get("pure_lineart_stage", True) and "tone" in parts and not args.approved.strip()):  # without the approval nothing else matters
+            step_gate(state, parts, args.early.strip(), args.file)
         if state.get("pure_lineart_stage", True):
             tone = [] if "eyes" in parts else [f"R{int(rk):02d} {tok}" for rk, items in patch.get("rows", {}).items() for _, tok in items if TONE_FILL.search(str(tok))]
             if args.approved.strip():
@@ -4385,9 +4727,12 @@ def cmd_canvas(args):
             reasons[shape] = why.strip()
             given_now.add(shape)
         before_lines, _ = assemble_canvas_rows(f_hk, f_msp, state)
+        updated_rows, replaced = [], []
         if state["locked_zones"] and "locked_pins" not in state:
             record_lock_pins(f_hk, state, before_lines)  # canvases locked before pins existed
-        updated_rows, replaced = [], []
+        if "tone" in parts and "face_held" not in state:
+            loose = pin_face(f_hk, state, before_lines)
+            replaced.append("Eyes, jaw and mouth are locked where the approved picture shows them" + (f"; not found in rows {loose}, watch them yourself" if loose else ""))
         for rk, items in patch.get("rows", {}).items():
             r_int = int(rk)
             if not (0 <= r_int < state["rows_count"]):
@@ -4479,6 +4824,9 @@ def cmd_canvas(args):
         for sw in shifts[:20]:
             print(f"  [ALIGN-SHIFT] {sw}")
         print_one_dot(f_hk, lines, changed)
+        if {p.partition(":")[0] for p in parts} & {"body", "ornament", "ear", "hands"}:
+            for hint in mark_hints(lines):
+                print("  " + hint)
         if state.get("eyes") and set(parts) & {"eyes", "jaw", "mouth"}:
             print_face(f_hk, lines, parse_eyes(*state["eyes"]), state.get("face_shares"), state.get("face_kept"))
         return
@@ -4575,7 +4923,7 @@ def cmd_canvas(args):
         report, open_ = check_report(f_hk, state)
         rep_path = out_aa.with_suffix(".check.md")
         rep_path.write_text(report, encoding="utf-8")
-        print(f"Check list -> {rep_path}: " + ("complete for " + ", ".join(p for p in steps()["parts"] if p not in state.get("skipped", {})) + " only; look at the rest at 1x yourself" if not open_ else "NOT FINISHED, say so to the user\n  " + "\n  ".join(open_)))
+        print(f"Check list -> {rep_path}: " + ("complete for " + ", ".join(p for p in steps()["parts"] if p not in state.get("skipped", {}) and (p != "tone" or tone_begun(state))) + " only; look at the rest at 1x yourself" if not open_ else "NOT FINISHED, say so to the user\n  " + "\n  ".join(open_)))
         if args.out_white:
             white = Image.new("RGB", (max(str_width(f_hk, ln) for ln in lines) + 20, len(lines) * LINE_HEIGHT + 24), (255, 255, 255))
             wd = ImageDraw.Draw(white)
@@ -5201,6 +5549,20 @@ def main():
         if name == "report":
             p_stp.add_argument("--out", default="")
         p_stp.set_defaults(func=func)
+
+    p_gap = sub.add_parser("gaps", help="List every space between the lines with its width and the colour of the source there: the points for `fill --at`")
+    p_gap.add_argument("--file", required=True, help="Canvas .json")
+    p_gap.add_argument("--rows", default="", help="'5..20'; default: all")
+    p_gap.add_argument("--least", type=int, default=6, help="Leave out narrower gaps")
+    p_gap.add_argument("--tol", type=int, default=70, help="How far colours may differ and still share a letter (sum over R, G, B)")
+    p_gap.set_defaults(func=cmd_gaps)
+
+    p_fil = sub.add_parser("fill", help="Cut the tone of one object to the exact width of the gaps between the lines; writes a patch")
+    p_fil.add_argument("--file", required=True, help="Canvas .json")
+    p_fil.add_argument("--object", required=True, help="The name it has in `pick tone`")
+    p_fil.add_argument("--at", required=True, help="Points inside the gaps, 'rows:x,x;rows:x': '5..9:330,400;10:350'")
+    p_fil.add_argument("--out", required=True, help="Patch JSON for `canvas set`")
+    p_fil.set_defaults(func=cmd_fill)
 
     p_fac = sub.add_parser("face", help="Where the nose and mouth belong for these eyes and chin, and what is off")
     p_fac.add_argument("--file", required=True, help="Canvas .json (remembers the eyes) or an AA .txt")

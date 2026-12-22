@@ -96,7 +96,7 @@ Analysis of 545 cuts across two serial works (234 cuts: `Ray mean = 1.13d`, `<=3
 
 ### 3.2 Rim-Only `-=ﾆ` Gloss Shading vs. `:.:.:.` Fine Skirt Tone
 - Instead of filling puff sleeves or ribbons wall-to-wall with `ニニニ`, apply **short rim-only `-=ﾆ` / `ﾆ=-` strokes** along just one inner edge (`∨ﾆ=-'，`, `}: -=ﾆ/`, `√-=ﾆ{`) and leave the adjacent half white—creating a **satin/metallic highlight sheen** while keeping the figure airy.
-- Pair rim-shaded sleeves with `:.:.:.:.` alternating colon-dot mid-tone (`6d` per `:.` pair) on wide skirt panels and `:i:ｉ:` deep core shadows on inner corsets/neckpieces (`<〈:i:ｉ:|ｉ:ｉ:〉>`).
+- Pair rim-shaded sleeves with `:.:.:.:.` alternating colon-dot mid-tone (`6d` per `:.` pair) on wide skirt panels and `:i:ｉ:` on black inner corsets/neckpieces, so they stand apart from the sleeves (`<〈:i:ｉ:|ｉ:ｉ:〉>`).
 
 ### 3.3 Three-Line Detailed Bishoujo Eyes & Cross-Font `Υ` / `Ｙ`
 - This shows how three rows are divided. Take the lash itself from the diary forms (`aa_tool.py rules eyes`), since the strings below come from those two series.

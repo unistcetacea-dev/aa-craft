@@ -37,10 +37,19 @@ Never place two halfwidth spaces (`  `) together and never use Unicode thin spac
   - **Row steps for straight runs** (median same-token step in 3+ row runs of published works; 10th–90th percentile in brackets): `|`/`l` `0d`, `√` `-4d`, `‘,` `+6d` [5–7], `V/` `+6d` [5–8], `/` `-8d` [7–9], `‘i,` `+8d` [5–10], `` `､ `` `+11d` [9–12], `＼` `+17d` [16–18], `／` `-18d` [17–19].
   - Do not derive steps from a glyph's own ink width (`＼` ink is `~12px` wide): ink stops short of the row edge, and the stroke keeps travelling through that blank strip.
 <!-- part: tone -->
-- **Inside Tones (`1d` Micro-Shifts)**:
+- **Inside Tones (`1d` Micro-Shifts)**: always in this order (`ｉ → 반각 공백 → 획 1도트`): **1.** change the tone itself (`i` → `ｉ`, `ﾆ` → `ニ`, one more `:`); **2.** if that does not come out, **one halfwidth blank ` ` (`5d`)**, at the right end first, at both ends next, inside only in loose dot tones like `.:.:`; **3.** only then let the stroke beside it give way by `1d`. Never two halfwidth blanks side by side, never one at the start of a row. `aa_tool.py fill` works in this order.
   - **`:.:.` tone**: Break uniform `:.:.` by inserting ` ` (`5d`) or extra `.` (`3d`) inside the tone (`: . : . :`, replacing `:` `3d` → ` ` `5d` = **`+2d`**; replacing `:.` `6d` → ` ` `5d` = **`-1d`**!).
-  - **`i:i:` tone**: Swap halfwidth `i` (`3d`) → fullwidth **`ｉ` (`4d`)** for **exact `+1d`** anywhere inside the fill (`테라진 2 #978`).
-  - **`ﾆニ` tone**: Swap halfwidth `ﾆ` (`10d`) → fullwidth **`ニ` (`15d`)** for **`+5d`**, or `ニ` (`15d`) → `二` (`16d`) for **`+1d`**.
+  - **`i:i:` tone (`전각 ｉ로 1도트 맞추기`)**: swap one halfwidth `i` (`3d`) for the fullwidth **`ｉ` (`4d`)**: **exactly `+1d`**, and nobody sees it (`테라진 2 #978`). So this tone fits a gap of any width. Divide the gap by three; what is left over decides (`309` diary works):
+
+    | Left over | Do | Diary |
+    |---|---|---|
+    | `0d` | `:i:i:i` as it is | |
+    | `1d` | one `ｉ`, among the last three marks: `:i:i:ｉ:` | `234` places, a blank instead in `14` |
+    | `2d` | one blank on the right `:i:i: \|`, or two `ｉ` where it must touch | `313` and `75` places |
+
+    Along a straight edge repeat the same make-up in every row (`:ｉ:ｉ:i|` five rows running), so the texture stands still and only the line is seen.
+  - **`::::` tone**: `2d` left over → one blank on the right (ten times as often as on the left, at the outline too); `1d` left over → a blank on both sides (`221` places).
+  - **`ﾆニ` tone**: swap one `ﾆ` (`10d`) for **`ニ` (`15d`)**: `+5d`. With `3d` left over close the right end with one `:` (`ﾆﾆﾆ:|`, `187` of `1,416` places); with any other remainder move a neighbouring stroke by `1d`. `二` (`16d`, `+1d`) is legal but almost never used (`6` places).
   - **Golden 11-dot vertical pillar**: `ｉ|i` (`4+4+3 = 11d`) or `i|!` (`3+4+4 = 11d`) matches `　` (`11d`) 1:1 across rows.
 <!-- /part -->
 
@@ -178,7 +187,7 @@ Fix the lid line first, then decide these separately.
 
 ---
 
-## 4. Hair, Frills, Hands & Three-Tier Tones
+## 4. Hair, Frills, Hands & Tones
 
 <!-- part: hair -->
 - **Hair Tips & Long Hair**:
@@ -252,11 +261,18 @@ Fix the lid line first, then decide these separately.
   - **4-side closure first**: Never end fingertips with a bare open `r` or `f` (`┌r` is closed), `ニ}`, or `ﾔ`. Close with **`乂ﾉ`, `〈〉`, `<>`, `|/`, `}`, `Lﾉ_ﾉLﾉ`, `_へ`**. Omit nail and knuckle lines unless the nail is dark.
 <!-- /part -->
 <!-- part: tone -->
-- **Choose tones by colour first**: fill dark hair and clothes, leave light ones blank. Mix at least two textures in one picture (`60%` of diary works do): `i:i:` for the darkest, `.:` / `::::` / spaced `. : .` for middle and light, `ﾆ` for cloth.
-- **Three-Tier Tone Separation**:
-  - Separate adjacent dark regions by contrasting textures + solid border lines:
-    1. **Light / White**: Clean blank + sparse `.::` → `. :` → blank gradient at inner shadow edges (never abrupt `.:::` to blank).
-    2. **Mid-Dark (`ﾆ` `10d` + `ニ` `15d` mixed)**: Primary colored/dark clothes. **Never** end with `=` or `=-`; always cap top/bottom with `￣￣` / `＿＿` and sides with `/`, `＼`, `|`, `V/`, `/∧`.
-    3. **Deep / Distinct (`i:` / `ｉ:` mixed)**: Dark hair, gloves, inner armor, contrasting against `ﾆニ` clothes.
-    4. **Secondary accents**: `///`, `-_-_`, `|=-|=-` (metallic sheen).
+- **Choose tones by colour first**: fill dark hair and clothes, leave light ones blank. Mix at least two textures in one picture (`60%` of diary works do). One object, one tone (SKILL.md Step 3).
+- **What each tone is for** (tone tells objects apart; it is no scale from light to dark):
+
+  | Tone | For |
+  |---|---|
+  | blank | face, bare skin, white cloth, narrow trims, small ornaments |
+  | `. . .`, `: : :` | light coloured hair, thin cloth |
+  | `::::`, `.:.:`, `.::.` | coloured or dark cloth; the usual choice |
+  | `ﾆﾆ`, `ニニ`, also `-_-_` | black or dark cloth, above all where it lies against something in `i:` |
+  | `i:i:` | black hair, black gloves, black inner clothes |
+  | `///`, `\|=-\|=-` | metal and other small accents |
+
+- **The `=` family needs a closed border**: never end it with `=` or `=-`; cap top and bottom with `￣￣` / `＿＿` and the sides with `/`, `＼`, `|`, `V/`, `/∧`.
+- **A tone may thin out for its last two or three marks** (`:::. :`) where cloth fades into light, but it stays the same tone; never fade from one object into the next.
 <!-- /part -->
