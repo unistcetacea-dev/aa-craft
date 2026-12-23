@@ -13,6 +13,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -561,14 +562,14 @@ def test_strand():
         if must not in "".join(t for *_, t in plan):
             bad.append(f"{name}: {plan} 에 {must} 가 없음")
         for (r0, x0, a), (r1, x1, b) in zip(plan, plan[1:]):
-            if r1 != r0 + 1 or abs(x1 - x0 - {**T.STROKE_NEXT, **T.STROKE_TURN}[a, b][0]) > 1:
+            if r1 != r0 + 1 or abs(x1 - x0 - {**T.STROKE_NEXT, **T.STROKE_TURN, **T.STROKE_PLAN}[a, b][0]) > 1:
                 bad.append(f"{name}: R{r1} {a}→{b} 가 이음표에서 벗어남")
     for name, pts, curve, side in (("왼쪽으로 눕는 흐름", [(330, 0), (290, 5), (200, 9), (60, 12)], False, T.FLOW_LEFT), ("오른쪽으로 눕는 곡선", [(340, 0), (345, 5), (420, 9), (560, 12)], True, T.FLOW_RIGHT)):
         n += 2
         plan = T.plan_strand(f, pts, curve=curve)
         if [r for r, *_ in plan] != list(range(12)) or not any(t in side for *_, t in plan):
             bad.append(f"{name}: 줄이 비었거나 완만한 묶음이 없음 {plan}")
-        joints = {**T.STROKE_NEXT, **T.STROKE_TURN, **T.flow_steps(f)}
+        joints = {**T.STROKE_NEXT, **T.STROKE_TURN, **T.STROKE_PLAN, **T.flow_steps(f)}
         for (_, x0, a), (r1, x1, b) in zip(plan, plan[1:]):
             if abs(x1 - x0 - joints[a, b][0]) > 3:
                 bad.append(f"{name}: R{r1} {a}→{b} 가 흐름표에서 벗어남")
@@ -724,7 +725,7 @@ def test_gate():
             if ok != want or saved != want:
                 bad.append(f"{name}: {'막힘' if want else '저장됨'}")
         n += 6  # 어휘 문서에만 적힌 부위 규칙도 같이 나와야 함 (가시관 띠를 놓친 까닭)
-        for part, must in (("eyes", "What line each lash piece draws"), ("body", "Multi-Character Slope Tokens"), ("ornament", "Thin Tapering"), ("ornament", "Small Props"), ("hands", "Fingers & Hands"), ("hair", "Hair Tips")):
+        for part, must in (("eyes", "What line each lash piece draws"), ("body", "Which Group For Which Slope"), ("ornament", "Thin Tapering"), ("ornament", "Small Props"), ("hands", "Fingers & Hands"), ("hair", "Hair Tips")):
             if must not in T.part_rules(part):
                 bad.append(f"rules {part}에 '{must}' 없음")
         for doc in T.RULE_DOCS:
@@ -939,6 +940,15 @@ def test_place():
     px = T.extract_lines(im, 1).convert("L")
     if min(px.getpixel((x, 300)) for x in range(294, 307)) > 120 or px.getpixel((120, 300)) < 240 or px.getpixel((480, 300)) < 240:
         bad.append("색 그림에서 뽑은 선이 경계에 없음")
+    # 원본이 몇 배로 놓이든 같은 굵기로 뽑히는가 (배율을 거꾸로 곱하면 큰 원본에서 선이 사라진다)
+    for scale in (1, .5, .25):
+        n += 1
+        im = T.Image.new("RGB", (round(200 / scale),) * 2, (240, 210, 190))
+        T.ImageDraw.Draw(im).line((60 / scale, 20 / scale, 100 / scale, 180 / scale), fill=(222, 190, 168), width=round(2 / scale))
+        px = T.extract_lines(im, scale).convert("L")
+        paths = [p for p in T.ink_paths(T.thin_ink({(x, y) for y in range(px.height) for x in range(px.width) if px.getpixel((x, y)) < 150})) if len(p) > 100]
+        if px.size != (600, 600) or len(paths) != 1 or max(abs(x - (180 + (y - 60) / 4)) for x, y in paths[0]) > 6:
+            bad.append(f"{scale}배로 놓은 흐린 선 하나: {px.size}, 뽑힌 선 {len(paths)}개")
     with tempfile.TemporaryDirectory() as td:
         cv, pj = Path(td) / "c.json", Path(td) / "p.json"
         stamp = {p: T.rules_stamp(p) for p in ("ornament", "ear")}
@@ -977,7 +987,7 @@ def test_rules_file():
     """부위마다 번호 붙인 규칙, 고를 모양과 다이어리 조각, 장부가 서로 맞는가"""
     bad, n = [], 0
     ledger, seen = {r["id"]: r for r in parse_ledger()}, set()
-    for part, me in T.steps()["parts"].items():
+    for part, me in {"어느 부위든": {**T.steps()["lines"], "slots": {}}, **T.steps()["parts"]}.items():
         for r in me["rules"]:
             n += 1
             if r["id"] in seen or r["id"] not in ledger.get(r["ledger"], {}).get("keep", ""):
@@ -1285,6 +1295,173 @@ def test_bust_steps():
     return out
 
 
+def test_change():
+    """본 안을 이름으로 저장하고, 저장할 때마다 전후 비교판을 남기고, 몸에서 `|`가 `/`로 바로 꺾이면 알리는가"""
+    bad, n, f = [], 0, T.load_fonts()[0]
+    up, down = [[[100, "|"]]] * 5, lambda x: [[[x - 8 * i, "/"]] for i in range(5)]
+    for name, rows, want in (("바로 꺾임", up + down(92), [(5, 92, 5)]), ("八로 돌림", up + [[[94, "八"]]] + down(86), []), ("짧은 선", up[:2] + down(92), []), ("다른 선", up + down(60), [])):
+        n += 1
+        lines, _ = T.assemble_canvas_rows(f, T.load_fonts()[1], {"rows_count": len(rows), "row_items": {str(i): r for i, r in enumerate(rows)}, "clean_zones": {}})
+        got = T.hard_turns(f, lines)
+        if len(got) != len(want) or any(abs(a[1] - b[1]) > 1 or (a[0], a[2]) != (b[0], b[2]) for a, b in zip(got, want)):
+            bad.append(f"{name}: {got} ({want} 이어야 함)")
+    with tempfile.TemporaryDirectory() as td:
+        im = Image.new("RGB", (900, 14 * 36), "white")
+        d = ImageDraw.Draw(im)
+        bow = lambda x0, x1, y, sag: [(2 * x, 2 * (y + sag * (1 - ((2 * x - x0 - x1) / (x1 - x0)) ** 2))) for x in range(x0, x1 + 1)]
+        for line in (bow(90, 170, 3 * 18 + 3, 8), bow(190, 270, 5 * 18 + 8, -6), bow(290, 370, 7 * 18 + 2, 0)):
+            d.line(line, fill=0, width=3)
+        im.save(Path(td) / "lineart.png")
+        for piece, want in (("_,,..､､､､､､..,,_", [(5, "head")]), ("-‐━‐-", [])):
+            n += 1
+            low = {"5": [[200 if len(piece) > 9 else 206, piece, "body"]]}
+            got = T.flat_curves(f, {"rows_count": 14, "lineart": str(Path(td) / "lineart.png"), "owner": low, "row_items": {r: [i[:2] for i in v] for r, v in low.items()}}, "body")
+            if [(q["row"], q["kind"]) for q in got] != want:
+                bad.append(f"호의 높이 {piece}: {[(q['row'], q['kind'], q['low']) for q in got]} ({want} 이어야 함)")
+        rows = {"3": [[98, "￣￣￣￣", "body"]], "5": [[198, "＿＿＿＿", "body"]], "7": [[298, "￣￣￣￣", "body"]]}
+        got = T.flat_curves(f, {"rows_count": 14, "lineart": str(Path(td) / "lineart.png"), "owner": rows, "row_items": {r: [i[:2] for i in v] for r, v in rows.items()}}, "body")
+        n += 1
+        if [(q["row"], q["kind"]) for q in got] != [(3, "hangs"), (5, "head")]:
+            bad.append(f"휜 선 위의 평평한 획: {[(q['row'], q['kind'], q['sag']) for q in got]} (3행은 처짐, 5행은 솟음, 7행은 평평함)")
+    for kind, pieces in T.ARCHES.items():
+        for piece, width in pieces:
+            n += 1
+            if T.str_width(f, piece) != width or f"`{piece}`" not in (SKILL / "SKILL.md").read_text(encoding="utf-8"):
+                bad.append(f"{kind} {piece}: 폭 {T.str_width(f, piece)} (적힌 값 {width}) 또는 스킬 본문에 없음")
+    for lap, up in ((26, False), (12, True), (-1, False)):
+        n += 2
+        blank = lambda n: next("　" * i + " " * ((n - 11 * i) // 5) for i in range(5) if (n - 11 * i) % 5 == 0)
+        rise, fall = ((blank(100) + band, blank(152 - lap) + band) for band in ("_ -=ﾆ￣", "￣ﾆ=- _"))
+        for name, ls in (("오르는", [rise[1], rise[0]]), ("내려가는", list(fall))):
+            if (not T.laps_report(f, ls)) != up:
+                bad.append(f"{name} 띠가 {lap}도트 겹침: {T.laps_report(f, ls)}")
+    for step, piece in ((-96, "＿＿_ -=ﾆ￣￣"), (-50, "_ -=ﾆ￣"), (70, "￣￣ﾆ=- _")):
+        n += 1
+        if f": {piece} (" not in T.slope_words(step) or any(T.str_width(f, t) != w for t, w in T.LONG_BANDS[-1 if step < 0 else 1]):
+            bad.append(f"한 줄에 {step}도트 가는 선: {T.slope_words(step)}")
+    for step, want in ((-4, True), (-8, False), (4, False)):
+        n += 1
+        if ("in turns" in T.slope_words(step)) != want:
+            bad.append(f"줄마다 {step}도트에서 옅은 선: {T.slope_words(step)}")
+    with tempfile.TemporaryDirectory() as td:
+        cv, tool, put, expect, more = steps_bench(td, {"skipped": {p: "시험용" for p in ("eyes", "jaw", "hair")}})
+        tool("rules", "body")
+        expect("처음 그림", put("body", {str(r): [[100, "|"]] for r in range(3, 8)}, "--early", "시험"), True, ".change.png")
+        was, pj = cv.read_bytes(), Path(td) / "안.json"
+        pj.write_text(json.dumps({"a": {str(r): [[120, "|"]] for r in range(3, 8)}, "b": {str(r): [[140, "|"]] for r in range(3, 8)}}, ensure_ascii=False), encoding="utf-8")
+        save = lambda *more: tool("canvas", "set", "--part", "body", "--patch-json", str(pj), "--early", "시험", *more)
+        expect("이름 없이 저장", save(), False, "a, b")
+        expect("없는 이름", save("--take", "c"), False, "a, b")
+        expect("그대로 있음", (cv.read_bytes() == was, ""), True)
+        expect("이름으로 저장", save("--take", "b"), True, "source, before, now")
+        expect("본 안이 저장됨", (json.loads(cv.read_text(encoding="utf-8"))["row_items"]["4"] == [[140, "|"]], cv.read_text(encoding="utf-8")), True)
+        expect("전 판이 남음", (cv.with_suffix(".before.json").read_bytes() == was and cv.with_suffix(".change.png").exists(), ""), True)
+    return n + more[0], bad + more[1]
+
+
+def test_left_out():
+    """원본에 있는데 긋지 않은 긴 선을 짚고, 까닭을 받고, 확인표와 `skip`이 그것을 보는가"""
+    with tempfile.TemporaryDirectory() as td:
+        im = T.Image.new("RGB", (600, 504), (245, 235, 225))
+        d = T.ImageDraw.Draw(im)
+        for line in ((120, 60, 120, 440), (300, 60, 300, 300), (420, 100, 560, 400)):  # 한 도트가 두 점: x 60, 150, 210~280
+            d.line(line, fill=(90, 60, 50), width=4)
+        im.save(Path(td) / "color.png")
+        T.Image.new("RGB", im.size, "white").save(Path(td) / "lineart.png")
+        cv, tool, put, expect, out = steps_bench(td, {"image": "color.png", "lineart": "lineart.png", "skipped": dict.fromkeys(("jaw", "eyes", "hair"), "시험용")})
+        tool("rules", "body")
+        expect("선 하나만 그은 몸", put("body", {str(r): [[58, "|"]] for r in range(1, 13)}, "--early", "시험"), True)
+        expect("긋지 않은 선 둘", tool("left"), True, "2 stretches", "strand \"150,", "strand \"21", ".left.png")
+        expect("확인표에 남음", (True, tool("report").stdout), True, "긴 선 2곳을 긋지도")
+        expect("짧은 까닭", tool("left", "--leave", "1=>배경이라"), False, "reason the user can check")
+        expect("번호로 뺀 선", tool("left", "--leave", "1=>뒤에 있는 기둥이라 긋지 않음"), True, "1 stretches")
+        expect("지난 목록의 번호", tool("left", "--leave", "5=>뒤에 있는 기둥이라 긋지 않음"), False, "neither a number")
+        expect("가까운 부위로 고르기", tool("left", "--part", "hair"), True, "0 stretches")
+        expect("자리째로 뺀 선", tool("left", "--leave", "0..13:140..300=>배경의 무늬라 긋지 않음"), True, "0 stretches")
+        expect("뺀 까닭이 확인표에", (True, tool("report").stdout), True, "일부러 뺀 곳: 뒤에 있는 기둥이라")
+        expect("자리를 안 댄 건너뛰기", tool("skip", "bust", "--why", "가려서 안 보임"), False, "--at")
+        expect("처음에는 원본의 선부터", tool("skip", "bust", "--why", "가려서 안 보임", "--at", "3..12:130..200"), False, "has 1 line(s) there", "side of the body")
+        expect("보고 나서 건너뛰기", tool("skip", "bust", "--why", "가려서 안 보임", "--at", "3..12:130..200"), True, "counts as absent")
+    return out
+
+
+def test_slopes():
+    """묶음의 걸음이 자료, 문서의 표, 선 긋기에서 같고, 제 걸음이 아닌 되풀이(계단)를 어느 부위에서나 막는가"""
+    f, m = T.load_fonts()
+    data, bad, n = T.slope_groups(), [], 0
+    for tok, (near, far, works, again, longest) in data.items():
+        n += 1
+        if near * far < 0 or not works >= again >= 1 or longest < 2:
+            bad.append(f"{tok}: 자료가 이상함 {data[tok]}")
+    for tok in {t for t in T.STRAND_STROKES + T.FLOW_LEFT + T.FLOW_RIGHT if t in data}:
+        n += 1
+        step = {**T.STROKE_NEXT, **T.STROKE_PLAN, **T.flow_steps(f)}[tok, tok][0]
+        if not min(data[tok][:2]) - 2 <= step <= max(data[tok][:2]) + 2:
+            bad.append(f"{tok}: 선 긋기는 {step:+}, 다이어리는 {data[tok][:2]}")
+    table = (SKILL / "references" / "vocabulary-and-parts.md").read_text(encoding="utf-8").split("### 1.3 ")[1].split("### 1.4 ")[0]
+    for lo, hi, left, right in re.findall(r"^\| `(\d+)–(\d+)` \| (.+?) \| (.+?) \|$", table.replace("\\|", "¦"), re.M):
+        for side, cell in ((-1, left), (1, right)):
+            for tok in [a or b for a, b in re.findall(r"`` (.+?) ``|`([^`]+)`", cell)]:
+                if int(hi) <= 2:
+                    continue
+                n += 1
+                near, far = sorted(side * d for d in data.get(tok, (0, 0))[:2])
+                if tok not in data or far < int(lo) or near > int(hi):
+                    bad.append(f"문서 1.3의 {tok}: {lo}~{hi}도트 줄에 있으나 다이어리는 {near}~{far}")
+
+    def chain(tok, step, rows=4, x=300):
+        return T.assemble_canvas_rows(f, m, {"rows_count": rows, "row_items": {str(r): [[x + r * step, tok]] for r in range(rows)}})[0]
+    for tok, step, rows, want in (("_／", -21, 4, 1), ("_／", -21, 2, 0), ("_-￣", -28, 3, 1), ("_-￣", -16, 6, 0), ("￣￣-_", 42, 3, 1), ("￣-_", 15, 6, 0), ("_ -=ﾆ￣", -40, 5, 0),
+                                  ("_ -=ﾆ￣", -22, 4, 1), ("￣ﾆ=- _", 41, 4, 0), ("｀`～､、", 41, 4, 0), ("､丶｀", -35, 4, 0), ("／", -18, 6, 0), ("|", 0, 6, 0)):
+        n += 1
+        got = T.stairs_report(f, chain(tok, step, rows))
+        if len(got) != want:
+            bad.append(f"{tok} {step:+}도트 {rows}줄: 계단 {got} ({want}곳이어야 함)")
+    for slope, want, no in ((-28, "_､ ''｀", "_-￣"), (42, "￣ﾆ=- _", "￣-_"), (-16, "_-￣", "､丶｀"), (6, "V/", "＼")):
+        n += 1
+        fit = [t for t, _ in T.groups_for(slope)]
+        if want not in fit or no in fit:
+            bad.append(f"한 줄에 {slope:+}도트: {fit}")
+    def mixed(*blocks):  # 한 선을 덩이로: (글자, 줄 수, 한 줄에 가는 도트)
+        items, r, x = {}, 0, 200
+        for tok, rows, step in blocks:
+            for _ in range(rows):
+                items[str(r)] = [[x, tok]]
+                r, x = r + 1, x + step
+        return T.assemble_canvas_rows(f, m, {"rows_count": r, "row_items": items})[0]
+    for name, blocks, want in (("섰다 누웠다 두 번", (("|", 6, 0), ("/", 3, -8), ("|", 3, 0), ("/", 5, -8)), 1), ("한 번 꺾음", (("/", 5, -8), ("|", 6, 0)), 0),
+                               ("누웠다 서고 다시 누움", (("/", 3, -8), ("|", 4, 0), ("/", 3, -8)), 0), ("끝까지 √", (("√", 10, -4),), 0)):
+        n += 1
+        got = T.tread_report(f, mixed(*blocks))
+        if len(got) != want:
+            bad.append(f"{name}: {got} ({want}곳이어야 함)")
+    for step in (-6, -5, -4, -3, -2, 2, 3, 4, 5, 6, 8, 12):  # 선 긋기가 스스로 계단을 권하지 않는가
+        n += 1
+        plan = T.plan_strand(f, [(300, 0), (300 + 14 * step, 14)])
+        if T.tread_of(plan) or len(plan) != 14 or max(abs(x - 300 - r * step) for r, x, _ in plan) > 30:
+            bad.append(f"한 줄에 {step:+}도트 가는 선의 계획: {' '.join(t for _, _, t in plan)}")
+    with tempfile.TemporaryDirectory() as td:
+        cv, tool, put, expect, more = steps_bench(td, {"skipped": dict.fromkeys(("jaw", "eyes", "hair"), "시험용")})
+        expect("몸의 규칙에도 번호가 있음", tool("rules", "body"), True, "L1 [", "L4 [", "제 걸음")
+        shin = {str(r): [[x, t]] for r, (x, t) in enumerate([(200, "|")] * 3 + [(191, "/"), (183, "/"), (175, "/")] + [(176, "|")] * 3 + [(167, "/"), (159, "/"), (151, "/")])}
+        expect("섰다 누웠다 하는 정강이", put("body", shin), False, "L5", "reads as stairs")
+        stairs = {str(r): [[300 - 21 * i, "_／"]] for i, r in enumerate(range(2, 7))}
+        expect("몸에 놓은 계단", put("body", stairs), False, "L1", "_／", "goes -21 dots a row", "_ -￣")
+        expect("제 걸음으로 그은 몸", put("body", {str(r): [[300 - 16 * i, "_-￣"]] for i, r in enumerate(range(2, 7))}), True)
+        expect("까닭을 대고 놓은 계단", put("body", stairs, "--break", "L1=>정말 계단인 물건"), True)
+        expect("기울기부터 말하는 선 긋기", tool("strand", "300,2 90,7", "--part", "body"), True, "-42 dots a row over 5 rows", "_ -=ﾆ￣ (band)")
+        expect("짙은 바깥선", tool("strand", "100,2 148,10", "--part", "body", "--dark"), True, "V/@")
+    for name, spec in json.loads(LOCAL.read_text(encoding="utf-8")).items() if LOCAL.exists() else ():
+        works = load_works(spec)
+        n, off = n + 1, sum(bool(T.stairs_report(f, w)) for w in works)
+        if off > .1 * len(works):
+            bad.append(f"{name}: 작가 작품 {len(works)}점 가운데 {off}점을 계단이라고 함")
+        n, off = n + 1, sum(bool(T.tread_report(f, w)) for w in works)
+        if off > .1 * len(works):
+            bad.append(f"{name}: 작가 작품 {len(works)}점 가운데 {off}점을 섰다 누웠다 한다고 함")
+    return n + more[0], bad + more[1]
+
+
 def test_read_marks():
     """출력을 버리거나 잘라 읽으면 부위가 열리지 않고, 읽음 표시를 모두 돌려줘야 열리는가"""
     with tempfile.TemporaryDirectory() as td:
@@ -1428,6 +1605,53 @@ def test_plugin():
     return n, bad
 
 
+# 도우미 대신 틀에 맞는 빈 답을 돌려주며 워크플로를 끝까지 돌려 본다. 검수는 늘 고칠 곳을 하나 준다
+WORKFLOW_RUN = """
+const fs = require('fs'), src = fs.readFileSync(process.argv[2], 'utf8').replace('export const meta', 'const meta')
+const fake = s => s.type === 'object' ? Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, fake(v)])) : s.type === 'array' ? [fake(s.items)] : s.type === 'boolean' ? true : s.enum ? s.enum[0] : 'x'
+const Body = Object.getPrototypeOf(async function () {}).constructor, seen = [], said = [], phases = []
+const agent = async (prompt, o) => { seen.push({ prompt, label: o.label, phase: o.phase, agentType: o.agentType || '' }); return fake(o.schema) }
+const go = args => new Body('args', 'agent', 'log', 'phase', 'budget', src)(args, agent, m => said.push(m), p => phases.push(p), { spent: () => 0 })
+go(JSON.parse(process.argv[3])).then(r => console.log(JSON.stringify({ r, seen, said, phases })))
+"""
+
+
+def test_workflow():
+    """부위마다 새 도우미가 그리는 워크플로가 끝까지 돌고, 있는 명령과 부위와 검수자만 부르며, 개인 정보가 없는가"""
+    bad, n, node = [], 0, shutil.which("node")
+    tool = TOOL.read_text(encoding="utf-8")
+    known = {c for pair in re.findall(r'add_parser\("([\w-]+)"|\("([a-z-]+)", cmd_', tool) for c in pair}
+    for path in sorted((ROOT / "workflows").glob("*.js")):
+        text = path.read_text(encoding="utf-8")
+        name = re.search(r"^  name: '([a-z0-9-]+)',$", text, re.M)
+        for what, ok in (("첫 줄", text.startswith("export const meta = {\n")), ("이름", name and name.group(1) == path.stem), ("개인 경로", not re.search(r"[A-Z]:[/\\]|/Users/|/home/", text)),
+                         ("정해지지 않는 값", not re.search(r"Date\.now|Math\.random|new Date\(\)|require\(|import ", text)), ("SKILL.md와 README의 안내", all(path.stem in (ROOT / d).read_text(encoding="utf-8") for d in ("README.md", "skills/aa-maker/SKILL.md")))):
+            n += 1
+            if not ok:
+                bad.append(f"{path.name}: {what}")
+        if not node:
+            continue
+
+        def go(args):
+            with tempfile.TemporaryDirectory() as td:
+                js = Path(td) / "run.cjs"
+                js.write_text(WORKFLOW_RUN, encoding="utf-8")
+                r = subprocess.run([node, str(js), str(path), json.dumps(args, ensure_ascii=False)], capture_output=True, encoding="utf-8")
+                return json.loads(r.stdout) if r.returncode == 0 else {"r": {"stopped": r.stderr[-300:]}, "seen": [], "phases": []}
+        base = {"tool": "/x/aa_tool.py", "dir": "/x/그림"}
+        whole, face, rest, empty = go(base), go({**base, "until": "얼굴"}), go({**base, "from": "머리", "notes": ["앞에서 넘겨받은 말"]}), go({})
+        titles = re.findall(r"^    \{ title: '([^']+)'", text, re.M)
+        said = "\n".join(a["prompt"] for a in whole["seen"])
+        for what, ok in (("끝까지 감", "stopped" not in whole["r"]), ("단계를 차례로", whole["phases"] == titles), ("단계 이름", {a["phase"] for a in whole["seen"]} <= set(titles)), ("도우미 수", 8 <= len(whole["seen"]) <= 16),
+                         ("값이 빠진 글", not re.search(r"undefined|\[object|NaN", said)), ("없는 명령", not {c for c in re.findall(r"`([a-z-]+) --file", said)} - known), ("얼굴에서 멈춤", face["phases"] == titles[:2]),
+                         ("없는 부위", not {q for q in re.findall(r"part `([a-z]+)`", said)} - set(T.PARTS)), ("이어서 함", rest["phases"] == titles[2:] and "앞에서 넘겨받은 말" in rest["seen"][0]["prompt"]),
+                         ("빈손으로 부르면 멈춤", empty["r"].get("stopped") == "args" and not empty["seen"]), ("검수자", {a["agentType"] for a in whole["seen"]} == {"", "aa-craft:aa-reviewer"}), ("그리는 쪽은 선부터", said.count("strand \"x,row") >= 5)):
+            n += 1
+            if not ok:
+                bad.append(f"{path.name}: {what} {whole['r'].get('stopped', '')} {whole['phases']} {len(whole['seen'])}")
+    return n, bad, "" if node else "node가 없어 글만 봄"
+
+
 # https://antigravity.google/schemas/v1/plugin.json (2026-12-22). 여기 없는 이름은 Antigravity가 버림
 AGY_KEYS = {"$schema", "name", "displayName", "description", "version", "disabled", "logo", "suggestedPrompts", "skills", "author", "homepage", "repository", "license", "keywords", "extensions"}
 
@@ -1510,7 +1734,7 @@ def test_share():
     return n, bad
 
 
-def load_works(spec):
+def load_works(spec, rows=(25, 45), wide=900):
     """{"kind": "thread", "path", "user"} 또는 {"kind": "mlt", "paths"} -> 고르게 뽑은 작품 PER_SOURCE 점"""
     works = []
     if spec["kind"] == "thread":
@@ -1530,7 +1754,7 @@ def load_works(spec):
     out = []
     for w in works:
         ls = [l.rstrip() for l in w.strip("\r\n").splitlines() if not re.search("[가-힣]", l)]
-        if 25 <= len(ls) <= 45 and max(T.str_width(f, l) for l in ls) < 900:
+        if rows[0] <= len(ls) <= rows[1] and max(T.str_width(f, l) for l in ls) < wide:
             out.append(ls)
     return out[:: max(1, len(out) // PER_SOURCE)][:PER_SOURCE]
 
@@ -1607,6 +1831,7 @@ def test_things():
         expect("표를 쓰고 옷", put("body", {"3": [[30, "|"]], "4": [[30, "|"]]}), True)
         report = tool("report").stdout
         expect("안 본 그림", tool("things", "--seen", "1=a coat"), False, "look first")
+        expect("보기와 말하기를 한 번에", tool("things", "--blind", "--by", "시험", "--seen", "1=a coat"), False, "nothing was saved")
         blind = tool("things", "--blind", "--by", "시험")
         expect("이름을 가린 그림", blind, True, "3 numbers")
         for name, ok in (("검수 전 확인표", "이름을 모르는 사람이 본 적이 없음" in report), ("이름이 새지 않음", not any(w in blind.stdout for w in ("coat", "scarf", "belt"))), ("그림이 나옴", (Path(td) / "c.things.png").exists())):
@@ -1641,8 +1866,8 @@ def main():
                 ("머리 가닥·획 이음", pool.submit(test_strand)), ("기울기", pool.submit(test_tilt)),
                 ("규칙 먼저·없는 이음", pool.submit(test_gate)), ("코·입 자리", pool.submit(test_face)), ("도트만 맞추기", pool.submit(test_align)), ("맞춤 점 줄이기", pool.submit(test_tidy)),
                 ("모서리·버릇·크기", pool.submit(test_marks)), ("프릴", pool.submit(test_frill)), ("자리 잡기·부위별 그리기", pool.submit(test_place)), ("부위별 규칙표", pool.submit(test_rules_file)),
-                ("건너뛸 수 없는 순서", pool.submit(test_steps)), ("눈 순서", pool.submit(test_eye_steps)), ("머리 순서", pool.submit(test_hair_steps)), ("가슴선 순서", pool.submit(test_bust_steps)), ("읽음 표시", pool.submit(test_read_marks)), ("손 순서", pool.submit(test_hand_steps)),
-                ("물건 표", pool.submit(test_things)), ("획의 방향 묻기", pool.submit(test_line_places)), ("손수정 알아채기", pool.submit(test_seal)), ("플러그인·훅", pool.submit(test_plugin)), ("안티그래비티 플러그인", pool.submit(test_antigravity)), ("공유하는 예시", pool.submit(test_share))]
+                ("건너뛸 수 없는 순서", pool.submit(test_steps)), ("눈 순서", pool.submit(test_eye_steps)), ("머리 순서", pool.submit(test_hair_steps)), ("가슴선 순서", pool.submit(test_bust_steps)), ("읽음 표시", pool.submit(test_read_marks)), ("손 순서", pool.submit(test_hand_steps)), ("선은 기울기부터", pool.submit(test_slopes)),
+                ("물건 표", pool.submit(test_things)), ("획의 방향 묻기", pool.submit(test_line_places)), ("긋지 않은 선", pool.submit(test_left_out)), ("본 안 그대로 저장", pool.submit(test_change)), ("손수정 알아채기", pool.submit(test_seal)), ("플러그인·훅", pool.submit(test_plugin)), ("안티그래비티 플러그인", pool.submit(test_antigravity)), ("워크플로", pool.submit(test_workflow)), ("공유하는 예시", pool.submit(test_share))]
         results = []
         for name, call in [("작가 작품 이음새", lambda: test_works(a.update, pool))] + [(k, j.result) for k, j in jobs]:
             try:

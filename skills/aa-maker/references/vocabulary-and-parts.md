@@ -55,22 +55,30 @@ Never place two halfwidth spaces (`  `) together and never use Unicode thin spac
 <!-- /part -->
 
 <!-- part: hair, body, bust, ear, ornament -->
-### 1.3 Multi-Character Slope Tokens (`1–75 dot` Curated Ladder — Cross-Checked Against 340+ Masterworks)
-| Dot / Row (`dx`) | Down-Left (`/` direction) | Down-Right (`＼` direction) | Notes & Selection Rule |
-| :---: | :--- | :--- | :--- |
-| **`0–2d`** | `\|` `l` `ｉ` `{` `[` `〔` `][` `i\|` `\|/` | `\|` `l` `ｉ` `}` `]` `〕` `][` `i\|` | Standard verticals & subtle `1–2d` curve inflections (`i\|` = `752` uses) |
-| **`3–4d`** | **`√`** (`16d`), `_]`, `_〕` | **`〔_`**, `[_`, `/,` (`11d`) | `√` (`1,287` uses) is king for crisp `-3..-4d` edges; use `_]`/`〔_` on armor/collars |
-| **`5–6d`** | **`_￣`** (`21d`) | **`‘,`** (`11d`), **`V/`** (`18d`), **`￣_`** (`21d`), `/,` | `‘,` (`1,544` uses) for light lines; `V/` (`817` uses) for a dark steep line, about half of them beside a tone; `￣_` (`380` uses) for crisp pleats |
-| **`7–9d`** | **`/`** (`8d`), `ﾉ` (`8d`), `〈`, `〈/` | **`/∧`** (`24d`), **`'，`**, **`‘i,`** (`14d`), `_〉` | `/` (`-8d`) is the universal left workhorse; `/∧` (`1,051` uses) for double-line hair/skirt pleats |
-| **`10–14d`** | **`_-`** (`13d`), `ノ` (`11d`), `､\`` / `､｀` | **`` `､ ``** (`14d`), **`-_`** (`13d`), `‘i,` | `` `､ `` (`1,086` uses, `+11d` = `+1` `　`!) & `_-` / `-_` (`683`/`664` uses) bridge the `9–14d` blind spot |
-| **`15–16d`** | **`_-￣`** (`29d`) | **`￣-_`** (`29d`) | Bridges `15–16d` right before `／`/`＼` (`349`/`271` uses) |
-| **`17–19d`** | **`／`** (`16d`) | **`＼`** (`16d`), `丶` (`16d`) | 45° primary diagonals (`10,305` / `16,974` uses) — **never** force at `< 14d`! |
-| **`20–24d`** | `.ｨi「⌒` (sparingly) | **`)>｡`** (`20d`), **`⌒)ｈ､`** (`38d`) | `)>｡` (`+22d` = `+2` `　　`!) & `⌒)ｈ､` for smooth jawlines/curved hems |
-| **`28–38d`** | **`_､＜⌒`**, **`＜⌒`**, **`､丶｀`**, **`_､ ''~`**, **`_ -ﾆ￣`** | **`￣＼`** (`32d`), **`⌒＞`**, **`⌒〕iト`**, **`｀`～､、`** | Clean mid-low curves (`､丶｀` `328` uses; `_､＜⌒`/`＜⌒` `298` uses) |
-| **`39–55d`** | **`_ -=ﾆ￣`**, **`_ 　-=ﾆ￣`** | **`｀`～､、`**, **`~''～ ,,`**, **`~''～ ,,_`**, **`￣ﾆ=- _`** | Trailing `￣` / leading `￣` keeps wide slopes visually connected |
-| **`56–72d`** | *(realign or split into 2 rows)* | **`´"''～　,,`**, **`~^''～　,,`** | Ultra-low sweeps (`119` uses); avoid gappy `,,　　''^~` which dissolves into dust |
+### 1.3 Which Group For Which Slope (`한 줄에 몇 도트 가는 선인가`)
+Measured in `300` works of the diary where the same group stands row under row, and checked against a public collection of diagonals from `1` to `75` dots. **A group has one step of its own.** Repeated at another slope it makes stairs, even when every piece lies on the source line. `aa_tool.py strand "x,row x,row" --part <part>` reads the slope and lists the groups; the data is `resources/diary_slopes.json`.
 
-- **A long shallow line (shoulder, sleeve, hem) takes one group from this table per row**: read how many dots the source line crosses in a row, then take that line of the table. Works of `309` in which the group stands free: falling `｀`～､、` `52`, `￣-_` `50`, `｀`～､` `16`; rising `､丶｀` `98`, `_-￣` `69`, `_､ ''｀` `39`. Groups made up on the spot are not there: `｀丶､` `2`, `￣￣-＿_` `0`.
+| Dots per row | Down to the left | Down to the right |
+| :---: | :--- | :--- |
+| `0–2` | `\|` `l` `ｉ` `{` `[` `〔` `][` `i\|` in one column | `\|` `l` `ｉ` `}` `]` `〕` `][` `i\|` in one column |
+| `3–4` | `√` `_〕` | `/,` `〔_` |
+| `5–6` | `_￣` | `V/` (dark edge) `/,` `￣_` `‘,` (faint) |
+| `7–9` | `/` `_｀` | `/∧` `V/` `￣_` `‘i,` (not in chains) |
+| `10–14` | `_-` `` ､` `` | `-_` `` `､ `` (faint) |
+| `15–16` | `_-￣` | `￣-_` |
+| `17–19` | `／` `_-￣` | `＼` `￣-_` |
+| `20–25` | `_ -￣` | `)>｡` `⌒>｡` |
+| `26–32` | `_､ ''｀` `_､‐^` | `￣＼` `´'＜` |
+| `31–40` | `_､＜⌒` `＜⌒` `､丶｀` `_ -=ﾆ￣` | `⌒＞` `⌒)iｯ｡,` `⌒〕iト` `￣ﾆ=- _` |
+| `41–46` | `_ -=ﾆ￣` | `` ｀`～､、 `` `￣ﾆ=- _` `~''～ ,,` |
+| `49–60` | `_ 　-=ﾆ￣` `_　　-=ﾆ￣` | `￣ﾆ=-　 _` `´"''～　,,` `~^''～　,,` |
+| over `60` | `_　 -=ﾆ￣` (`63d`) `_　-=ﾆ￣￣` (`74d`) `_ -=ﾆ￣￣￣` (`84d`) `＿＿_ -=ﾆ￣￣` (`100d`) | `￣￣ﾆ=- _` (`68d`) `￣￣ﾆ=-　_` (`74d`) `￣￣￣ﾆ=-　_` (`90d`) |
+
+- **A long shallow line takes one group from this table per row, and the rows overlap by about `12d` (`띠는 12도트 겹치기`)**: the upper `_` starts before the lower `￣` ends. `[LAP]`: slide, do not swap.
+- `_､ ''｀` `_､＜⌒` `､丶｀` and `⌒＞` `⌒〕iト` `)>｡` bulge upwards; `_ -=ﾆ￣` and `￣ﾆ=- _` are straight and swell in the middle: ribbons, limbs, hems.
+- Hardly used (under `8` works): `__ア` `.ｨi「⌒` `_ -ﾆ￣` `⌒)ｈ､`. Take one only when nothing else of that slope fits.
+- **Faint, down to the left at `3–6d` a row**: `_` and `｀` in turns, one mark per row, between two solid ends (`옅은 선`).
+- **Not a line when repeated**: `_／`, `／￣`, `￣￣-_`. One of `309` works does it. Row under row it is a staircase.
 <!-- /part -->
 
 ### 1.4 Encyclopedia Trap Filter ("대각선 모음집에 있어도 쓰면 안 되는 파츠")
@@ -79,7 +87,7 @@ Reference collections list every theoretically alignable character from `1dot` t
 2. **Roman Numerals (`ⅰ`–`ⅷ`, `Ⅳ`, `Ⅵ`, `Ⅶ`, `Ⅷ`)**: Heavy serifs blotch line weight and render inconsistently across fonts (`0` uses for lowercase). Use `i|`, `|`, `/,` instead.
 3. **Jagged Double-Brackets & Square Hooks (`_」「`, `_｣｢`, `｢i，`, `~'マ[__`, `~'≪[__`, `｀ ≪[__`, `,《`, `_《`, `》_`, `≪⌒`, `⌒≫`)**: Produce noisy mechanical teeth that clash with clean strokes (`0–2` uses).
 4. **Dated Bubble / Heavy-Quote Ornamentals (`,.｡o:Sﾟ⌒`, `⌒うぅo｡`, `⌒≧s｡`, `｡o≦⌒`, `⌒”“ ｰ-　..,,_`, `_,,..　-‐ '' ”⌒`)**: Noisy shojo-bubble clutter (`0–4` uses); replace with `_ -=ﾆ￣`, `_､＜⌒`, or `´"''～　,,`.
-5. **Wide-Gapped Floating Dot-Lines (`_　-　￣`, `￣　-　_`, `,,　　''^~`, single-dot `ﾟ`/`｡` chains)**: Internal whitespace breaks closure (`사방 폐쇄 실패`) so the outline vanishes.
+5. **Wide-Gapped Floating Dot-Lines (`_　-　￣`, `￣　-　_`, `,,　　''^~`, single-dot `ﾟ`/`｡` chains)**: Internal whitespace breaks closure (`사방 폐쇄 실패`) so the outline vanishes. The one exception is the faint line `′ _ ｀ _ ｀` between two solid ends on a soft edge (SKILL.md §2.4).
 
 ---
 
@@ -95,8 +103,7 @@ Reference collections list every theoretically alignable character from `1dot` t
   - Side-apex curve softeners: **`√`** (`16d`, `-4d/row`), **`′`** (`16d`), **`叭`** (`16d`), **`八`** (`16d`), **`人`** (`16d`), **`)>｡`** (`20d`).
 <!-- /part -->
 <!-- part: hair, body -->
-- **Crown and other gentle arcs**: `''"ﾟ~￣~ﾟ"''` (`66d`) is the artist's most used arc (`139` diary works, a third of the time as the top of the head); widen it with more `￣`. Smaller ones: `''"~~"''` (`42d`), `-‐━‐-` (`48d`), `''^~￣` (`36d`) for brows, hems and folds.
-- **Thin upper/lower horizontal arches**: **`｀^''冖''^´`** (`58d`), **`´^''冖冖''^｀`** (`74d`), **`/( _-‐…‐-ミ`** (ahoge/soft arch), **`｀¨´`** (`24d`, compact bottom closure).
+- **Other small arcs** (the main ones: `얕은 호와 그릇`): `''^~￣` (`36d`) for brows, hems and folds; `｀^''冖''^´` (`58d`), `´^''冖冖''^｀` (`74d`), `/( _-‐…‐-ミ` (ahoge), `｀¨´` (`24d`, compact bottom closure).
 - **Curve softener `八` ("God-tier glyph")**: Break stiff straight-line transitions (`/`, `|`, `＼` snapping every row = `직선빌런`) by inserting **`八`** at joints, hair splits, shoulders, and cheeks.
 - **Slope transition `ｉ`**: When a steep `/` (`-8d/row`) transitions into vertical `|`, place fullwidth **`ｉ`** at the inflection row (`/` → `ｉ` → `|`); its detached top dot creates an optical curve.
 <!-- /part -->
@@ -217,7 +224,7 @@ Fix the lid line first, then decide these separately.
     | lower right | `｀`～､、` → itself `0`, `＼` `+5`; `´"''～　,,` → itself `0`, `＼` `0`; `￣＼` → `＼` `+1`; `⌒)iｯ｡,` → itself `-6`; `＼` → `｀`～､、` `-1` |
     | bands | `_ -=ﾆ￣` → itself `-15`; `￣ﾆ=- _` → itself `-14`; `_､＜⌒` overlaps itself by `11` |
 
-    In one line: a gentle curve starts where the row above ended, within `0–5d`; only bands overlap by `11–15d`. Bowls (`´^''=‐- -‐=''^｀`) hang between two strokes and have no fixed offset: fit both ends by eye.
+    In one line: a gentle curve starts where the row above ended, within `0–5d`; only bands overlap by `11–15d`.
   - **Tips the diary uses** (share of works with at least one): `八` `99%`, `＿_／` `85%`, `乂` `81%`, `＿_彡` `57%`, `人` `54%`, `乂_` `41%`, `＼＿_丿` `24%`. A work has about `12` tip glyphs, so close many locks, not only the last one.
 <!-- /part -->
 <!-- part: ornament, ear, body -->
