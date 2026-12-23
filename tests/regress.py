@@ -182,11 +182,11 @@ def test_tone_steps():
     """톤의 막는 규칙 T1~T5와 `fill`: 물건마다 톤 하나, 검은 것끼리는 `ﾆ`와 `i:`, 사이의 선, 선에 닿기, 얼굴 고정, 남는 도트"""
     f, _ = T.load_fonts()
     out = [0, []]
-    for tone in ("i:", "::::", "ﾆ", ": : :", ". . .", ".: .:"):
+    for tone in ("i:", "::::", ";';'", "ﾆ", ": : :", ". . .", ".: .:"):
         for w in range(18, 160):
             t = T.tone_fill(w, tone)
             out[0] += 1
-            if t and (T.str_width(f, t) != w or "  " in t or (w > 24 and T.tone_kind(t) != tone)) or not t and tone in ("i:", "::::", ".: .:"):
+            if t and (T.str_width(f, t) != w or "  " in t or (w > 24 and T.tone_kind(t) != tone)) or not t and tone in ("i:", "::::", ";';'", ".: .:"):
                 out[1].append(f"`{tone}` {w}도트를 {t!r} 로 채움")
     out[0] += 1
     if [T.tone_fill(w, "i:") for w in (30, 31, 32)] != ["i:i:i:i:i:", "i:i:i:i:ｉ:", "i:i:i:i:i "]:
@@ -822,6 +822,29 @@ def test_align():
     return n, bad
 
 
+def test_strands():
+    """실처럼 매달린 끝과 끊기지 않고 가는 선을 세고, 나뉜 머리와 두 선이 만난 끝에는 조용한가"""
+    bad, n, f = [], 0, T.load_fonts()[0]
+
+    def draw(rows):
+        out = [""] * 16
+        for r, items in rows.items():
+            for x, t in sorted(items):
+                w = T.str_width(f, out[r])
+                out[r] += "　" * ((x - w) // 11) + t
+        return out
+    fence = {r: [(33 + 44 * i, "|") for i in range(6)] for r in range(1, 13)}
+    parted = {r: [(33 + 44 * i, "|") for i in range(6) if r not in (4, 5, 9)] + [(55 + 44 * i, "|") for i in range(6) if r in (4, 5, 9)] for r in range(1, 13)}
+    threads = {r: [(33 + 66 * i, "|") for i in range(5)] for r in range(4, 7)}
+    closed = {**threads, 7: [(22 + 66 * i, "＼／") for i in range(5)]}
+    for name, rows, many, loose in (("울타리", fence, 6, 0), ("나뉜 머리", parted, 0, None), ("실 다섯", threads, 0, 5), ("닫힌 끝", closed, 0, 0)):
+        long, hang = T.head_strands(f, draw(rows), 12)
+        n += 1
+        if len(long) != many or loose is not None and len(hang) != loose:
+            bad.append(f"{name}: 긴 선 {long}, 매달린 끝 {hang}")
+    return n, bad
+
+
 def test_tidy():
     """점이 필요 없는 자리로 옮길 때 글자, 고른 걸음, 눈과 잠근 자리를 지키고, 몇 번 돌려도 더 밀려가지 않는가"""
     bad, n = [], 0
@@ -921,6 +944,40 @@ def test_frill():
     return len(checks), [name for name, ok in checks if not ok]
 
 
+def test_shut_eyes():
+    """감은 눈: 보여 주는 모양이 말한 쪽으로 휘고, 다이어리의 것은 이음도 맞고, 한자를 세는가"""
+    f_hk, f_msp = T.load_fonts()
+    rows = lambda form: {i: [(0, r)] for i, r in enumerate(form)}
+    checks = []
+    for c in T.steps()["parts"]["eyes"]["closed"]:
+        for lash in ("light", "thick"):
+            for form in c[lash]:
+                b = T.line_bend(f_hk, rows(form))
+                checks += [(f"{form}: {c['bend']}인데 {b:.1f}", {"up": b > 1, "down": b < -1}.get(c["bend"], True)), (f"{form}: 글자 폭", all(T.is_cp932_and_crossfont_safe(f_hk, f_msp, r) for r in form)),
+                           (f"{form}: 한자 수", not T.shut_note(f_hk, {"bend": "slant", "lash": "thick" if lash == "thick" else "thin"}, rows(form)))]
+                if c["bend"] == "down":  # 다이어리와 강의에 있는 모양
+                    checks.append((f"{form}: 작가가 안 쓰는 이음", not any(T.unknown_pairs(r) for r in form)))
+    checks += [("한자 셋", "half open" in T.shut_note(f_hk, {"bend": "down", "lash": "thick"}, rows(["叱辷匕"]))), ("거꾸로 휨", "bends up" in T.shut_note(f_hk, {"bend": "down", "lash": "thin"}, rows(["/ｨ冖''ﾐix,,"])))]
+    return len(checks), [name for name, ok in checks if not ok]
+
+
+def test_beads():
+    """구슬 줄: 문서와 도구의 높이가 글꼴과 맞고, 다이어리의 줄은 탓하지 않고, 오르내리는 줄과 다른 층을 가리는가"""
+    f_hk, checks = T.load_fonts()[0], []
+    for c, h in T.BEADS.items():
+        im = Image.new("L", (24, 18), 255)
+        ImageDraw.Draw(im).text((2, 0), c, fill=0, font=f_hk)
+        ys = [y for y in range(18) for x in range(24) if im.getpixel((x, y)) < 128]
+        checks.append((f"{c}: 적힌 높이 {h}, 글꼴 {sum(ys) / len(ys) + .5:.1f}", abs(sum(ys) / len(ys) + .5 - h) <= 1))
+    said = re.search(r"dots from the top\): (.*?)\. Follow", T.part_rules("ornament")).group(1)
+    checks += [(f"문서의 {c}", T.BEADS.get(c) == float(h)) for c, h in re.findall("`([^`]+)` `([\\d.]+)`", said)]
+    own = lambda part, t: {"owner": {"3": [[30, t, part]]}}
+    checks += [(f"다이어리의 {t}", not T.bead_hints(own("ornament:beads", t))) for t in ("ﾟ'*。,_,,。*'ﾟ", "'* 。,,_", "+**・''’", "‘''・**++**・''’", "ﾟ''+ ｡,,_", "｡*''\"~")]
+    checks += [("오르내리는 줄", len(T.bead_hints(own("ornament:beads", "ﾟ,ﾟ,ﾟ,"))) == 1), ("다른 층", not T.bead_hints(own("hair", "ﾟ,ﾟ,ﾟ,"))),
+               ("물결 이음의 조건", all(T.WAVE_JOINT.search(t) for t in ("r～", "⌒～t_", "r-t_", "r ～")) and not T.WAVE_JOINT.search("｀`～､､"))]
+    return len(checks), [name for name, ok in checks if not ok]
+
+
 def test_place():
     """그림을 앉히는 자리와 눈 자리 찾기가 아는 답과 맞고, 부위별 패치가 남의 부위를 건드리지 않는가"""
     f, m = T.load_fonts()
@@ -934,14 +991,74 @@ def test_place():
         out = T.apply_frame(im, im.size, fr, 420, 20).convert("L").point(lambda v: 255 - v).getbbox()
         if abs((out[0] + out[2]) / 4 - x) > 1 or abs((out[1] + out[3]) / 4 - y) > 1:
             bad.append(f"틀 {turn}도 {scale}배: 계산 {x:.1f},{y:.1f} 실제 {out}")
-    # 눈썹 글자가 그리는 선을 그대로 눈꺼풀로 주면 그 글자를 0도트 가까이로 찾는가
-    lib = T.lash_library(f)
+    # 눈썹 글자가 그리는 선을 그대로 눈꺼풀로 주면 한 글자씩 놓아도 1도트 안으로 따라가는가
     for text in ("抖尖ミ", "jI斗劣ミ", "xfぞ㍉"):
         n += 1
-        _, _, first, hs = next(t for t in lib if t[0] == text)
-        got = T.fit_lid(lib, [(100 + first + i, 18 * 11 + hs[i]) for i in range(0, len(hs), 4)] + [(100 + first + len(hs) - 1, 18 * 11 + hs[-1])], 0)
-        if not got or text not in [g[1] for g in got] or min(g[4] for g in got) > 0.8 or got[0][3] != 11:
+        hs = sorted(T.lash_heights(T.lash_line(f, text)).items())
+        got = T.fit_lid(f, [(100 + x, 18 * 11 + y) for x, y in hs[::4] + hs[-1:]], 0)
+        if got["off"] > 1.2 or got["row"] != 11:
             bad.append(f"눈 자리 {text}: {got}")
+    # 윗획이 납작한 글자가 나란하면 지붕이라 알리고, 하나만 꼭대기에 두거나 꺼풀이 평평하면 조용한가. `ﾐ`의 윗획과 `x`의 내려가는 팔도 꺼풀로 보는가
+    n += 4
+    arch = [(0, 10), (30, 2), (45, 2), (70, 14)]
+    pair = [{"lid": arch, "iris": [(30, 14), (45, 30), (60, 14)]}, {"lid": [(x + 300, y) for x, y in arch], "iris": [(330, 14), (345, 30), (360, 14)]}]
+    level = [{**e, "lid": [(x, 3) for x, _ in e["lid"]]} for e in pair]
+    roof = {0: [(14, "ぞ"), (29, "芥"), (45, "示"), (61, "ミ")]}
+    if len(T.roofs(f, roof, pair)) != 1 or T.roofs(f, roof, level):
+        bad.append("나란한 납작 윗획을 아치에서만 알리지 않음")
+    if T.roofs(f, {0: [(0, ",x"), (13, "劣"), (30, "芥"), (47, "ﾐ"), (56, "x")]}, pair):
+        bad.append("꼭대기에 하나만 선 납작 윗획을 지붕이라 함")
+    if [q["ch"] for q in T.lash_off(f, {0: [(47, "ﾐ"), (56, "x")]}, pair) if abs(q["off"]) > 3]:
+        bad.append("내려가는 꺼풀 위의 `ﾐ` 윗획이나 `x`의 팔을 벗어났다고 함")
+    if not {"ﾐ", "x"} <= {g for p in ({"x": (47, 57), "y": (3, 7), "at": "mid"}, {"x": (57, 68), "y": (7, 13), "at": "last"}) for g, _, _ in T.reach(f, p)}:
+        bad.append("내려가는 자리에 `ﾐ`와 `x`를 보여 주지 않음")
+    # 세 줄 눈의 아랫줄: 가운데 줄보다 좁게 시작하거나 속이 비면 알리고, 폭을 이어받아 닫으면 조용한가
+    n += 2
+    tall = [{"lid": [(k, 6), (k + 70, 6)], "iris": [(k + 32, 20), (k + 34, 40), (k + 52, 47), (k + 68, 34), (k + 69, 20)]} for k in (0, 200)]
+    mid_row = [(30, "んう沁"), (230, "んう沁")]
+    said = T.floor_fit(f, {0: [(20, "劣"), (220, "劣")], 1: mid_row, 2: [(32, "Vじノ"), (228, "乂;;　ソ")]}, tall)
+    if len(said) != 2 or "on its right" not in said[0] or "stand open" not in said[1]:
+        bad.append(f"좁거나 빈 홍채 아랫줄을 알리지 않음: {said}")
+    if T.floor_fit(f, {0: [(20, "劣"), (220, "劣")], 1: mid_row, 2: [(28, "乂;;ノツ"), (227, "乂;;ノツ")]}, tall):
+        bad.append("폭을 이어받아 닫은 아랫줄을 탓함")
+    # 굵은 속눈썹은 한자의 맨 아래 획이 띠 가운데보다 낮아도 2도트까지 봐주는가. 위로 벗어난 것은 그대로 잡는가
+    n += 2
+    q = {"rows": 1, "lid": 5.5, "ends": [5, 6], "floor": 0}
+    if not T.eye_fault("left", {**q, "room": 0}, "lid") or T.eye_fault("left", {**q, "room": 2}, "lid"):
+        bad.append("굵은 속눈썹에 더 주는 2도트가 듣지 않음")
+    if [T.thick_room({"eye_types": {"left": {"lash": k}}}, "left") for k in ("thick", "usual")] != [2, 0]:
+        bad.append("속눈썹 굵기의 답을 읽지 않음")
+    # 기운 얼굴의 입은 두 눈 가운데와 턱끝을 잇는 줄에서 잰다
+    n += 1
+    face = {"mid": 300, "span": 150, "eye_w": 48, "eye_y": 200, "chin": {"row": 16, "y": 300, "x": 250, "closed": True}, "nose": None, "mouth": [{"row": 14, "x0": x, "x1": x + 3, "y": 257, "t": c} for x, c in ((262, "‘"), (279, "’"))]}
+    if T.face_faults({**face, "tilt": True}) or not any("off the middle" in s for s in T.face_faults({**face, "tilt": False})):
+        bad.append("기운 얼굴의 입을 두 눈 가운데에 맞추라고 함")
+    # 양쪽이 조금씩 좁아지면 그릇 두 개로 보인다. 꺼풀이 아직 지나가는 줄을 `沁`으로 닫으면 알리고, 꺼풀로 끝내면 조용한가
+    n += 3
+    if not any("on its left" in s and "on its right" in s for s in T.floor_fit(f, {0: [(20, "劣"), (220, "劣")], 1: [(30, "ん;;;;;)")], 2: [(32, "乂ツ")]}, tall)):
+        bad.append("양쪽이 조금씩 좁아진 아랫줄을 알리지 않음")
+    fall = [{"lid": [(k, 8), (k + 30, 6), (k + 52, 16), (k + 66, 36)], "iris": [(k + 28, 14), (k + 27, 26), (k + 34, 44), (k + 48, 50), (k + 62, 42), (k + 64, 34), (k + 60, 24)]} for k in (0, 200)]
+    lash = {0: [(0, "x芹劣ミ､"), (200, "x芹劣ミ､")], 2: [(25, "乂;;;ソ"), (225, "乂;;;ソ")]}
+    if not all("one row too early" in s for s in (T.floor_fit(f, {**lash, 1: [(27, "ん;;;沁"), (227, "ん;;;ミx")]}, fall) or [""])[:1]):
+        bad.append("꺼풀이 지나가는 줄을 `沁`으로 닫아도 알리지 않음")
+    if [s for s in T.floor_fit(f, {**lash, 1: [(27, "ん;;;ミx"), (227, "ん;;;ミx")]}, fall) if "[EYE LID]" in s] or [p["lash"] for p in T.eye_places(fall[0])[1]] != [True, False, False][-len(T.eye_places(fall[0])[1]):]:
+        bad.append("꺼풀로 끝낸 가운데 줄을 탓하거나 속눈썹 줄로 앎")
+    # 홍채 테두리: 세 점이면 타원, 다섯 점부터는 읽은 그대로. 윗절반과 아랫절반을 따로 재는가
+    n += 2
+    lid = [(0, 100), (20, 96), (40, 98), (56, 112)]
+    edge = [(14, 104), (10, 112), (10, 124), (18, 140), (36, 138), (47, 124), (50, 117), (48, 109), (44, 104)]
+    rows = {p["row"]: p for p in T.eye_places({"lid": lid, "iris": edge})[1]}
+    a, half, b = rows[6]["R"]
+    if not (a < half and b < half) or T.iris_sides(edge)["L"][0] != (104, 14):
+        bad.append(f"둥근 홍채 테두리가 나갔다 들어오지 않음: {rows}")
+    a, half, b = T.eye_places({"lid": lid, "iris": [(10, 118), (28, 140), (50, 118)]})[1][-1]["R"]
+    if not a > half > b:
+        bad.append("세 점으로 읽은 홍채의 아랫줄이 안으로 닫히지 않음")
+    # 기운 홍채의 마지막 줄은 왼쪽 옆선이 왼쪽으로 나가고, 곧게 선 홍채는 아닌가
+    n += 1
+    leaned = [(24, 104), (16, 114), (10, 126), (8, 132), (12, 139), (28, 142), (40, 134), (50, 122), (54, 112), (48, 104)]
+    if not T.leans_out(T.eye_places({"lid": lid, "iris": leaned})[1]) or T.leans_out(T.eye_places({"lid": lid, "iris": [(10, 118), (28, 140), (50, 118)]})[1]):
+        bad.append("기운 홍채와 곧은 홍채의 왼쪽 옆선을 가르지 못함")
     # 색 그림에서 선 뽑기: 색 경계에 선이 생기고 고른 면은 비는가
     n += 1
     im = T.Image.new("RGB", (200, 200), (250, 220, 200))
@@ -963,8 +1080,13 @@ def test_place():
         stamp = {p: T.rules_stamp(p) for p in ("line", "ornament", "ear")}
         cv.write_text(json.dumps({"rows_count": 8, "row_items": {}, "clean_zones": {}, "locked_zones": {}, "pure_lineart_stage": True, "rules_read": stamp, "skipped": {"jaw": "시험용", "hair": "시험용"}}), encoding="utf-8")
 
+        said = ""
+
         def tool(*a):
-            return subprocess.run([sys.executable, "-X", "utf8", str(TOOL), "canvas", *a, "--file", str(cv)], capture_output=True, encoding="utf-8").returncode == 0
+            nonlocal said
+            p = subprocess.run([sys.executable, "-X", "utf8", str(TOOL), "canvas", *a, "--file", str(cv)], capture_output=True, encoding="utf-8")
+            said = p.stdout + p.stderr
+            return p.returncode == 0
 
         def put(part, items, *extra):
             pj.write_text(json.dumps({"rows": {"3": items}}, ensure_ascii=False), encoding="utf-8")
@@ -982,6 +1104,13 @@ def test_place():
             n += 1
             if run() != ok or row() != want:
                 bad.append(f"{name}: {row()}")
+        # 층 이름에 달린 알림은 저장하는 명령에서 실제로 나와야 한다 (`[FRILL]`이 오래 나오지 않았음)
+        for name, part, text, ok, word in (("구슬 층에서만 되는 이음", "ornament:beads", ",,｡o*'ﾟ", True, ""), ("보통 장식에서는 안 되는 이음", "ornament:hat", ",,｡o*'ﾟ", False, "never joined"),
+                                           ("오르내리는 구슬", "ornament:beads", "ﾟ,ﾟ,ﾟ,", True, "[BEAD]"), ("프릴을 끊는 글자", "ornament:frill", "V/", True, "[FRILL]")):
+            n += 1
+            tool("clear", "--part", "ornament")
+            if put(part, [[60, text]]) != ok or word not in said or not word and "[BEAD]" in said:
+                bad.append(f"{name}: {said[-300:]}")
     # MS PGothic 이 없는 컴퓨터에서도 폭이 다른 글자를 막는가
     n += 1
     if any(T.is_cp932_and_crossfont_safe(f, None, c) for c in "TYyｷｼﾜ") or not T.is_cp932_and_crossfont_safe(f, None, "込､"):
@@ -1005,6 +1134,11 @@ def test_rules_file():
         n += 1
         if sorted(r["slot"] for r in me["rules"] if r["kept"] == "pick") != sorted(me["slots"]):
             bad.append(f"{part}: 고르는 칸과 규칙이 짝이 안 맞음")
+        for job in me.get("jobs", []):
+            for p in job["pieces"]:
+                n += 1
+                if not any(job["n"] in T.eye_jobs(r, i + 1 < len(p["rows"]) and job["n"] != 4) for i, r in enumerate(p["rows"])):
+                    bad.append(f"{part} 갈래 {job['n']}: 다이어리 {p['work']}번 조각에 그 일을 하는 글자가 없음")
         for slot, forms in me["slots"].items():
             for form in forms:
                 for p in form["pieces"]:
@@ -1130,8 +1264,9 @@ def test_eye_steps():
     f, _ = T.load_fonts()
     with tempfile.TemporaryDirectory() as td:
         # 0.5배, 윗줄 5에 앉히면 `jI斗劣ミ`와 `Vじｿ`가 꼭 맞는 눈 둘을 원본 좌표로 만든다
-        _, _, first, hs = next(t for t in T.lash_library(f) if t[0] == "jI斗劣ミ")
-        a, b, low = next(t[2] for t in T.iris_library(f) if t[0] == "Vじｿ")
+        heights = T.lash_heights(T.lash_line(f, "jI斗劣ミ"))
+        first, hs = min(heights), [heights[x] for x in range(min(heights), max(heights) + 1) if x in heights]
+        a, b, _, low = T.ink_box(f, "Vじｿ")
         args, at = [], (60, 170)
         for x, side in zip(at, "lr"):
             lid = [(x + first + i, 90 + hs[i]) for i in [*range(0, len(hs) - 1, 6), len(hs) - 1]]
@@ -1153,34 +1288,52 @@ def test_eye_steps():
             cv.unlink(missing_ok=True)
             return run("frame", "--spot", str(spots), "--take", str(n), "--why", why, "--eye-row", "5", "--cols", "280", "--rows", "14", "--out-dir", str(Path(td) / "틀"), "--file", str(cv))
 
+        def kind(*a):
+            return run("eyetype", "--save", str(spots), *a)
+
         good = {"5": [[60, "jI斗劣ミ"], [170, "jI斗劣ミ"]], "6": [[72, "Vじｿ"], [182, "Vじｿ"]]}
+        mood = ("--mood", "차분하고 또렷한 사람. 이쪽을 똑바로 봄")
+        eye = "open=usual corner=up gaze=middle lean=round lash=thick under=dark iris=dark shine=none rows=2 job=2 => 속눈썹 바로 아래가 어두운 보통 눈이라 윗줄이 홍채 윗부분까지 맡음"
         tool("rules", "eyes")
+        expect("눈 유형을 적지 않고 자리 찾기", look("--image", str(pic), *args), False, "eyetype")
+        expect("눈을 보기 전에 답하기", kind("--image", str(pic), "--is-l", eye), False, "not looked at yet")
+        expect("보면서 곧바로 답하기", kind("--image", str(pic), "--box-l", "100,160,240,260", "--is-l", eye), False, "second call")
+        expect("눈만 크게 보기", kind("--image", str(pic), "--box-l", "100,160,240,260", "--box-r", "320,160,460,260"), True, "eyetype.png")
+        expect("모르는 낱말과 빠진 답", kind("--is-l", "open=big lash=thick job=7 => 큼"), False, "open=big", "corner is missing", "job=7", "after `=>`")
+        expect("분위기를 적지 않은 답", kind("--is-l", eye), False, "--mood")
+        expect("한 눈만 답하기", kind(*mood, "--is-l", eye), True, "Still to answer: right")
+        expect("한 눈만 답하고 자리 찾기", look("--image", str(pic), *args), False, "eyetype")
+        expect("본 것과 어긋나는 일, 서로 다른 두 눈", kind("--is-r", eye.replace("job=2", "job=3")), True, "mostly goes with job 2", "The two eyes differ")
+        expect("두 눈 답하기", kind("--is-r", eye), True, "eyejobs.png")
         expect("자리를 찾지 않은 캔버스에 눈", put("eyes", good), False, "E1", "eyespot")
         look("--image", str(pic), *args, "--scales", "0.5,0.5,1")
         expect("크기 하나만 보고 앉히기", frame(1), False, "5 are the least")
         expect("여러 크기 보기", look("--image", str(pic), *args, "--scales", "0.4,0.6,0.02"), True, "Saved")
         log = json.loads(spots.read_text(encoding="utf-8"))
         best = min(range(len(log["places"])), key=lambda i: log["places"][i]["score"])
-        fit = log["places"][best]
         out[0] += 1
-        if abs(fit["scale"] - 0.5) > 0.021 or any(q["off"] > 1.5 or abs(q["drop"]) > 3 for q in fit["eyes"]):
-            out[1].append(f"꼭 맞는 크기 0.5를 두고 {fit['scale']}을 고름: {fit['eyes']}")
+        if not any(abs(p["scale"] - 0.5) < 0.001 and all(q["off"] < 1.2 and abs(q["drop"]) <= 3 for q in p["eyes"]) for p in log["places"]):
+            out[1].append(f"꼭 맞는 크기 0.5에서 눈이 맞지 않음: {log['places']}")
         expect("옮겨 보지 않고 앉히기", frame(best + 1), False, "never moved up and down")
         n = len(log["places"])
-        expect("위아래로 옮겨 보기", look("--move", "1"), True, "Saved")
+        expect("위아래로 옮겨 보기", look("--move", str(next(i for i, p in enumerate(log["places"]) if abs(p["scale"] - 0.5) < 0.001) + 1)), True, "Saved")
         log = json.loads(spots.read_text(encoding="utf-8"))
-        moved = [i for i in range(n, len(log["places"])) if log["places"][i]["scale"] == 0.5]
-        best = min(moved, key=lambda i: log["places"][i]["score"])
+        best = min(range(n, len(log["places"])), key=lambda i: abs((log["places"][i]["dy"] + 9) % 18 - 9))  # 한 줄(18도트)을 통째로 옮긴 높이는 같은 자리
         expect("까닭 없이 앉히기", frame(best + 1, "좋음"), False, "--why")
         expect("찾은 자리에 앉히기", frame(best + 1), True, "New canvas")
         st = json.loads(cv.read_text(encoding="utf-8"))
         out[0] += 1
         if st["framing"]["dy"] != 0 or st["framing"]["scale"] != 0.5:
             out[1].append(f"꼭 맞는 높이가 0인데 {st['framing']}")
-        tool("rules", "eyes")
+        expect("규칙과 함께 눈 유형을 보여 줌", (True, tool("rules", "eyes").stdout), True, "왼눈: 보통으로 뜬 눈", "2번 속눈썹과 홍채 윗부분")
+        expect("자리마다 보지 않고 눈", put("eyes", good), False, "E8", "eyeparts --file")
+        expect("자리마다 보기", tool("eyeparts"), True, "차분하고 또렷한", "upper half", "eyeparts.png", "white:")
         expect("볼로 내려간 눈동자", put("eyes", {**good, "6": [], "7": [[72, "Vじｿ"], [182, "Vじｿ"]]}), False, "E3", "below")
         expect("꺼풀에서 뜬 속눈썹", put("eyes", {"4": good["5"], "5": [], "6": good["6"]}), False, "E2", "from the lid")
-        expect("맞는 자리에 맞는 눈", put("eyes", good), True)
+        done, text = put("eyes", {**good, "5": [[60, "jI斗劣ミ"], [174, "xfぞ㍉"]]}, "--break", "E2=>다른 일을 하는 글자를 넣어 보는 시험")
+        expect("고른 일과 다른 글자, 꺼풀에서 뜬 한 글자를 알림", (done, text), True, "[EYE TYPE]", "job 3", "[EYE GLYPH] R05", "`ぞ` (right)")
+        done, text = put("eyes", good)
+        expect("맞는 자리에 맞는 눈", (done and "[EYE TYPE]" not in text and "[EYE GLYPH]" not in text, text), True)
         expect("자리를 등록하지 않고 끝내기", tool("done", "eyes"), False, "register")
         tool("face", "--eye-l", "60,111,6", "--eye-r", "170,221,6")
         tool("rules", "jaw"), tool("pick", "jaw", "chin=2=>시험용으로 고른 모양", "left=none=>시험용 조각", "right=none=>시험용 조각")
@@ -1190,6 +1343,8 @@ def test_eye_steps():
         say = [f"E{i}=R5 jI斗劣ミ => 꺼풀 위에 놓이고 크게 벌어진 데가 없음" for i in (4, 5, 6, 7)]
         expect("눈 끝내기", tool("done", "eyes", *[w for v in say for w in ("--answer", v)]), True, "finished")
         expect("검수받기 전에 턱", put("jaw", jaw), False, "nobody else has looked")
+        run("canvas", "export", "--file", str(cv), "--out-aa", str(Path(td) / "눈.txt"))
+        expect("확인표에 눈 유형", (True, (Path(td) / "눈.check.md").read_text(encoding="utf-8")), True, "E8", "왼눈: 보통으로 뜬 눈", "분위기: 차분하고")
         ok = [v.replace("=R5", "=ok R5") for v in say]
         tool("review", "eyes", "--by", "시험")
         expect("눈 돌려보내기", tool("review", "eyes", "--by", "시험", *[w for v in [ok[0].replace("=ok", "=fix")] + ok[1:] for w in ("--verdict", v)]), True, "E4 fix")
@@ -1197,10 +1352,76 @@ def test_eye_steps():
         expect("눈 통과", tool("review", "eyes", "--by", "시험", *[w for v in ok for w in ("--verdict", v)]), True, "E4 ok")
         expect("가려진 턱선을 읽지 않고 턱", put("jaw", jaw), False, "J10", "face --jaw")
         expect("볼 아래에서 시작한 턱선", tool("face", "--jaw", "80,9 90,9.5 110,10 140,10.5 | 200,9 190,9.5 170,10 140,10.5"), False, "Go on upwards")
-        expect("눈 옆에서 턱끝까지 읽은 턱선", tool("face", "--jaw", "55,6h 60,7.5h 80,9 140,10.5 | 225,6h 220,7.5h 200,9 140,10.5"), True, "jawline.png")
+        expect("눈 옆에서 턱끝까지 읽은 턱선", tool("face", "--jaw", "90,6h 95,7.3h 102,8.4 113,9.4 128,10.1 140,10.5 | 190,6h 185,7.3h 178,8.4 167,9.4 152,10.1 140,10.5"), True, "jawline.png")
         expect("통과한 뒤의 턱", put("jaw", jaw), True)
         expect("같은 빗금 두 줄로 턱끝에 들어간 볼", put("jaw", {"8": [[92, "＼"]], "9": [[109, "＼"]], **jaw}), False, "J11", "straight edge")
         expect("줄마다 더 눕는 볼", put("jaw", {"8": [[92, "∧"]], "9": [[106, "＼"]], **jaw}), True)
+
+        # 한쪽 눈, 감은 눈: 자리 찾기 없이 앉힌 캔버스에서도 유형부터 적는다
+        cv.unlink()
+        run("frame", "--image", str(pic), "--scale", "0.5", "--cols", "280", "--rows", "14", "--out-dir", str(Path(td) / "틀2"), "--file", str(cv))
+        tool("rules", "eyes")
+        one, why = {"5": good["5"][:1], "6": good["6"][:1]}, ("--break", "E1=>한쪽 눈만 보임")
+        expect("유형을 적지 않은 한쪽 눈", put("eyes", one, *why), False, "E8", "eyetype --file")
+        tool("eyetype", "--box-l", "50,80,120,130")
+        expect("휘는 쪽을 적지 않은 감은 눈", tool("eyetype", *mood, "--is-l", "open=closed corner=down => 편안히 감은 눈이라 가벼운 선이면 됨"), False, "bend is missing", "lash is missing")
+        expect("감은 눈의 모양을 보여 줌", tool("eyetype", *mood, "--is-l", "open=closed corner=down bend=down lash=thin => 편안히 감은 눈이라 가벼운 선이면 됨"), True, "아래로 처진 선", "⌒^冖''＾｀｀")
+        expect("감은 눈에 한자", put("eyes", one, *why), True, "look half open")
+        expect("거꾸로 휜 감은 눈", put("eyes", {"5": [], "6": [[60, "/ｨ冖''ﾐix,,"]]}, *why, "--new", "/ｨ冖''ﾐix,,=>시험용"), True, "it bends up")
+        done, text = put("eyes", {"6": [[60, "´^''冖''^｀"]]}, *why)
+        expect("맞게 휜 감은 눈", (done and "[EYE TYPE]" not in text, text), True)
+        tool("eyetype", "--is-l", eye)
+        expect("유형을 고쳐 적은 한쪽 눈", (put("eyes", {"5": one["5"], "6": [[73, "Vじｿ"]]}, *why)[0], tool("rules", "eyes").stdout), True, "왼눈: 보통으로 뜬 눈")
+        # 두 눈을 다 감으면 `eyespot`이 없으니 상자로 왼쪽과 오른쪽을 가른다. 묶어서 재면 거꾸로 휜 눈이 숨는다
+        tool("eyetype", "--box-l", "50,80,120,130", "--box-r", "160,80,230,130")
+        tool("eyetype", *mood, "--is-l", "open=closed corner=down bend=down lash=thin => 편안히 감은 눈이라 가벼운 선이면 됨", "--is-r", "open=closed corner=down bend=up lash=thin => 이쪽만 눈웃음이라 위로 볼록한 선")
+        done, text = put("eyes", {"5": [], "6": [[60, "´^''冖''^｀"], [170, "´^''冖''^｀"]]}, *why)
+        expect("한쪽만 거꾸로 휜 두 눈", (done and "closed eye (right): it bends down" in text and "(left)" not in text, text), True)
+    for text, below, want in (("xf劣ミ", True, {2}), ("笊抒ミ", True, {3}), ("jI斗f‐-ミ", True, {1}), ("jI斗-ミ", True, {1}), ("芯㍉", False, {4}), ("叱辷辷匕", True, {4}), ("jI斗笊ミ", True, set())):
+        out[0] += 1
+        if T.eye_jobs(text, below) != want:
+            out[1].append(f"{text}: {T.eye_jobs(text, below)}, {want}이어야 함")
+    # 글자가 곧 홍채인 눈은 한 줄로 끝나도 잰다
+    f_hk, two = T.load_fonts()[0], [{"lid": [(60.0, 90.0), (100.0, 90.0)], "iris": [(70.0, 95.0), (80.0, 106.0), (92.0, 95.0)]}, {"lid": [(170.0, 90.0), (210.0, 90.0)], "iris": [(180.0, 95.0), (190.0, 106.0), (202.0, 95.0)]}]
+    strip = {5: [(66, "芯㍉"), (176, "芯㍉")]}
+    for jobs, want in (((4, 4), 2), ((2, 2), 0), ((4, 2), 1)):
+        out[0] += 1
+        if sum(bool(q) for q in T.drawn_eyes(f_hk, strip, two, jobs)) != want:
+            out[1].append(f"한 줄 눈, 고른 일 {jobs}: {T.drawn_eyes(f_hk, strip, two, jobs)}")
+    return out
+
+
+JAWS_ON_SOURCE = {  # 다이어리 세 얼굴을 원본에 얹고 읽은 턱선(도트, 줄)과 그 자리 글자. 도구가 작가의 턱을 막으면 기준이 틀린 것
+    482: ("290,16.3 300,17.2 310,17.76 322.5,18.25 340,18.9 355,19.36 370,19.7 378.7,19.85 | 430,15.05 427,16.0 422,17.0 412,17.76 400,18.5 390,19.2 378.7,19.85",
+          {17: [(293, "込､")], 18: [(317, ")>｡"), (405, "ｲ")], 19: [(346, "＞"), (376, "_／")]}),
+    422: ("190,11.2 192.5,11.86 196,12.56 205,13.67 211,14.36 217.5,14.85 224,14.99 | 317.5,13.46 312,13.67 300,14.1 280,14.43 260,14.7 240,14.96 230,15.0 224,14.99",
+          {13: [(189, "∧")], 14: [(195, "∧")]}),
+    398: ("250,18.15 260,18.43 277.5,18.78 297.5,19.05 312.5,19.19 325,19.26 340,19.33 | 403.7,14.9 401,15.7 393.7,16.76 387.5,17.4 377.5,18.15 368.7,18.8 362.5,19.1 355,19.3 340,19.33",
+          {16: [(393, "/")], 17: [(384, "/")], 18: [(240, "＞"), (375, "ｲ")]}),
+}
+TILTED_JAW = "249,15h 254,16h 265,17.1h 278,17.75h 289,18.1 300,18.55 312,18.9 325,19.2 335,19.4 342,19.48 | 400,13.6h 399,14.6h 396,15.6h 391,16.6 384,17.2 376,17.8 367,18.4 358,18.95 350,19.3 342,19.48"
+
+
+def test_jaw_follows_source():
+    """턱 글자가 그어 둔 원본의 턱선을 따라가는가 (J12). 잘 이어지기만 하는 볼은 막고, 작가의 턱은 막지 않는다"""
+    out, font = [0, []], T.load_fonts()[0]
+    def look(line, rows):
+        sides = [[[float(n) for n in p.rstrip("h").split(",")] + [p.endswith("h")] for p in half.split()] for half in line.split("|")]
+        return T.jaw_off_line(font, {"jaw_line": dict(zip(("left", "right"), sides)), "owner": {str(r): [[x, k, "jaw"] for x, k in v] for r, v in rows.items()}})
+    cases = [(f"작가의 턱 {k}", *v, "") for k, v in JAWS_ON_SOURCE.items()] + [
+        ("기운 볼에 가파른 빗금", TILTED_JAW, {17: [(378, "/")], 18: [(296, "＼"), (361, "／")], 19: [(317, "＞"), (344, "＜")]}, "R18 `＼` (left) stands"),
+        ("턱끝이 줄 가운데인데 바닥에 놓은 턱끝", TILTED_JAW, {17: [(378, "/")], 18: [(287, ")>｡"), (361, "／")], 19: [(309, "＞"), (336, "_／")]}, "R19 `＞` (left) lies 4 dots outside"),
+        ("선 위에 놓은 턱", TILTED_JAW, {17: [(378, "/")], 18: [(287, ")>｡"), (358, "／")], 19: [(321, "＞"), (342, "＜")]}, "")]
+    for name, line, rows, want in cases:
+        out[0] += 1
+        got = look(line, rows)
+        if (want not in got) if want else got:
+            out[1].append(f"{name}: {got or '통과'}")
+    for name, right, want in (("거의 누운 밑선", [[400, 15, False], [360, 17.6, False], [345, 18, False], [300, 19, False], [286, 19.3, False]], True),
+                              ("보통 턱", [[400, 15, False], [380, 17, False], [350, 18, False], [320, 19, False], [300, 19.6, False]], False)):  # C44
+        out[0] += 1
+        if bool(T.jaw_flat_side({"jaw_line": {"left": [[230, 17, False], [250, 18, False], [right[-1][0], right[-1][1], False]], "right": right}})) != want:
+            out[1].append(f"{name}: 기운 턱을 잘못 읽음")
     return out
 
 
@@ -1927,9 +2148,9 @@ def main():
                 ("형식 검사", pool.submit(test_format)), ("작품 기록·얼굴 잠금", pool.submit(test_cases)),
                 ("파츠 찾기·영역 재기", pool.submit(test_lookup)), ("눈썹 각도", pool.submit(test_lash)), ("1도트 라인", pool.submit(test_one_dot)),
                 ("머리 가닥·획 이음", pool.submit(test_strand)), ("기울기", pool.submit(test_tilt)),
-                ("규칙 먼저·없는 이음", pool.submit(test_gate)), ("코·입 자리", pool.submit(test_face)), ("도트만 맞추기", pool.submit(test_align)), ("맞춤 점 줄이기", pool.submit(test_tidy)),
-                ("모서리·버릇·크기", pool.submit(test_marks)), ("프릴", pool.submit(test_frill)), ("자리 잡기·부위별 그리기", pool.submit(test_place)), ("부위별 규칙표", pool.submit(test_rules_file)),
-                ("건너뛸 수 없는 순서", pool.submit(test_steps)), ("눈 순서", pool.submit(test_eye_steps)), ("머리 순서", pool.submit(test_hair_steps)), ("가슴선 순서", pool.submit(test_bust_steps)), ("읽음 표시", pool.submit(test_read_marks)), ("손 순서", pool.submit(test_hand_steps)), ("선은 기울기부터", pool.submit(test_slopes)),
+                ("규칙 먼저·없는 이음", pool.submit(test_gate)), ("코·입 자리", pool.submit(test_face)), ("도트만 맞추기", pool.submit(test_align)), ("맞춤 점 줄이기", pool.submit(test_tidy)), ("머릿결과 끝단", pool.submit(test_strands)),
+                ("모서리·버릇·크기", pool.submit(test_marks)), ("프릴", pool.submit(test_frill)), ("감은 눈", pool.submit(test_shut_eyes)), ("구슬 줄", pool.submit(test_beads)), ("자리 잡기·부위별 그리기", pool.submit(test_place)), ("부위별 규칙표", pool.submit(test_rules_file)),
+                ("건너뛸 수 없는 순서", pool.submit(test_steps)), ("눈 순서", pool.submit(test_eye_steps)), ("턱은 원본의 선 위에", pool.submit(test_jaw_follows_source)), ("머리 순서", pool.submit(test_hair_steps)), ("가슴선 순서", pool.submit(test_bust_steps)), ("읽음 표시", pool.submit(test_read_marks)), ("손 순서", pool.submit(test_hand_steps)), ("선은 기울기부터", pool.submit(test_slopes)),
                 ("물건 표", pool.submit(test_things)), ("획의 방향 묻기", pool.submit(test_line_places)), ("긋지 않은 선", pool.submit(test_left_out)), ("본 안 그대로 저장", pool.submit(test_change)), ("손수정 알아채기", pool.submit(test_seal)), ("플러그인·훅", pool.submit(test_plugin)), ("안티그래비티 플러그인", pool.submit(test_antigravity)), ("워크플로", pool.submit(test_workflow)), ("공유하는 예시", pool.submit(test_share))]
         results = []
         for name, call in [("작가 작품 이음새", lambda: test_works(a.update, pool))] + [(k, j.result) for k, j in jobs]:

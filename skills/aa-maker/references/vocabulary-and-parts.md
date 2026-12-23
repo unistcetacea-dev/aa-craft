@@ -49,6 +49,7 @@ Never place two halfwidth spaces (`  `) together and never use Unicode thin spac
 
     Along a straight edge repeat the same make-up in every row (`:ｉ:ｉ:i|` five rows running), so the texture stands still and only the line is seen.
   - **`.: .:` tone**: `.: ` is `11d`, exactly one `　`, so it takes the place of blanks one for one. A small remainder goes to the right end, a large one is spread as single `. ` over the stretch (`fill` does it), since `.:.:.:.` at one end looks like a stain: `.: .:|`, `.: .: |`, `.: .: .|`, `.: .:.:|`.
+  - **A line that hardly leans, inside a tone** (candidate C41): move `l` by one whole `:` in every row, `-3d` or `+3d`; the tone gives and takes the mark, and no row needs a width dot. Without tone take `√` or two blocks.
   - **`::::` tone**: `2d` left over → one blank on the right (ten times as often as on the left, at the outline too); `1d` left over → a blank on both sides (`221` places).
   - **`ﾆニ` tone**: swap one `ﾆ` (`10d`) for **`ニ` (`15d`)**: `+5d`. With `3d` left over close the right end with one `:` (`ﾆﾆﾆ:|`, `187` of `1,416` places); with any other remainder move a neighbouring stroke by `1d`. `二` (`16d`, `+1d`) is legal but almost never used (`6` places).
   - **Golden 11-dot vertical pillar**: `ｉ|i` (`4+4+3 = 11d`) or `i|!` (`3+4+4 = 11d`) matches `　` (`11d`) 1:1 across rows.
@@ -88,7 +89,7 @@ Reference collections list every theoretically alignable character from `1dot` t
 2. **Roman Numerals (`ⅰ`–`ⅷ`, `Ⅳ`, `Ⅵ`, `Ⅶ`, `Ⅷ`)**: Heavy serifs blotch line weight and render inconsistently across fonts (`0` uses for lowercase). Use `i|`, `|`, `/,` instead.
 3. **Jagged Double-Brackets & Square Hooks (`_」「`, `_｣｢`, `｢i，`, `~'マ[__`, `~'≪[__`, `｀ ≪[__`, `,《`, `_《`, `》_`, `≪⌒`, `⌒≫`)**: Produce noisy mechanical teeth that clash with clean strokes (`0–2` uses).
 4. **Dated Bubble / Heavy-Quote Ornamentals (`,.｡o:Sﾟ⌒`, `⌒うぅo｡`, `⌒≧s｡`, `｡o≦⌒`, `⌒”“ ｰ-　..,,_`, `_,,..　-‐ '' ”⌒`)**: Noisy shojo-bubble clutter (`0–4` uses); replace with `_ -=ﾆ￣`, `_､＜⌒`, or `´"''～　,,`.
-5. **Wide-Gapped Floating Dot-Lines (`_　-　￣`, `￣　-　_`, `,,　　''^~`, single-dot `ﾟ`/`｡` chains)**: Internal whitespace breaks closure (`사방 폐쇄 실패`) so the outline vanishes. The one exception is the faint line `′ _ ｀ _ ｀` between two solid ends on a soft edge (SKILL.md §2.4).
+5. **Wide-Gapped Floating Dot-Lines (`_　-　￣`, `￣　-　_`, `,,　　''^~`, single-dot `ﾟ`/`｡` chains)**: Internal whitespace breaks closure (`사방 폐쇄 실패`) so the outline vanishes. Two exceptions: the faint line `′ _ ｀ _ ｀` between two solid ends on a soft edge (SKILL.md §2.4), and a line of beads (§4.1).
 
 ---
 
@@ -124,7 +125,7 @@ Reference collections list every theoretically alignable character from `1dot` t
 
   | upper | lower and offset |
   |---|---|
-  | `\|` | `八` `-8`, `/` `-7`, `乂` `-1` |
+  | `\|` | `八` `-8` before `＼`, `-3` before `/`; `/` `-7`, `乂` `-1` |
   | `八` | `＼` `+17`, `/` `-9`, `／` `-17` |
   | `人` | `＼` `+17` |
   | `/` | `\|` `-1`, `／` `-17` |
@@ -134,13 +135,14 @@ Reference collections list every theoretically alignable character from `1dot` t
   | `‘,` | `\|` `+8` |
   | `` `､ `` | `＼` `+13` |
 
-  The most useful one is the split: a vertical lock ends in `八` at `-8`, then goes on as `＼` or `/`, or both. About half of the `八` in the diary simply end there as a tip.
+  The most useful one is the split: a vertical lock ends in `八` at `-8`, then goes on as `＼` or `/`, or both. Three in four go on below with some stroke (`|` counted too), often with one leg only; the other leg is then the short tip.
 - **Where the next gentle curve goes** (`268` diary works; gap in dots between the end of the upper group and the start of the lower one on the side the line runs to, `-` = overlap):
 
   | runs to | upper → lower and gap |
   |---|---|
   | lower left | `_､ ''｀` → itself `+3`, `／` `-3`; `､丶｀` → itself `-2`, `／` `-4`; `,,. 　　''^｀` → itself `-2`; `／` → `､丶｀` `0`, `__,,.､vヽ`` `-2`, `_､ ''｀` `-3` |
   | lower right | `｀`～､、` → itself `0`, `＼` `+5`; `´"''～　,,` → itself `0`, `＼` `0`; `￣＼`, once at the bend, → `＼` `+1`; `⌒)iｯ｡,` → itself `-6`; `＼` → `｀`～､、` `-1` |
+  | short band | `_-￣` runs only about `17d` a row, as steep as `／` but softer: lay its `-` on the source line. `／` `/` above it start `19d` right of its start, `／` below `16d` left, `/` below `9d` left; `_-￣` → itself `-12` |
   | bands | `_ -=ﾆ￣` → itself `-15`; `￣ﾆ=- _` → itself `-14`; `_､＜⌒` overlaps itself by `11` |
 
   In one line: a gentle curve starts where the row above ended, within `0–5d`; only bands overlap by `11–15d`.
@@ -164,16 +166,18 @@ Source: `51` two-line faces of the diary (percentages are approximate). The olde
 1. **Golden rule: the upper lash is wider than the iris** (`84%`). Compare it with the iris only: the outer corner belongs outside. `込` starts from `~25d` left of the lash up to level with it, and the iris starts `7–12d` after `込` (the `､` plus at most one narrow blank).
 2. **Mirror the order, not the glyphs**: left = corner, gap, iris; right = iris, gap, corner. An optional inner-corner tick `^` sits on the nose side (`Vrり^` … `^Vりノ`, `31%`).
 3. **Build order**: row boundary across the lower iris → lower iris → upper lash laid piece by piece along the eyelid line (§3.1b), then checked for openness → outer corners → lower lash → judge both eyes at `1x`.
-4. **Mood**: the slope of the lash sets it. `劣`/`抖`/`尖` = sharp, thick lash; `ぞ`/`ぅ`/`う`/`抒` = open, bright iris; `斗f‐-ミ` = long half-lidded lash.
-5. **Whole pairs to start from** (upper / lower, screen-left | screen-right):
-   - Clear standard: `jI斗劣ミ` / `込､ Vツ` | `jI斗劣ミ` / `Vツ ノ`
-   - Soft, bright: `xfぞ㍉` / `込 .Vrり` | `笊抒ミ` / `Vrり ﾉ`
-   - Half-lidded: `jI斗f‐-ミ` / `込､Vrり^` | `jI斗f‐-ミ` / `^Vりノ`
+4. **Mood**: the slope of the lash sets it, and the job of the lash row (`eyetype`): 1 the lid alone, 2 lash and dark iris top, 3 lash and white light, 4 the glyph is the iris. `rules eyes` shows the glyphs and diary eyes of each.
+5. **Whole pairs, to see how the parts meet, not to paste** (upper / lower, screen-left | screen-right; each fits the eye it was made for, `eyeparts` shows yours):
+   - Clear standard (job 2): `jI斗劣ミ` / `込､ Vツ` | `jI斗劣ミ` / `Vツ ノ`
+   - Soft, bright (3): `xfぞ㍉` / `込 .Vrり` | `笊抒ミ` / `Vrり ﾉ`
+   - Half-lidded (1): `jI斗f‐-ミ` / `込､Vrり^` | `jI斗f‐-ミ` / `^Vりノ`
    - Sharp, one row apart (tilted head): `抖rfぞ㍉` / `込､ V;;り` | `抖尖ミ` / `^Vしｿノ`
    - Big and round: `xf笊ぅトﾐ` / `込､Vり` | `jI劣笊ぅトﾐ` / `Vしシ`
-   - Dark iris: `,xi劣示ミｋ` / `込 代;;)ﾉ` | `,xi劣示ミｋ` / `代;;)ﾉ ﾉ`
+   - Dark iris (2): `,xi劣示ミｋ` / `込 代;;)ﾉ` | `,xi劣示ミｋ` / `代;;)ﾉ ﾉ`
 6. **Tilted head**: put the higher eye on rows `N / N+1` and the lower one on `N+1 / N+2`; the lower lash follows each eye. Offset both irises slightly toward the gaze.
-7. **Three-line eyes** for larger faces: lash row / iris top (`f^心`, `ん沁`) / iris bottom (`乂;ソ`, `乂;;ﾂ`), then the lower lash.
+7. **Three-line eyes** for larger faces: lash row / middle row / floor (`乂;ソ`, `乂;;ﾂ`), then the lower lash: the two-line eye with its lash one row higher and one row of iris between (candidate C39). **The three rows have to run on into each other (`상중하 이음`)**:
+   - **Middle row, right end: lid or iris?** Where the lid still falls through this row, end it with the lid (`ミx`, `㍉`, `ヾ`) and close the iris one row lower. `沁` `心` `り` stand here only where the source shows the side of the iris at this height; put above their place they fold the eye.
+   - **Floor: each side starts within `2d` of where the row above ends.** The lower glyph stands, from the upper one: `ん`→`乂` `-2d`, `{`→`乂` `0`, `Υ`→`乂` `+1d`; `心`→`ツ` `+3d`, `沁`→`り` `+5d`, `心`→`ｿ` `+7d`. Both sides in by `3d` or more and the eye is two bowls, one on the other; a floor somewhat wider than the row above does no harm.
 8. **SD / Chibi Rule**: **Never** use solid black symbols (`●`, `★`, `☆`, `■`) as eyeballs! Assemble from strokes (`r㍉` / `|:::|` / `ゞ'`).
 
 #### 3.1b What line each lash piece draws
@@ -202,11 +206,11 @@ Fix the lid line first, then decide these separately.
 | :--- | :--- | :--- |
 | **Strokes above the lid** | thickness of the lash only; size stays | `jI斗--ミ` → `jI斗尖ミ` → `jI斗劣ミ` → `jI斗羔ミ` → `jI斗弃ミ` |
 | **Room below the lid in the same row** | how far down the iris reaches: lid to iris floor is about `32 - lid height` | low lid `劣` `尖` `羔` `21`–`22d` → `ぞ` `抒` `笊` `24`–`25d` → `芥` `30d` |
-| **Darkness of the lower iris** | eye colour | `ツ` (gold) → `少` → `沙` → `炒` (deep red); dots `代;;)` fill it |
+| **Darkness of the lower iris** | eye colour | `ツ` (gold) → `少` → `沙` → `炒` (deep red); dots `代;;)` fill it; a blank inside (`うリ`) is white light |
 | **Outline of the lower iris** | size and which way the edge closes | small `ゞ`, usual `Vツ`, wide `Vじｿ`; falling lid `V心` `V沁` |
 
 - Heavy lash and little room usually come together (diary `r = -0.86`), so a heavy lash over a small iris makes the eye smaller than intended: widen the lower part. Lash weight and iris darkness are chosen independently (`r = 0.10`): lash from the lash, iris from the eye colour.
-- **Where the lid keeps falling to the lower right past `ミ`, close the iris with `心` or `沁`**: their dots step down along the lid and the bottom hook closes the floor, so lash and iris become one line. `ツ` `り` `ｿ` end toward the lower left and break it. `沁` is darker than `心` and carries more strokes on its left. Only the eye that falls needs it; the other one keeps `Vじｿ` / `Vrソ` (diary pair `抖尖ミ` / `V沁` | `抖尖ミ` / `Vrソ`).
+- **Where the lid keeps falling to the lower right past `ミ`, close the iris, in its last row, with `沁` or `心`**: their dots step down along the lid and the bottom hook closes the floor, so lash and iris become one line. `ツ` `り` `ｿ` end toward the lower left and break it. **Between the two the angle decides**: the edge of `沁` moves `+8d` a row in its upper half and `-1d` in its lower, falling and turning in like a round iris, and its three left dots bend the same way along the pupil; `心` runs `+18d`, for an edge that really lies that flat. Only the eye that falls needs it; the other one keeps `Vじｿ` / `Vrソ` (diary pair `抖尖ミ` / `V沁` | `抖尖ミ` / `Vrソ`).
 - **When the lid falls on past the iris, let its tail go into the lower row** (candidate C22): the lash row stops at `ミ`, and the lower row carries the rest of the lid beside the iris: `,,尖ミ` over `ん沁x､､`, `抖劣羔尖ミ` over `ん_)沁ヾ`. A tail that still fits in the lash row is `ﾐx､､` (`抒劣ﾐx､､`, `,,xぅ羔ﾐx､､`). Four diary faces (nos. 240, 347, 146, 407), so compare it at real size with a plain `ミ` before choosing.
 <!-- /part -->
 
@@ -243,6 +247,11 @@ Fix the lid line first, then decide these separately.
   - The kind of fur (white trim, animal, spiky) only decides what the outline looks like. `爻` is a matter of size, not of colour.
 <!-- /part -->
 <!-- part: ornament, body -->
+- **Bead lines (`구슬 줄`, candidate C31)**: pearls, thin chains, narrow cords, the tiny white frill on dark cloth. Draw them as a layer of their own (`ornament:beads`, `ornament:chain`).
+  - **Every mark stands at its own height in the row** (dots from the top): `ﾟ` `2`, `'` `4.5`, `・` `6.5`, `*` `8`, `o` `10.5`, `｡` `12`, `,` `14.5`. Follow the line and take at each place the mark that stands there: falling `ﾟ'*｡,` over `ﾟ''+ ｡,,_` (work 446), rising `,,｡*''ﾟ`, hanging `ﾟ'*｡,_,,｡*'ﾟ` (464, 460) or `‘''・**++**・''’` (37). The next row begins where this one ended.
+  - Steep: one mark in each row, `｡*''"` over `,+ﾟ` over `,:ﾞ` over `,ﾟ` (413), or `8` (95, 480).
+  - Bigger beads `｡` → `o` → `O` → `○`, two that touch `8`; higher than one row: an outline of brackets.
+  - `[BEAD]` names a row that goes up and down more than once.
 - **Frills and lace (`프릴`): repeat one small closed shape, do not trace.** Copied curve by curve, a frill crumples like paper. Look at the source for its height, width and direction, then turn it off. Draw the frill as a layer of its own (`--part ornament:frill` or `body:frill`), whole edge in one patch. Its height in rows decides the way (in brackets where the next row stands):
   - `0.5` row: laid on like a tone, `rf|0|ぅ`, `い㍉`, `rf`.
   - `1` row, upright: the same unit in every row, one straight under the other, `廴|0|_ソ`, `ζ|0|ζ`, `廴｝ 　 {__｝`.
@@ -250,6 +259,7 @@ Fix the lid line first, then decide these separately.
   - `1.5`–`2` rows, the hardest: one unit out of `ノ` `⌒` `乂` `ﾉ`, changed a little from row to row while the frill grows, such as `r㍉` over `/⌒)` over `ﾉ⌒〉` over `L /` (`-11d`, `-11d`, `0d`).
   - `3` rows and more: keep the outline, simplified, one arc for each wave, `／⌒＼`, `ノ⌒＼`, `乂__ノ`.
   - **Closed on all four sides, and each unit touching the next (`네 면을 막고 서로 잇기`)**: that is what makes it a frill. Arcs left open run together into a lump. So no `｀`～､､` and no `_､-‐-冖冖─` inside it, and no `V/`, `寸` or `(:)` at its lower right: end that side with one line. `[FRILL]` names them.
+  - **Shallower than one row (candidate C32)**: where the cloth will get a tone, its end stands for the inner edge, so draw the outer one alone. From about `15d` on both edges, white between them. Where the source shows waves of different size along a steep edge, one mark per row that changes with them (`て` `弋` `〉` `廴` `(`) may stand instead of the repeated unit. The joints `r～` and `～t_` (candidate C35) pass only with a reason; `canvas set` names their conditions.
   - **The line inside a fold is one single line**, not a group such as `〈( 厶`.
   - Straight pieces alone do not read as a frill once it is `1.5` rows high: set the edge with a run of `√` if that helps, then put arcs on it.
   - **Where frills of different sizes meet** it gets hard: keep one unit as long as the size allows, and change it where a ribbon, an arm or a fold covers the place.
@@ -260,14 +270,14 @@ Fix the lid line first, then decide these separately.
 <!-- part: hair -->
 - **Hair Tips & Long Hair**:
   - Give skull volume (`_､＜⌒￣￣`). Never close hair tips bluntly with `{_/`, `<／`, or `〉` ("mop/square hair"). End with sharp trailing strokes: **`ﾉ|_/`, `/|`, `|′`, `ﾉ′`, `八`, `＼/`, `＼` over `￣￣`, `＿_／`**; `＿彡` + `｀¨7` only where a tip flicks outwards, not over the cheek.
-  - **Mid-strand break & restart (`새로 시작하는 사기`)**, a remedy for long strands that run side by side like a track, no rule that lines must keep apart (the two edges of one lock may stand close): in long white/light hair, stop an inner strand mid-way and start a new strand slightly spaced apart (never glued as `／|`) so locks breathe instead of clumping into railroad tracks.
-  - **Tips the diary uses** (share of works with at least one): `八` `99%`, `＿_／` `85%`, `乂` `81%`, `＿_彡` `57%`, `人` `54%`, `乂_` `41%`, `＼＿_丿` `24%`. A work has about `12` tip glyphs, so close many locks, not only the last one.
+  - **Mid-strand break & restart (`새로 시작하는 사기`)**: around the face the rule (SKILL.md §2.4, `머릿결 나누기`), in long hair the remedy for strands that run side by side like a track. The new line starts a row early and a little aside, seldom glued on as `／|`.
+  - **Tips the diary uses** (share of works with at least one): `八` `99%`, `＿_／` `85%`, `乂` `81%`, `＿_彡` `57%`, `人` `54%`, `乂_` `41%`, `＼＿_丿` `24%`. A work has about `12` tip glyphs, so finish many locks, not only the last one.
 <!-- /part -->
 <!-- part: ornament, ear, body -->
 - **Thin Tapering Things (ears, thorn crowns, belts)**: use a band whose bars change height inside the row: `_ -=ﾆ￣` rises, `￣ﾆ=-　_` falls (in `71%` and `59%` of diary works). Falling above, rising below gives a closed pointed ear: `{￣￣ﾆ=-　_` over `乂__　_ -=ﾆ￣`. Spikes sit on the band as `￢￢`, `/|`, not beside it as loose `'ｰ-＞`.
 <!-- /part -->
 <!-- part: ornament, ear -->
-- **Small Props: One Readable Sign, Attached** (candidate C17, four works by the artist so far): turn the prop into one sign the reader knows at `1x`, at its own size in the picture. Bow `((⌒]||[⌒))` over `¨¨||[¨¨`; round earring `Ｙ⌒Ｙ` over `ﾉ(り`; beads `8`; star `☆`; heart straw `/⌒ Ｙ` over `((⌒ }}`; thin rod `_-_ｱ` repeated at about `-11d`. When it is too small to read, use fewer and bigger ones: three drop earrings become two, `∧` over `乂`, hung from `r` hooks; fingertips get a cornered cap, `┌r` or `｢｢`, joined to the finger's own side line, never a `⌒` floating a row above; two bracelets close as `乂__ )X(＿__彡` with `冖＾冖` spikes under them.
+- **Small Props: One Readable Sign, Attached** (candidate C17, four works by the artist so far): turn the prop into one sign the reader knows at `1x`, at its own size in the picture. Start with what names it (candidate C34): a ribbon with its knot, a small flower with its centre (`＊` `＠` `の`), then close as many loops, tails or petals around it as the size holds: petals above `Ｙ⌒Ｙ`, below `人` (work 153). Large ones petal by petal (459). Bow `((⌒]||[⌒))` over `¨¨||[¨¨`; round earring `Ｙ⌒Ｙ` over `ﾉ(り`; beads `8`; star `☆`; heart straw `/⌒ Ｙ` over `((⌒ }}`; thin rod `_-_ｱ` repeated at about `-11d`. When it is too small to read, use fewer and bigger ones: three drop earrings become two, `∧` over `乂`, hung from `r` hooks; fingertips get a cornered cap, `┌r` or `｢｢`, joined to the finger's own side line, never a `⌒` floating a row above; two bracelets close as `乂__ )X(＿__彡` with `冖＾冖` spikes under them.
 <!-- /part -->
 <!-- part: hair -->
 - **Twin-Drills / Roll Hair** (`롤머리`, candidate C03, one picture so far; `테라진 1 #71–76`): smooth closed loops without rigid 45° corners. Stack closed tiers that shrink downward instead of tracing each highlight: outer tail line → open rim (`／￣ ⌒)` over `(　ノ`) → closed cup `＼＿＿_ノ` → smaller cup `＼＿ノ` → tip `ノ` / `_／`. Every tier closes both sides; mirror the order, not the exact glyphs, on the other side. `＜ ＞` stacks read as arrows.
