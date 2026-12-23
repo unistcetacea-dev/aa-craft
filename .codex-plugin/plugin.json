@@ -1,0 +1,31 @@
+{
+  "name": "aa-craft",
+  "version": "0.11.0",
+  "description": "Draws and checks East Asian line-art ASCII art (Shift-JIS, 2ch / Yaruo / TunaGround) from a picture, in the HeadKasen font. Needs Python 3.9+ and Pillow.",
+  "author": {
+    "name": "Terazine AA Craft"
+  },
+  "homepage": "https://github.com/unistcetacea-dev/aa-craft",
+  "repository": "https://github.com/unistcetacea-dev/aa-craft",
+  "license": "MIT",
+  "keywords": ["ascii-art", "shift-jis", "yaruo", "line-art"],
+  "skills": "./skills/",
+  "hooks": "./hooks/codex.json",
+  "interface": {
+    "displayName": "AA Craft",
+    "shortDescription": "그림을 어장·2ch식 선화 AA로",
+    "longDescription": "그림을 보고 참치어장·2ch식 선화 아스키 아트를 그리고 검사합니다. 눈, 턱, 머리 순서로 규칙을 읽고 그리며, 끝나면 확인표를 함께 냅니다. Draws and checks East Asian line-art ASCII art (Shift-JIS) from a picture. Needs Python 3.9+ and Pillow.",
+    "developerName": "Terazine AA Craft",
+    "category": "Design",
+    "capabilities": ["Read", "Write"],
+    "websiteURL": "https://github.com/unistcetacea-dev/aa-craft",
+    "supportURL": "https://github.com/unistcetacea-dev/aa-craft/issues",
+    "defaultPrompt": [
+      "이 그림을 어장용 AA 1차 선화로 만들어줘",
+      "이 AA의 글자 폭, 공백, 선 이음을 검사해줘",
+      "이 AA의 눈과 턱을 원본 그림과 견줘서 첨삭해줘"
+    ],
+    "composerIcon": "./assets/logo.svg",
+    "logo": "./assets/logo.svg"
+  }
+}

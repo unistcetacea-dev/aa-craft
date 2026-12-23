@@ -1,0 +1,30 @@
+{
+  "description": "Keeps an AA canvas from being edited by hand, and keeps an unfinished AA from being handed over as finished.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${PLUGIN_ROOT}/hooks/run.sh\"",
+            "commandWindows": "py -3 -X utf8 \"${PLUGIN_ROOT}/hooks/guard.py\"",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${PLUGIN_ROOT}/hooks/run.sh\"",
+            "commandWindows": "py -3 -X utf8 \"${PLUGIN_ROOT}/hooks/guard.py\"",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

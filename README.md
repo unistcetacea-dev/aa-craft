@@ -28,7 +28,7 @@
 
 ## 설치
 
-쓰는 프로그램을 고르세요: [Claude Code](#claude-code) · [Antigravity](#antigravity) · [그 밖의 도구](#그-밖의-도구)
+쓰는 프로그램을 고르세요: [Claude Code](#claude-code) · [Codex](#codex) · [ChatGPT](#chatgpt) · [Antigravity](#antigravity) · [그 밖의 도구](#그-밖의-도구)
 
 Python 3.9 이상과 Pillow가 필요합니다. 어느 쪽으로 깔든 이것은 직접 깔아야 합니다. 글꼴은 [HeadKasen](https://github.com/Da1eth/HeadKasen)이 들어 있어 따로 깔지 않아도 됩니다.
 
@@ -45,6 +45,35 @@ pip install Pillow
 ```
 
 2.1.275보다 낮은 버전에서는 `/plugin marketplace add unistcetacea-dev/aa-craft` 다음에 `/plugin install aa-craft@aa-craft`를 넣습니다. 새 버전은 터미널에서 `claude plugin update aa-craft@aa-craft`로 받습니다. 예전에 `~/.claude/skills/aa-maker`로 복사해 두었다면 지워 주세요. 그대로 두면 옛 스킬과 새 스킬이 함께 뜹니다.
+
+### Codex
+
+터미널에 아래 두 줄을 넣으면 스킬과 훅이 함께 깔립니다. ChatGPT 데스크톱 앱의 Codex와 Codex CLI가 같은 설정을 쓰니, 앱을 켜 두었다면 다시 켜 주세요.
+
+```bash
+codex plugin marketplace add unistcetacea-dev/aa-craft
+codex plugin add aa-craft@aa-craft
+```
+
+- **부를 때는 `$aa-craft:aa-maker`를 앞에 붙여 주세요.** 예: `$aa-craft:aa-maker 이 그림을 어장용 AA 1차 선화로 만들어줘`. 이렇게 부르면 규칙이 통째로 들어갑니다. 그냥 부탁하면 Codex가 파일을 스스로 여는데, 길어서 가운데가 잘리고 윈도우에서는 한글이 깨질 수 있습니다.
+- **훅은 한 번 허락해야 돕니다.** CLI에서는 `/hooks`, 앱에서는 Settings의 Hooks에서 내용을 보고 허락해 주세요. 새 판을 받으면 다시 묻습니다.
+- 새 판은 `codex plugin marketplace upgrade aa-craft` 다음에 `codex plugin add aa-craft@aa-craft`로 받습니다.
+- 터미널에 `codex` 명령이 없으면 Codex 대화창에 `$skill-installer https://github.com/unistcetacea-dev/aa-craft/tree/main/skills/aa-maker 를 깔아줘`라고 해도 됩니다. 이때는 훅이 빠지고, 이름이 `$aa-maker`가 됩니다.
+
+Codex 0.167(Windows)에서 깔리는 것, 규칙이 다 들어가는 것, 훅 두 개가 막고 되돌리는 것까지 확인했습니다(2026-12-23). 이 시험은 정해 둔 답만 하는 가짜 모델로 했습니다. GPT 모델이 그림을 그려 본 적은 아직 없습니다.
+
+### ChatGPT
+
+나만의 GPT는 2026년 12월 11일에 없어져서, ChatGPT에서도 플러그인으로 씁니다. 데스크톱 앱에서는 위의 Codex 방법을 쓰고, 웹에서는 ZIP 파일로 넣습니다.
+
+1. **[aa-craft-chatgpt.zip 내려받기](https://github.com/unistcetacea-dev/aa-craft/raw/main/dist/aa-craft-chatgpt.zip)** (약 2MB, 압축은 풀지 않습니다)
+2. ChatGPT 웹의 Plugins에서 `Add ZIP file`로 넣습니다. 이 칸이 보이는지는 요금제와 워크스페이스 설정에 따라 다릅니다.
+3. 대화창에서 `@`를 눌러 AA Craft를 고르고 그림을 줍니다.
+
+- 웹에는 훅이 없습니다. 확인표(`.check.md`)가 함께 나왔는지, "미완성"이 아닌지 직접 봐 주세요.
+- 쉬었다 오면 작업 파일이 사라질 수 있습니다. 부위가 하나 끝날 때마다 캔버스(`stage1.json`)와 `framed` 폴더를 받아 두면 이어서 그릴 수 있습니다.
+
+ZIP의 형식은 Codex에 깔아 확인했지만, ChatGPT 웹에 넣어 보지는 않았습니다.
 
 ### Antigravity
 
@@ -72,7 +101,7 @@ Git이 없다면 [zip 파일](https://github.com/unistcetacea-dev/aa-craft/archi
 
 ### 부위마다 새 도우미가 그리기 (워크플로, 부탁할 때만)
 
-보통은 대화 하나에서 끝까지 그리고, 부위마다 그리지 않은 쪽이 검수합니다. "워크플로로 그려줘"라고 하면 눈까지만 대화에서 그리고, 턱부터 장식까지는 부위마다 새 도우미가 같은 규칙으로 그립니다. "얼굴까지만"이라고 하면 거기서 멈춰서 볼 수 있습니다. 플러그인으로 깔면 `aa-craft:aa-by-parts`라는 이름으로 함께 깔립니다. Antigravity에서는 늘 대화 하나에서 그립니다.
+보통은 대화 하나에서 끝까지 그리고, 부위마다 그리지 않은 쪽이 검수합니다. "워크플로로 그려줘"라고 하면 눈까지만 대화에서 그리고, 턱부터 장식까지는 부위마다 새 도우미가 같은 규칙으로 그립니다. "얼굴까지만"이라고 하면 거기서 멈춰서 볼 수 있습니다. 플러그인으로 깔면 `aa-craft:aa-by-parts`라는 이름으로 함께 깔립니다. Codex, ChatGPT, Antigravity에서는 늘 대화 하나에서 그립니다.
 
 많이 듭니다. 이 워크플로의 첫 판을 한 번 돌렸을 때 도우미 12명이 1시간 43분 동안 271만 토큰을 썼고, 같은 그림을 대화 하나에서 그렸을 때는 49분에 67만 토큰이었습니다. 땋은 머리와 입은 대화에서 그린 쪽이 나았습니다. 지금 판은 거기서 배운 것을 넣어 고쳤지만, 끝까지 그려 본 적은 아직 없습니다. 0.8.2와 0.8.3에 든 판은 시작하자마자 오류로 멈추니 0.9.0부터 쓰세요.
 
@@ -88,10 +117,11 @@ python skills/aa-maker/scripts/aa_tool.py check --aa draft.txt --out preview.png
 - `skills/aa-maker/references/`: 글자와 부위 모양 사전, 작품에서 배운 것, 규칙마다 근거를 적은 장부
 - `skills/aa-maker/resources/`: 부위별 번호 규칙과 고를 모양, 다이어리 조각, 글꼴
 - `skills/aa-maker/scripts/aa_tool.py`: 자리 잡기, 그리기, 검사, 그림 만들기 도구
-- `agents/aa-reviewer.md`, `agents-claude/aa-reviewer.md`: 그리지 않은 쪽에서 보는 검수자. 본문은 같고, 쓸 도구의 이름이 달라 Antigravity용과 Claude Code용을 나눔
+- `agents/aa-reviewer.md`, `agents-claude/aa-reviewer.md`: 그리지 않은 쪽에서 보는 검수자. 본문은 같고, 쓸 도구의 이름이 달라 Antigravity용과 Claude Code용을 나눔. Codex와 ChatGPT의 플러그인에는 검수자를 넣는 칸이 없어, 같은 글을 `skills/aa-maker/references/reviewer.md`에 두고 새 도우미가 읽게 함
 - `workflows/aa-by-parts.js`: 부위마다 새 도우미가 그리는 워크플로 (Claude Code)
-- `hooks/`: Claude Code와 Antigravity에서 도는 훅. 캔버스 파일을 손으로 고치는 것을 막고, 확인표가 미완성인데 그 말을 빼고 끝내려 하면 한 번 되돌립니다
-- `.claude-plugin/`, `.antigravity-plugin/`, `hooks.json`: 플러그인으로 깔 때 쓰는 정보. `hooks.json`은 Antigravity가, `hooks/hooks.json`은 Claude Code가 읽습니다
+- `hooks/`: Claude Code, Codex, Antigravity에서 도는 훅. 캔버스 파일을 손으로 고치는 것을 막고, 확인표가 미완성인데 그 말을 빼고 끝내려 하면 한 번 되돌립니다
+- `.claude-plugin/`, `.codex-plugin/`, `.antigravity-plugin/`, `hooks.json`: 플러그인으로 깔 때 쓰는 정보. `hooks.json`은 Antigravity가, `hooks/hooks.json`은 Claude Code가, `hooks/codex.json`은 Codex가 읽습니다
+- `dist/aa-craft-chatgpt.zip`: ChatGPT 웹에 넣는 ZIP. `tools/chatgpt_zip.py`로 다시 만듭니다
 - `cases/`: 그림마다 무엇을 하고 무엇이 안 되었는지
 - `tests/regress.py`: 고친 뒤 돌리는 검사 (`python tests/regress.py`)
 - `tests/hair_gap.py`: 그림의 머리를 다이어리와 견주는 숫자 (`python tests/hair_gap.py 그림.txt`)

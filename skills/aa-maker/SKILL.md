@@ -10,9 +10,11 @@ description: >-
 
 # AA Maker (HeadKasen Bitmap-Driven Line-Art AA)
 
-East Asian AA (2ch / Yaruo / 어장식 아스키 아트) is **variable-width vector-like line art** rendered at `16px` (`12pt`) font size and `18px` line height in **`HeadKasen`**. The font comes with this skill (`resources/HeadKasen-Web.ttf`) and everything here is drawn and measured with it; people who read the AA get it from [github.com/Da1eth/HeadKasen](https://github.com/Da1eth/HeadKasen). Tell the user to view the AA in HeadKasen `16px` / `18px`. No other font is needed. Never produce Western density-shaded ASCII (`@#%*+-:.`) or monospace-aligned blocks.
+East Asian AA (2ch / Yaruo / 어장식 아스키 아트) is **variable-width vector-like line art** at `16px` (`12pt`) and `18px` line height in **`HeadKasen`**. The font comes with this skill (`resources/HeadKasen-Web.ttf`); everything is drawn and measured with it, no other is needed. Tell the user to view the AA in it at `16px` / `18px` ([github.com/Da1eth/HeadKasen](https://github.com/Da1eth/HeadKasen)). Never produce Western density-shaded ASCII (`@#%*+-:.`) or monospace-aligned blocks.
 
 ---
+
+**This file cut in the middle, or its Korean broken?** Read it again in pieces, as UTF-8.
 
 ## 0. Order Of Work (`작업 순서`)
 
@@ -294,7 +296,7 @@ hairpin 317        hairpin 195          ear and choker 317     two edges of a sl
 
 Always execute [scripts/aa_tool.py](scripts/aa_tool.py) (`python` / `py -3`) relative to this skill folder. **Never write a monolithic 35-row Python coordinate generator script**—sculpt and inspect one region at a time on a persistent JSON canvas (`aa_tool.py canvas`)!
 
-In Antigravity a conversation without a project may only `write_file` into its own artifact folder (seen 2026-12-22): keep the canvas, the patches and the exports together there.
+In Antigravity a conversation without a project may only `write_file` into its own artifact folder (seen 2026-12-22): keep the canvas, the patches and the exports together there. In ChatGPT on the web the work folder may be gone after a pause: after each part give the user the canvas and the framed pictures, and go on from those.
 
 ### Step 0: Nano Banana 1:1 Structural Line-Art Extraction (`나노바나나 단순화 흑백 선화 추출`)
 Get a 1:1 monochrome structural line-art sheet, resized to exact `(source_w, source_h)` and verified by 1:1 overlay. With an image tool that keeps the pose (Nano Banana, the `image-generator` agent of Antigravity), use it. Without one, write the prompt from the four points below and ask the user to run it and send the result back; or let `frame` draw the lines out of the colour picture (Step 1). Do not redraw the line-art yourself.
@@ -337,7 +339,7 @@ python "<skill_dir>/scripts/aa_tool.py" parts --eye-l <x0,x1,lower_row> --eye-r 
   2. `pick jaw --file stage1.json 'chin=4=>why' 'left=1=>why' 'right=2=>why'`: choose before drawing, and say what the source line does there and why the other forms do not fit; a bare number is refused, and the reason goes into the check list. Outside the list: `'chin=<shape>=>reason'`; not visible in the picture: `'under=none=>reason'`.
   3. `canvas set --part jaw`: the whole part in one patch. Refused when a chosen form is missing or a numbered rule is broken.
   4. `done jaw`: the first call makes a picture to look at and asks; the second takes `--answer 'J8=R17 ＞　 __ 　＜ => what you see'`. The shape must stand in that row. Shapes with `'` or a backtick: answers one per line in a UTF-8 file, `--from <file>` (also for `review`).
-  5. `review jaw --by ...`: the first call draws the picture and asks, the second takes `--verdict 'J9=fix R17 ＜ => what to change'`. Tell the reviewer the full path of `aa_tool.py`, the canvas and the framed pictures. By someone who did not draw it (agent `aa-reviewer`, which the Claude Code plugin calls `aa-craft:aa-reviewer`; another chat; a person). Never review your own part.
+  5. `review jaw --by ...`: the first call draws the picture and asks, the second takes `--verdict 'J9=fix R17 ＜ => what to change'`. Tell the reviewer the full path of `aa_tool.py`, the canvas and the framed pictures. By someone who did not draw it (agent `aa-reviewer`, which the Claude Code plugin calls `aa-craft:aa-reviewer`; in Codex and ChatGPT spawn a sub-agent with `fork_turns: "none"`, since by default it takes over this conversation and is no outsider, and have it read [references/reviewer.md](references/reviewer.md) first; another chat; a person). Never review your own part.
   - The next part stays shut until `done`, and shuts again when a reviewer says `fix`: the jaw waits for the eyes, mouth, hair and ear wait for the jaw, ornament and body wait for the hair, hands wait for the bustline. Hair is one part with layers (`hair:crown`, `hair:bangs`, `hair:side`, `hair:long`), but the checks look at all of it, so the first patch holds the whole hair, `--part hair`. Plan the edges with `strand --out-patch`, add crown and tips to the same file, and look at it with `canvas zoom --try`. Later corrections go layer by layer: `--part hair:bangs` with only the new strokes takes over those they lie on; a second `--part hair` patch replaces everything unlayered in the rows it names. `steps` shows where you are; `skip bust --at 'r0..r1:x0..x1' --why` is for a picture without one (a slender body or clothes that hide it: do not invent a bustline), `skip hands` likewise. The first call shows which lines the source has in that place, the second one skips; side of the body and crease under the arm are then drawn as `body`. Both hands go into one patch; `done hands` also prints how far they lie from the line-art.
   - Breaking a rule (`--break`), drawing out of order (`--early`) and skipping all need a reason. `canvas export` writes them into `<name>.check.md`. **Hand that check list over with the AA.** It says that rules and reviews were kept; `통과` never means that the picture is beautiful. While it says `미완성`, tell the user the AA is not finished and what is missing.
   - Never edit the canvas `.json` by hand to get past a refusal.

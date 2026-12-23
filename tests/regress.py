@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
@@ -125,8 +126,8 @@ def test_docs_work():
             bad.append(f"{p}: 모든 부위에 걸리는 규칙이 안 나옴")
         if must.get(p, "") not in s:
             bad.append(f"{p}: `{must[p]}` 가 안 나옴")
-        if len(s) > 29000:  # 셸 출력은 30,000자에서 잘린다
-            bad.append(f"{p}: 규칙이 {len(s)}자라 잘릴 수 있음")
+        if len(s) > 29000 or len(s.encode()) > 37000:  # 셸 출력은 Claude Code에서 30,000자, Codex에서 10,000토큰(네 바이트를 한 토큰으로 셈)에서 잘린다
+            bad.append(f"{p}: 규칙이 {len(s)}자, {len(s.encode())}바이트라 잘릴 수 있음")
     f, _ = T.load_fonts()
     for name, t in text.items():  # `24d` = `. 　 ` 처럼 적은 왼쪽 여백
         for w, s in re.findall(r"`(\d+)d` = `([ 　.]+)`", t):
@@ -2002,6 +2003,71 @@ def test_antigravity():
     return n, bad
 
 
+def test_codex():
+    """Codex와 ChatGPT 플러그인의 파일이 그쪽 형식에 맞고, 훅이 apply_patch와 그쪽 대화 기록에서도 같은 것만 막으며, ZIP에 필요한 것만 드는가"""
+    bad, n = [], 0
+    codex, hooks, claude = (json.loads((ROOT / p).read_text(encoding="utf-8")) for p in (".codex-plugin/plugin.json", "hooks/codex.json", ".claude-plugin/plugin.json"))
+    face, body = codex["interface"], (ROOT / "agents" / "aa-reviewer.md").read_text(encoding="utf-8").split("\n---\n", 1)[1].lstrip("\n")
+    calls = [h for groups in hooks["hooks"].values() for g in groups for h in g["hooks"]]
+    for name, ok in (("이름과 판", all(codex[k] == claude[k] for k in ("name", "version", "license", "repository"))), ("스킬 자리", codex["skills"] == "./skills/"),
+                     ("제 훅을 가리킴", codex["hooks"] == "./hooks/codex.json"),  # 안 적으면 Claude Code용 hooks/hooks.json을 읽음
+                     # https://developers.openai.com/plugins/deploy/submission (2026-12-23)의 길이
+                     ("보이는 이름", len(face["displayName"]) <= 30 and len(face["shortDescription"]) <= 30), ("첫 질문", len(face["defaultPrompt"]) <= 3 and all(len(q) <= 128 for q in face["defaultPrompt"])),
+                     ("그림", all((ROOT / face[k]).exists() for k in ("logo", "composerIcon"))), ("훅 둘", set(hooks["hooks"]) == {"PreToolUse", "Stop"}),
+                     # 윈도우의 Codex는 훅을 PowerShell로 부름: %이름%도 ||도 안 통하고, ${PLUGIN_ROOT}는 Codex가 스스로 바꿔 넣음 (2026-12-23에 돌려 봄)
+                     ("윈도우 명령", all("${PLUGIN_ROOT}/" in h[k] and "%" not in h[k] and "||" not in h[k] for h in calls for k in ("command", "commandWindows"))),
+                     ("검수자의 본문", (SKILL / "references" / "reviewer.md").read_text(encoding="utf-8") == body)):
+        n += 1
+        if not ok:
+            bad.append(f"Codex 쪽 파일이 안 맞음: {name}")
+    for f in {f for h in calls for k in ("command", "commandWindows") for f in re.findall(r"PLUGIN_ROOT\}/([\w./-]+)", h[k])}:
+        n += 1
+        if not (ROOT / f).exists():
+            bad.append(f"훅이 없는 파일을 부름: {f}")
+
+    def guard(event):
+        r = subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "hooks" / "guard.py")], input=json.dumps({"turn_id": "1", **event}, ensure_ascii=False), capture_output=True, encoding="utf-8")
+        return r.stdout.strip() if r.returncode == 0 else "훅이 멈춤: " + r.stderr[-200:]
+
+    with tempfile.TemporaryDirectory() as td:
+        text = json.dumps({"rows_count": 3, "row_items": {}}, indent=2)
+        (Path(td) / "그림.json").write_text(text, encoding="utf-8")
+        (Path(td) / "p.json").write_text('{"rows": {}}', encoding="utf-8")
+        change, plus = "@@\n-3\n+4\n", "\n".join("+" + ln for ln in text.splitlines()) + "\n"
+        for name, files, want in (("캔버스 고치기", f"*** Update File: 그림.json\n{change}", True), ("절대 경로", f"*** Update File: {Path(td) / '그림.json'}\n{change}", True), ("새 캔버스를 손으로 쓰기", f"*** Add File: n.json\n{plus}", True),
+                                  ("둘째 파일이 캔버스", f"*** Update File: p.json\n{change}*** Update File: 그림.json\n{change}", True), ("캔버스로 옮기기", f"*** Update File: p.json\n*** Move to: 그림.json\n{change}", True),
+                                  ("패치 쓰기", f"*** Update File: p.json\n{change}", False), ("다른 파일", "*** Add File: a.py\n+x\n", False)):
+            n += 1
+            got = guard({"hook_event_name": "PreToolUse", "cwd": td, "tool_name": "apply_patch", "tool_input": {"command": f"*** Begin Patch\n{files}*** End Patch\n"}})
+            if ('"deny"' in got) != want or got.startswith("훅이 멈춤"):
+                bad.append(f"{name}: {got or '지나감'}")
+        user = {"type": "event_msg", "payload": {"type": "user_message", "message": "그려 줘"}}
+        no, yes = (f"Check list -> a b.check.md: {s}\n  턱" for s in ("NOT FINISHED, say so to the user", "complete"))
+        plain = lambda s: {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "1", "output": s}}  # noqa: E731
+        listed = lambda s: {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "1", "output": [{"type": "input_text", "text": "Script completed"}, {"type": "input_text", "text": s}]}}  # noqa: E731
+        for name, entries, message, want in (("미완성을 숨김", (user, plain(no)), "다 그렸어요!", True), ("묶어 부른 도구", (user, listed(no)), "다 그렸어요!", True), ("미완성이라고 말함", (user, plain(no)), "아직 미완성이에요.", False),
+                                             ("나중에 다 끝냄", (user, plain(no), listed(yes)), "다 그렸어요!", False), ("지난번 그림", (user, plain(no), user), "안녕하세요", False)):
+            n += 1
+            log = Path(td) / "t.jsonl"
+            log.write_text("잘린 줄\n" + "\n".join(json.dumps(e, ensure_ascii=False) for e in entries), encoding="utf-8")
+            got = guard({"hook_event_name": "Stop", "transcript_path": str(log), "stop_hook_active": False, "last_assistant_message": message})
+            if ('"block"' in got) != want or got.startswith("훅이 멈춤"):
+                bad.append(f"{name}: {got or '지나감'}")
+        out = Path(td) / "z.zip"
+        subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "tools" / "chatgpt_zip.py"), str(out)], capture_output=True, check=True)
+        with zipfile.ZipFile(out) as z:
+            names, manifest = z.namelist(), json.loads(z.read(".codex-plugin/plugin.json"))
+            fresh = {f: z.read(f).replace(b"\r\n", b"\n") for f in names}
+        with zipfile.ZipFile(ROOT / "dist" / "aa-craft-chatgpt.zip") as z:
+            given = {f: z.read(f).replace(b"\r\n", b"\n") for f in z.namelist()}
+        for name, ok in (("dist의 ZIP이 옛것 (tools/chatgpt_zip.py로 다시 만들기)", given == fresh), ("훅 없음", "hooks" not in manifest and not any(f.startswith("hooks") for f in names)), ("스킬", all(f"skills/aa-maker/{f}" in names for f in ("SKILL.md", "scripts/aa_tool.py", "references/reviewer.md", "resources/HeadKasen-Web.ttf"))),
+                         ("그 밖의 것 없음", {f.split("/")[0] for f in names} == {".codex-plugin", "LICENSE", "assets", "skills"}), ("크기", out.stat().st_size < 25e6 and len(names) < 500)):
+            n += 1
+            if not ok:
+                bad.append(f"ChatGPT용 ZIP: {name}")
+    return n, bad
+
+
 def test_share():
     """통째로 실은 작품은 모두 다이어리 번호가 있고, 글꼴이 함께 들어 있는가"""
     bad, n = [], 1
@@ -2151,7 +2217,7 @@ def main():
                 ("규칙 먼저·없는 이음", pool.submit(test_gate)), ("코·입 자리", pool.submit(test_face)), ("도트만 맞추기", pool.submit(test_align)), ("맞춤 점 줄이기", pool.submit(test_tidy)), ("머릿결과 끝단", pool.submit(test_strands)),
                 ("모서리·버릇·크기", pool.submit(test_marks)), ("프릴", pool.submit(test_frill)), ("감은 눈", pool.submit(test_shut_eyes)), ("구슬 줄", pool.submit(test_beads)), ("자리 잡기·부위별 그리기", pool.submit(test_place)), ("부위별 규칙표", pool.submit(test_rules_file)),
                 ("건너뛸 수 없는 순서", pool.submit(test_steps)), ("눈 순서", pool.submit(test_eye_steps)), ("턱은 원본의 선 위에", pool.submit(test_jaw_follows_source)), ("머리 순서", pool.submit(test_hair_steps)), ("가슴선 순서", pool.submit(test_bust_steps)), ("읽음 표시", pool.submit(test_read_marks)), ("손 순서", pool.submit(test_hand_steps)), ("선은 기울기부터", pool.submit(test_slopes)),
-                ("물건 표", pool.submit(test_things)), ("획의 방향 묻기", pool.submit(test_line_places)), ("긋지 않은 선", pool.submit(test_left_out)), ("본 안 그대로 저장", pool.submit(test_change)), ("손수정 알아채기", pool.submit(test_seal)), ("플러그인·훅", pool.submit(test_plugin)), ("안티그래비티 플러그인", pool.submit(test_antigravity)), ("워크플로", pool.submit(test_workflow)), ("공유하는 예시", pool.submit(test_share))]
+                ("물건 표", pool.submit(test_things)), ("획의 방향 묻기", pool.submit(test_line_places)), ("긋지 않은 선", pool.submit(test_left_out)), ("본 안 그대로 저장", pool.submit(test_change)), ("손수정 알아채기", pool.submit(test_seal)), ("플러그인·훅", pool.submit(test_plugin)), ("안티그래비티 플러그인", pool.submit(test_antigravity)), ("Codex·ChatGPT 플러그인", pool.submit(test_codex)), ("워크플로", pool.submit(test_workflow)), ("공유하는 예시", pool.submit(test_share))]
         results = []
         for name, call in [("작가 작품 이음새", lambda: test_works(a.update, pool))] + [(k, j.result) for k, j in jobs]:
             try:

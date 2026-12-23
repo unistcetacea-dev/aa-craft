@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """
-Hook of the aa-craft plugin, for Claude Code (hooks/hooks.json) and Antigravity (hooks.json). Reads one event from stdin and
-answers with JSON: `{}` when it has nothing to say, so the program's own permission questions go on as usual.
+Hook of the aa-craft plugin, for Claude Code (hooks/hooks.json), Codex (hooks/codex.json) and Antigravity (hooks.json). Reads one
+event from stdin and answers with JSON: `{}` when it has nothing to say, so the program's own permission questions go on as usual.
 
   PreToolUse (file writing and editing): refuses to write an AA canvas by hand. A canvas holds the rules that were read, the answers and
                             the reviews; `aa_tool.py` also notices a change by its seal, but only afterwards.
   Stop: when the last export of this turn said the AA is not finished and the closing message does not say so, sends it
         back once. The user should never have to find out alone.
 
-The two programs name things differently: Antigravity writes its fields in camelCase, calls the tools write_file and
+The programs name things differently. Codex sends the same events as Claude Code, but writes files with apply_patch, one patch for
+several files, and keeps another conversation log. Antigravity writes its fields in camelCase, calls the tools write_file and
 edit_file, and does not hand over the closing message, which is therefore read from the conversation log.
 """
 import json
@@ -41,6 +42,15 @@ def refuse_write(cwd: str, path: str, new: str) -> str:
             "If the tool refuses something, solve what it says instead of going around it.")
 
 
+def patched_files(patch: str):
+    """The files an apply_patch call writes, each with its part of the patch."""
+    for part in re.split(r"^(?=\*\*\* (?:Add|Update) File: )", patch, flags=re.M)[1:]:
+        head, _, rest = part.partition("\n")
+        yield head.split(": ", 1)[1].strip(), rest
+        for new_name in re.findall(r"^\*\*\* Move to: (.+)$", rest, flags=re.M):
+            yield new_name.strip(), rest
+
+
 def words(content) -> str:
     """The text inside a message or a tool result, whatever its shape."""
     if isinstance(content, str):
@@ -71,6 +81,14 @@ def newest_first(path: str):
 def last_export(path: str) -> str:
     """What the last `canvas export` since the user's last message said: 'complete', 'NOT FINISHED' or ''."""
     for entry in newest_first(path):
+        codex = entry.get("payload")
+        if isinstance(codex, dict):
+            if codex.get("type") == "user_message":
+                return ""  # this turn began here
+            said = EXPORTED.findall(words(codex.get("output"))) if str(codex.get("type")).endswith("_call_output") else []
+            if said:
+                return said[-1]
+            continue
         if entry.get("type") != "user" or entry.get("isMeta"):
             continue
         content = (entry.get("message") or {}).get("content")
@@ -102,10 +120,11 @@ UNTOLD = ("The check list of the AA you exported says it is not finished, and yo
           "Say in the user's language that it is unfinished and which steps are missing, or finish them.")
 
 
-def claude_code(event: dict) -> dict:
+def claude_code_or_codex(event: dict) -> dict:
     what = event.get("tool_input") or {}
     if event.get("hook_event_name") == "PreToolUse":
-        why = refuse_write(event.get("cwd") or "", str(what.get("file_path") or ""), str(what.get("content") or ""))
+        files = patched_files(str(what.get("command") or "")) if event.get("tool_name") == "apply_patch" else [(str(what.get("file_path") or ""), str(what.get("content") or ""))]
+        why = next(filter(None, (refuse_write(event.get("cwd") or "", path, new) for path, new in files)), "")
         if why:
             return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}
     elif event.get("hook_event_name") == "Stop" and not event.get("stop_hook_active"):
@@ -132,7 +151,7 @@ def main():
         event = json.loads(sys.stdin.read())
     except ValueError:
         event = {}
-    print(json.dumps(antigravity(event) if "hookEventName" in event else claude_code(event)))
+    print(json.dumps(antigravity(event) if "hookEventName" in event else claude_code_or_codex(event)))
 
 
 if __name__ == "__main__":
