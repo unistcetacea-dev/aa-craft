@@ -54,7 +54,7 @@ Never place two halfwidth spaces (`  `) together and never use Unicode thin spac
   - **Golden 11-dot vertical pillar**: `ｉ|i` (`4+4+3 = 11d`) or `i|!` (`3+4+4 = 11d`) matches `　` (`11d`) 1:1 across rows.
 <!-- /part -->
 
-<!-- part: hair, body, bust, ear, ornament -->
+<!-- part: line -->
 ### 1.3 Which Group For Which Slope (`한 줄에 몇 도트 가는 선인가`)
 Measured in `300` works of the diary where the same group stands row under row, and checked against a public collection of diagonals from `1` to `75` dots. **A group has one step of its own.** Repeated at another slope it makes stairs, even when every piece lies on the source line. `aa_tool.py strand "x,row x,row" --part <part>` reads the slope and lists the groups; the data is `resources/diary_slopes.json`.
 
@@ -75,7 +75,7 @@ Measured in `300` works of the diary where the same group stands row under row, 
 | over `60` | `_　 -=ﾆ￣` (`63d`) `_　-=ﾆ￣￣` (`74d`) `_ -=ﾆ￣￣￣` (`84d`) `＿＿_ -=ﾆ￣￣` (`100d`) | `￣￣ﾆ=- _` (`68d`) `￣￣ﾆ=-　_` (`74d`) `￣￣￣ﾆ=-　_` (`90d`) |
 
 - **A long shallow line takes one group from this table per row, and the rows overlap by about `12d` (`띠는 12도트 겹치기`)**: the upper `_` starts before the lower `￣` ends. `[LAP]`: slide, do not swap.
-- `_､ ''｀` `_､＜⌒` `､丶｀` and `⌒＞` `⌒〕iト` `)>｡` bulge upwards; `_ -=ﾆ￣` and `￣ﾆ=- _` are straight and swell in the middle: ribbons, limbs, hems.
+- `_､ ''｀` `_､＜⌒` `､丶｀` and `⌒＞` `⌒〕iト` `)>｡` bulge upwards, so they never close a bottom; `_ -=ﾆ￣` and `￣ﾆ=- _` are straight and swell in the middle: ribbons, limbs, hems.
 - Hardly used (under `8` works): `__ア` `.ｨi「⌒` `_ -ﾆ￣` `⌒)ｈ､`. Take one only when nothing else of that slope fits.
 - **Faint, down to the left at `3–6d` a row**: `_` and `｀` in turns, one mark per row, between two solid ends (`옅은 선`).
 - **Not a line when repeated**: `_／`, `／￣`, `￣￣-_`. One of `309` works does it. Row under row it is a staircase.
@@ -102,10 +102,8 @@ Reference collections list every theoretically alignable character from `1dot` t
   - Vary the slope row by row on the way up the outer side (`／` → `ノ` → `/` → `)` or `|`); two or more equal `／` ending in a `|` wall is what makes the octagon.
   - Side-apex curve softeners: **`√`** (`16d`, `-4d/row`), **`′`** (`16d`), **`叭`** (`16d`), **`八`** (`16d`), **`人`** (`16d`), **`)>｡`** (`20d`).
 <!-- /part -->
-<!-- part: hair, body -->
+<!-- part: line -->
 - **Other small arcs** (the main ones: `얕은 호와 그릇`): `''^~￣` (`36d`) for brows, hems and folds; `｀^''冖''^´` (`58d`), `´^''冖冖''^｀` (`74d`), `/( _-‐…‐-ミ` (ahoge), `｀¨´` (`24d`, compact bottom closure).
-- **Curve softener `八` ("God-tier glyph")**: Break stiff straight-line transitions (`/`, `|`, `＼` snapping every row = `직선빌런`) by inserting **`八`** at joints, hair splits, shoulders, and cheeks.
-- **Slope transition `ｉ`**: When a steep `/` (`-8d/row`) transitions into vertical `|`, place fullwidth **`ｉ`** at the inflection row (`/` → `ｉ` → `|`); its detached top dot creates an optical curve.
 <!-- /part -->
 <!-- part: tone -->
 - **Dark-tone diagonal border `V/`**: Soft strokes (`‘,`, `'，`) vanish next to dense `:i:i:` or `ﾆニ` tones; border dense tones with crisp **`V/`** (multi-row only; for a single isolated row use `‘i,` instead of lone `V/`).
@@ -118,6 +116,34 @@ Reference collections list every theoretically alignable character from `1dot` t
 - **Avoid high-ego standalone katakana/kanji (`ﾔ`, `キ`, `ﾘ`, `《`, `マ`, `寸ﾑマ厶`, `ア`)** unless tightly fused in specialized props.
 - **Never mix dot-lines, kanji-lines, and straight bars in one messy span** (e.g., `_,,,,,,,､--―''''''"ﾞﾞ＾`, `／ヽ---‐‐‐==￢`, `_､＜` directly above `¨´`, `^'T''─-`).
 - **Mismatched cross-font glyphs**: Never use `T`, `Y`, `y`, `ｷ`, `ｼ`, `ﾜ`, `∥`, or `ⓐ`–`ⓩ`.
+
+### 2.3 Where The Next Stroke Goes (`이음 자리 표`)
+<!-- part: line -->
+- **Where the next stroke goes** (`268` diary works; X of the lower glyph minus X of the upper one):
+
+  | upper | lower and offset |
+  |---|---|
+  | `\|` | `八` `-8`, `/` `-7`, `乂` `-1` |
+  | `八` | `＼` `+17`, `/` `-9`, `／` `-17` |
+  | `人` | `＼` `+17` |
+  | `/` | `\|` `-1`, `／` `-17` |
+  | `／` | `/` `-9`, `\|` `-3` |
+  | `ﾉ` | `／` `-18`; never `/` |
+  | `＼` | `\|` `+15` |
+  | `‘,` | `\|` `+8` |
+  | `` `､ `` | `＼` `+13` |
+
+  The most useful one is the split: a vertical lock ends in `八` at `-8`, then goes on as `＼` or `/`, or both. About half of the `八` in the diary simply end there as a tip.
+- **Where the next gentle curve goes** (`268` diary works; gap in dots between the end of the upper group and the start of the lower one on the side the line runs to, `-` = overlap):
+
+  | runs to | upper → lower and gap |
+  |---|---|
+  | lower left | `_､ ''｀` → itself `+3`, `／` `-3`; `､丶｀` → itself `-2`, `／` `-4`; `,,. 　　''^｀` → itself `-2`; `／` → `､丶｀` `0`, `__,,.､vヽ`` `-2`, `_､ ''｀` `-3` |
+  | lower right | `｀`～､、` → itself `0`, `＼` `+5`; `´"''～　,,` → itself `0`, `＼` `0`; `￣＼` → `＼` `+1`; `⌒)iｯ｡,` → itself `-6`; `＼` → `｀`～､、` `-1` |
+  | bands | `_ -=ﾆ￣` → itself `-15`; `￣ﾆ=- _` → itself `-14`; `_､＜⌒` overlaps itself by `11` |
+
+  In one line: a gentle curve starts where the row above ended, within `0–5d`; only bands overlap by `11–15d`.
+<!-- /part -->
 
 ---
 
@@ -195,49 +221,25 @@ Fix the lid line first, then decide these separately.
 
 ---
 
-## 4. Hair, Frills, Hands & Tones
+## 4. What Repeats, Hair, Hands & Tones
 
-<!-- part: hair -->
-- **Hair Tips & Long Hair**:
-  - Give skull volume (`_､＜⌒￣￣`). Never close hair tips bluntly with `{_/`, `<／`, or `〉` ("mop/square hair"). End with sharp trailing strokes: **`ﾉ|_/`, `/|`, `|′`, `ﾉ′`, `八`, `＼/`, `＿彡` + `｀¨7`**.
-  - **Mid-strand break & restart (`새로 시작하는 사기`)**, a remedy for long strands that run side by side like a track, no rule that lines must keep apart (the two edges of one lock may stand close): in long white/light hair, stop an inner strand mid-way and start a new strand slightly spaced apart (never glued as `／|`) so locks breathe instead of clumping into railroad tracks.
-  - **Where the next stroke goes** (`268` diary works; X of the lower glyph minus X of the upper one):
-
-    | upper | lower and offset |
-    |---|---|
-    | `\|` | `八` `-8`, `/` `-7`, `乂` `-1` |
-    | `八` | `＼` `+17`, `/` `-9`, `／` `-17` |
-    | `人` | `＼` `+17` |
-    | `/` | `\|` `-1`, `／` `-17` |
-    | `／` | `/` `-9`, `\|` `-3` |
-    | `ﾉ` | `／` `-18`; never `/` |
-    | `＼` | `\|` `+15` |
-    | `‘,` | `\|` `+8` |
-    | `` `､ `` | `＼` `+13` |
-
-    The most useful one is the split: a vertical lock ends in `八` at `-8`, then goes on as `＼` or `/`, or both. About half of the `八` in the diary simply end there as a tip.
-  - **Where the next gentle curve goes** (`268` diary works; gap in dots between the end of the upper group and the start of the lower one on the side the line runs to, `-` = overlap):
-
-    | runs to | upper → lower and gap |
-    |---|---|
-    | lower left | `_､ ''｀` → itself `+3`, `／` `-3`; `､丶｀` → itself `-2`, `／` `-4`; `,,. 　　''^｀` → itself `-2`; `／` → `､丶｀` `0`, `__,,.､vヽ`` `-2`, `_､ ''｀` `-3` |
-    | lower right | `｀`～､、` → itself `0`, `＼` `+5`; `´"''～　,,` → itself `0`, `＼` `0`; `￣＼` → `＼` `+1`; `⌒)iｯ｡,` → itself `-6`; `＼` → `｀`～､、` `-1` |
-    | bands | `_ -=ﾆ￣` → itself `-15`; `￣ﾆ=- _` → itself `-14`; `_､＜⌒` overlaps itself by `11` |
-
-    In one line: a gentle curve starts where the row above ended, within `0–5d`; only bands overlap by `11–15d`.
-  - **Tips the diary uses** (share of works with at least one): `八` `99%`, `＿_／` `85%`, `乂` `81%`, `＿_彡` `57%`, `人` `54%`, `乂_` `41%`, `＼＿_丿` `24%`. A work has about `12` tip glyphs, so close many locks, not only the last one.
+### 4.1 Things That Repeat Go By Their Size (`크기대로: 외곽 → 중간 → 단위`)
+<!-- part: hair, ear, body, ornament -->
+- **One rule for frills, braids, fur, chains and beads (`되풀이되는 것은 크기대로`)**: they differ in shape, not in method. The only question is how far to simplify, so count on the source how many rows one wave, lobe or tuft takes.
+  - **Large**: no pattern. Draw its outline like any other line, each lobe as long and as wide as it is there.
+  - **Middle**: the same outline with the lobes made even, or one unit that changes a little from row to row. The hardest stage.
+  - **One row and less**: one small closed unit, the same in every row at one constant step, its foot at the head of the next.
+  - A thing that tapers passes through all three. A unit laid over a large thing looks poorer than its plain outline; a small one traced curve by curve crumples like paper.
 <!-- /part -->
-<!-- part: ornament, ear, body -->
-- **Thin Tapering Things (ears, thorn crowns, belts)**: use a band whose bars change height inside the row: `_ -=ﾆ￣` rises, `￣ﾆ=-　_` falls (in `71%` and `59%` of diary works). Falling above, rising below gives a closed pointed ear: `{￣￣ﾆ=-　_` over `乂__　_ -=ﾆ￣`. Spikes sit on the band as `￢￢`, `/|`, not beside it as loose `'ｰ-＞`.
+<!-- part: hair, ornament -->
+- **A braid goes by its size (`땋은 머리는 크기대로`)**: **large from two rows a lobe**: both edges with their pinches, and the crossing line from the pinch on one side to the next one on the other. **Middle about one and a half.** **Units** of the diary: falling right `＼八┐` (`+16d`), `くリ┐` (`+17d`), `┌L]` (`+9d`); upright `}り`, `{り|`, `)}{(`; falling left `厂L/ノ` (`-11d`), `┌L[リ` (`-13d`), `fリ┘` (`-14d`); a chain is `8` in every row. No `)` or `ノ` thrown at the side of every lobe: the sides are slanting lines, so draw their slope. `/ / /` side by side still reads as a rope.
 <!-- /part -->
-<!-- part: ornament, ear -->
-- **Small Props: One Readable Sign, Attached** (candidate C17, four works by the artist so far): turn the prop into one sign the reader knows at `1x`, at its own size in the picture. Bow `((⌒]||[⌒))` over `¨¨||[¨¨`; round earring `Ｙ⌒Ｙ` over `ﾉ(り`; beads `8`; star `☆`; heart straw `/⌒ Ｙ` over `((⌒ }}`; thin rod `_-_ｱ` repeated at about `-11d`. When it is too small to read, use fewer and bigger ones: three drop earrings become two, `∧` over `乂`, hung from `r` hooks; fingertips get a cornered cap, `┌r` or `｢｢`, joined to the finger's own side line, never a `⌒` floating a row above; two bracelets close as `乂__ )X(＿__彡` with `冖＾冖` spikes under them.
-<!-- /part -->
-<!-- part: hair -->
-- **Twin-Drills / Roll Hair** (candidate C03, one picture so far): stack closed tiers that shrink downward instead of tracing each highlight: outer tail line → open rim (`／￣ ⌒)` over `(　ノ`) → closed cup `＼＿＿_ノ` → smaller cup `＼＿ノ` → tip `ノ` / `_／`. Every tier closes both sides; mirror the order, not the exact glyphs, on the other side. `＜ ＞` stacks read as arrows.
-<!-- /part -->
-<!-- part: ornament -->
-- **Ribbon Bow (`4` rows)** (candidate C04, one picture so far): `／￣＼ ／￣＼` / `〈＿＿_(_)_＿＿〉` / `／ ／＼ ＼` / `＼_／ ＼_／`.
+<!-- part: hair, ear, body, ornament -->
+- **Fur (`털`)**: draw it as a layer of its own (`body:fur`, `ornament:fur`).
+  - **Large**: clump by clump. The edge moves in and out and changes its closing mark almost every row (`乂` `)` `く` `}` `ノ`). Tufts two or three rows high jut out `20–45d` and are cut back sharply: `＼＿彡`, `一=彡`, `´^''=一` (work 371, an animal with the tone up to the edge). White fur stays blank inside, with a few short curves at most. Worn over an arm, it stands wider than the arm.
+  - **Middle** (candidate C29): `}(` in three rows running (work 182).
+  - **Unit**, `23–31d` wide (work 77): straight down `爻x{` or `爻x}{` in one column; falling left `x爻Ｙ⌒` (`-11d` to `-17d`); falling right `⌒爻うぅx､` (about `+38d`).
+  - The kind of fur (white trim, animal, spiky) only decides what the outline looks like. `爻` is a matter of size, not of colour.
 <!-- /part -->
 <!-- part: ornament, body -->
 - **Frills and lace (`프릴`): repeat one small closed shape, do not trace.** Copied curve by curve, a frill crumples like paper. Look at the source for its height, width and direction, then turn it off. Draw the frill as a layer of its own (`--part ornament:frill` or `body:frill`), whole edge in one patch. Its height in rows decides the way (in brackets where the next row stands):
@@ -251,6 +253,26 @@ Fix the lid line first, then decide these separately.
   - Straight pieces alone do not read as a frill once it is `1.5` rows high: set the edge with a run of `√` if that helps, then put arcs on it.
   - **Where frills of different sizes meet** it gets hard: keep one unit as long as the size allows, and change it where a ribbon, an arm or a fold covers the place.
   - The shape may leave the source here: what looks pretty at `1x` wins. In a clump of ribbons and lace close every piece, but do not keep every curve.
+<!-- /part -->
+
+### 4.2 Hair, Ornaments, Hands & Tones
+<!-- part: hair -->
+- **Hair Tips & Long Hair**:
+  - Give skull volume (`_､＜⌒￣￣`). Never close hair tips bluntly with `{_/`, `<／`, or `〉` ("mop/square hair"). End with sharp trailing strokes: **`ﾉ|_/`, `/|`, `|′`, `ﾉ′`, `八`, `＼/`, `＿彡` + `｀¨7`**.
+  - **Mid-strand break & restart (`새로 시작하는 사기`)**, a remedy for long strands that run side by side like a track, no rule that lines must keep apart (the two edges of one lock may stand close): in long white/light hair, stop an inner strand mid-way and start a new strand slightly spaced apart (never glued as `／|`) so locks breathe instead of clumping into railroad tracks.
+  - **Tips the diary uses** (share of works with at least one): `八` `99%`, `＿_／` `85%`, `乂` `81%`, `＿_彡` `57%`, `人` `54%`, `乂_` `41%`, `＼＿_丿` `24%`. A work has about `12` tip glyphs, so close many locks, not only the last one.
+<!-- /part -->
+<!-- part: ornament, ear, body -->
+- **Thin Tapering Things (ears, thorn crowns, belts)**: use a band whose bars change height inside the row: `_ -=ﾆ￣` rises, `￣ﾆ=-　_` falls (in `71%` and `59%` of diary works). Falling above, rising below gives a closed pointed ear: `{￣￣ﾆ=-　_` over `乂__　_ -=ﾆ￣`. Spikes sit on the band as `￢￢`, `/|`, not beside it as loose `'ｰ-＞`.
+<!-- /part -->
+<!-- part: ornament, ear -->
+- **Small Props: One Readable Sign, Attached** (candidate C17, four works by the artist so far): turn the prop into one sign the reader knows at `1x`, at its own size in the picture. Bow `((⌒]||[⌒))` over `¨¨||[¨¨`; round earring `Ｙ⌒Ｙ` over `ﾉ(り`; beads `8`; star `☆`; heart straw `/⌒ Ｙ` over `((⌒ }}`; thin rod `_-_ｱ` repeated at about `-11d`. When it is too small to read, use fewer and bigger ones: three drop earrings become two, `∧` over `乂`, hung from `r` hooks; fingertips get a cornered cap, `┌r` or `｢｢`, joined to the finger's own side line, never a `⌒` floating a row above; two bracelets close as `乂__ )X(＿__彡` with `冖＾冖` spikes under them.
+<!-- /part -->
+<!-- part: hair -->
+- **Twin-Drills / Roll Hair** (`롤머리`, candidate C03, one picture so far; `테라진 1 #71–76`): smooth closed loops without rigid 45° corners. Stack closed tiers that shrink downward instead of tracing each highlight: outer tail line → open rim (`／￣ ⌒)` over `(　ノ`) → closed cup `＼＿＿_ノ` → smaller cup `＼＿ノ` → tip `ノ` / `_／`. Every tier closes both sides; mirror the order, not the exact glyphs, on the other side. `＜ ＞` stacks read as arrows.
+<!-- /part -->
+<!-- part: ornament -->
+- **Ribbon Bow (`4` rows)** (candidate C04, one picture so far): `／￣＼ ／￣＼` / `〈＿＿_(_)_＿＿〉` / `／ ／＼ ＼` / `＼_／ ＼_／`.
 <!-- /part -->
 <!-- part: ornament, body -->
 - **Small angular pieces**: **`_､rf〔`** and the corners **`厂`**, **`┐`**, **`┘`**, **`└`**, **`く`**, **`〉`**, **`〈`**, **`) (`** for horn plates, ribbon knots, and pleated cuffs.

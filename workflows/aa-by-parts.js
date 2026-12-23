@@ -1,7 +1,7 @@
 export const meta = {
   name: 'aa-by-parts',
   description: '눈까지 그린 캔버스에서 나머지 선화를 부위마다 새 도우미가 그리고, 그리지 않은 쪽이 검수합니다',
-  whenToUse: 'Only when the user asks for the workflow. The canvas is framed and its eyes are drawn and reviewed; every other part of the line-art is still open. args: {tool, dir, source, canvas, python, until, from, notes}',
+  whenToUse: 'Only when the user asks for the workflow. The canvas is framed and its eyes are drawn and reviewed; every other part of the line-art is still open. args: {tool, dir, source, canvas, python, until, from, notes, big}',
   phases: [
     { title: '계획', detail: '무엇을 갈라 보여야 하는지 물건 표로 정하고, 그림을 이루는 긴 선과 맞물리는 자리를 적음' },
     { title: '얼굴', detail: '턱, 코와 입' },
@@ -14,13 +14,14 @@ export const meta = {
 
 // tool: aa_tool.py의 전체 경로, dir: 작업 폴더의 전체 경로 (둘은 꼭 필요)
 // source: 원본 그림 (dir 안의 이름, 없으면 framed/color.png만 봄), canvas: 캔버스 이름, python: 파이썬을 부르는 말
-// until / from: 한 단계까지만 하고 멈추거나 그 단계부터 이어서 함. 이어 할 때는 앞에서 돌려받은 notes를 함께 줌
+// until / from: 한 단계까지만 하고 멈추거나 그 단계부터 이어서 함. 이어 할 때는 앞에서 돌려받은 notes와 big을 함께 줌
+// big: 모자나 날개처럼 커서 따로 한 명이 그릴 장식 (계획이 정함)
 const given = typeof args === 'string' ? JSON.parse(args) : args || {}
-if (!given.tool || !given.dir) return { stopped: 'args', needs: 'tool: full path of aa_tool.py, dir: full path of the folder that holds the canvas and framed/. Optional: source, canvas (stage1.json), python (python), until, from, notes' }
+if (!given.tool || !given.dir) return { stopped: 'args', needs: 'tool: full path of aa_tool.py, dir: full path of the folder that holds the canvas and framed/. Optional: source, canvas (stage1.json), python (python), until, from, notes, big' }
 const T = (given.python || 'python') + ' -X utf8 "' + given.tool + '"'
 const DIR = given.dir
 const CV = given.canvas || 'stage1.json'
-const ORDER = meta.phases.map(p => p.title)
+const ORDER = ['계획', '얼굴', '머리', '옷', '장식', '전체 확인'] // meta.phases와 같게: 본문에서는 meta를 읽을 수 없음
 for (const k of ['until', 'from']) if (given[k] && !ORDER.includes(given[k])) return { stopped: 'args', needs: k + ' is one of ' + ORDER.join(', ') }
 const doing = name => ORDER.indexOf(name) >= (given.from ? ORDER.indexOf(given.from) : 0) && ORDER.indexOf(name) <= (given.until ? ORDER.indexOf(given.until) : ORDER.length)
 
@@ -40,18 +41,18 @@ const COMMON = [
   '- Change the canvas through the tool only (`canvas set --part ... --patch-json`, `canvas clear`, `canvas tidy --save`). Never edit it yourself and never write a script that places a whole part.',
   '- Write files in this folder only. Everything outside it is read-only for you.',
   '- Do not look for older attempts at this picture or for somebody else\'s AA of it: every line comes from the source.',
-  '- Do not load the aa-maker skill. What you need is printed by `rules <part>`.',
+  '- Do not load the aa-maker skill. What you need is printed by `rules line` (how any line is drawn) and `rules <part>`.',
   '- Keep every command under about a minute. Do not run `canvas export` unless your job below says so.',
 ].join('\n')
 
 const DRAW = [
   'How to draw a part:',
   '1. Read plan.md. Look at framed/color.png without any grid first: what is it, how does it sit or hang? Then at the whole canvas so far.',
-  '2. Run `rules <part> --file ' + CV + '` (with `--sheet tmp/forms.png` where the part has forms) and read all of it; if the shell cuts it off, write it to tmp/ and Read it in pieces. Then hand in its read marks with `--marks`. Never filter the print or search it for the marks alone.',
+  '2. For hair, ear, ornament, body, bust and hands first run `rules line --file ' + CV + '`: how a line is drawn, the same in every part. The helper before you read it, you did not. Then run `rules <part> --file ' + CV + '` (with `--sheet tmp/forms.png` where the part has forms) and read all of it; if the shell cuts it off, write it to tmp/ and Read it in pieces. Then hand in its read marks with `--marks`. Never filter the print or search it for the marks alone.',
   '3. List the long lines of the part before any glyph: for each one its two ends and its bends on the source, in dots and rows. Give them to `strand "x,row x,row ..." --part <part>`: it says for every stretch how many dots the line crosses in a row and which groups have that step. A group keeps to its own step; at any other slope it makes stairs, however close each piece lies to the source.',
   '4. Then choose the mark for each stretch from those that draw this slope, by eye and by what stands beside it. No list is a ranking. One mark for as long as the slope stays the same. Look at the plan of `strand` with `canvas zoom --try` before you take it over.',
   '5. A form that neither `rules` nor `strand` nor `parts` shows: look for how the diary pieces draw such a thing, do not invent one.',
-  '6. For a part with numbered steps: `pick`, then `canvas zoom --try` with a patch or variants, choose at real size, then `canvas set --part`, then `done` twice (the second time with your answers).',
+  '6. Every part but the ear has numbered steps: `pick` where the part has forms, then `canvas zoom --try` with a patch or variants, choose at real size, then `canvas set --part`, then `done` twice (the second time with your answers).',
   '7. Clear every [STAIRS], [1DOT], [SLIDE], [BLIP] and [JOIN] of your part, and look at every [SOURCE], or know why one stays.',
   '8. Ask what is missing: `left --file ' + CV + ' --part <part>`. Draw every line a viewer needs (an outline, the crease under an arm, the side of a body, a fold that shapes the cloth, strands inside the hair) and give a reason for the others with `--leave "<number>=><why>"`; background goes as a whole place, `--leave "0..20:500..620=><why>"`.',
   '9. At the end look at the WHOLE picture at real size next to the source, not only at your part: does each thing read as what it is? Do your lines end where the neighbouring part will take over? Fix what does not.',
@@ -69,7 +70,8 @@ const STANDARDS = [
   { id: 'angles', say: 'No ＞ or ＜ (nor < >) as a hair line, and none as the outer corner of hair, a bow, a petal or a sleeve. They belong to the chin tip; wide curves such as _､＜⌒ are fine. Where an outline juts out, ／ stands right above ＼ so that the two meet, or it turns with |, 〈 〉, ), } or 八.' },
   { id: 'barbed', say: "~''＜_ only where nothing else fits, and no -‐''." },
   { id: 'no_join', say: 'Halfwidth ﾉ goes on into ／, not into /. 八 and / do join.' },
-  { id: 'braid', say: 'A braid goes by its size. Two rows and more for one lobe: draw it by its outline like any other hair, both edges with their pinches and the crossing line, no pattern. About one and a half: the same with even lobes. One row and less: one closed unit repeated at one constant step.' },
+  { id: 'size', say: 'What repeats goes by its size: braids, curls, frills, fur, chains. Large (two rows and more for one lobe): its outline like any other line, each lobe as long and wide as it is there, no pattern. Shrinking: the same with even lobes. One row and less: one closed unit repeated at one constant step.' },
+  { id: 'alive', say: 'Bare skin, the jaw and the bustline are lines that have to live: they run from end to end in the shape the source gives them.' },
   { id: 'mouth', say: 'On two-row eyes the mouth is two light corners and nothing between: ‘　’ is the soft, slightly open mouth. ´　｀ looks sulky. An undecided mouth is the prettier one.' },
   { id: 'things', say: 'Each thing has a definite form and can be told apart by eye at real size; two things that touch or run side by side do not use the same mark in the same lean.' },
 ]
@@ -163,9 +165,9 @@ async function fix(phaseName, label, parts, fixes, copyName) {
 }
 
 const spent = {}, reviews = {}, open = []
-let last = budget.spent(), plan = null
+let last = budget.spent(), plan = null, big = given.big || []
 const mark = name => { const s = budget.spent(); spent[name] = s - last; last = s }
-const stop = (at, why) => ({ stopped: at, why, notes, reviews, open, spent })
+const stop = (at, why) => ({ stopped: at, why, notes, big, reviews, open, spent })
 
 if (doing('계획')) {
   phase('계획')
@@ -184,17 +186,18 @@ if (doing('계획')) {
     'Describe shapes and slopes, not glyphs. If the bustline or the hands cannot be seen in the picture, run `skip bust --file ' + CV + ' --at "r0..r1:x0..x1" --why ...` / `skip hands ...` with the place where they would be; the first call shows which lines the source has there, the second one skips. Do not skip what is visible, and name in the plan the side of the body and the crease under the arm when the source shows them.',
   ].join('\n\n'), {
     phase: '계획', label: '계획 세우기',
-    schema: { type: 'object', properties: { written: { type: 'boolean' }, summary: { type: 'string' }, skipped: { type: 'array', items: { type: 'string' } } }, required: ['written', 'summary', 'skipped'] },
+    schema: { type: 'object', properties: { written: { type: 'boolean' }, summary: { type: 'string' }, skipped: { type: 'array', items: { type: 'string' } }, big: { type: 'array', items: { type: 'string' }, description: 'Ornaments so large that they shape the outline of the whole picture (a hat, wings, big horns), one or two words each, at most two; empty when there are none. Each gets a helper of its own' } }, required: ['written', 'summary', 'skipped', 'big'] },
   })
   mark('계획')
   if (!plan || !plan.written) return stop('계획', plan && plan.summary)
+  big = plan.big.slice(0, 2)
 }
 
 if (doing('얼굴')) {
   phase('얼굴')
   const face = await draw('얼굴', '얼굴 그리기', 'the jaw, then nose and mouth. Parts `jaw` and `mouth`, in this order, each with its own `rules`. Jaw and face outline matter most after the eyes; they may leave the source a little when that keeps the same person. Copy name: face.')
   if (!face || !face.finished) return stop('얼굴', 'not finished')
-  reviews.face = await review('얼굴', '얼굴 검수', 'Review the jaw and the nose and mouth together with the eyes. Is it the same person as in the picture? Read `rules jaw` and `rules mouth`, then record your verdicts on the jaw with `review jaw --file ' + CV + ' --by aa-reviewer`; the mouth has no numbered steps, so judge it by eye and by `face --file ' + CV + '`.')
+  reviews.face = await review('얼굴', '얼굴 검수', 'Review the jaw and the nose and mouth together with the eyes. Is it the same person as in the picture? Read `rules jaw` and `rules mouth`, then record your verdicts on the jaw with `review jaw --file ' + CV + ' --by aa-reviewer`; on the mouth with `review mouth` in the same way; `face --file ' + CV + '` shows its place.')
   if (reviews.face && reviews.face.fixes.length) await fix('얼굴', '얼굴 고치기', 'jaw, mouth', reviews.face.fixes, 'face2')
   mark('얼굴')
 }
@@ -203,7 +206,7 @@ if (doing('머리')) {
   phase('머리')
   const hair = await draw('머리', '머리 그리기', 'all of the hair, braids included, as part `hair` (first patch: the whole hair). Hair is strands, not two edges around a blank: inside every mass run a few that start and end in different rows; `done hair` waits until the lines that `left` names are drawn or explained. Copy name: hair.')
   if (!hair || !hair.finished) return stop('머리', 'not finished')
-  reviews.hair = await review('머리', '머리 검수', 'Review the hair. Read `rules hair`, then record your verdicts with `review hair --file ' + CV + ' --by aa-reviewer`. Clothes and ornaments are not drawn yet, so their absence is no fault.')
+  reviews.hair = await review('머리', '머리 검수', 'Review the hair. Read `rules line` and `rules hair`, then record your verdicts with `review hair --file ' + CV + ' --by aa-reviewer`. Clothes and ornaments are not drawn yet, so their absence is no fault.')
   if (reviews.hair && reviews.hair.fixes.length) await fix('머리', '머리 고치기', 'hair', reviews.hair.fixes, 'hair2')
   mark('머리')
 }
@@ -217,7 +220,9 @@ if (doing('옷')) {
 
 if (doing('장식')) {
   phase('장식')
-  const orn = await draw('장식', '장식 그리기', 'ears (part `ear`) and all ornaments: hair ornaments, bows, pins, jewellery, tassels (parts `ornament:<name>`). When a line of the hair or the clothes runs through the place of an ornament that lies in front of it, take that piece away from the hair or clothes layer by the tool, so that the line stops at the edge. Copy name: ornament.')
+  const YIELD = 'When a line of the hair or the clothes runs through the place of an ornament that lies in front of it, take that piece away from the hair or clothes layer by the tool, so that the line stops at the edge.'
+  for (const [i, thing] of big.entries()) await draw('장식', '큰 장식: ' + thing, 'only this one thing: ' + thing + ' (part `ornament`, with a layer name of its own). It is large and shapes the outline of the whole picture, so its long edges come first, each from end to end, then where it rests on the hair or the body, then what lies on it. All other ornaments belong to the next helper. ' + YIELD + ' Copy name: big' + (i + 1) + '.')
+  const orn = await draw('장식', '장식 그리기', 'ears (part `ear`) and all ornaments' + (big.length ? ' except what already stands (' + big.join(', ') + ')' : '') + ': hair ornaments, bows, pins, jewellery, tassels (parts `ornament:<name>`). ' + YIELD + ' Copy name: ornament.')
   if (!orn) return stop('장식', 'no answer')
   mark('장식')
 }
@@ -243,7 +248,7 @@ if (doing('전체 확인')) {
 }
 
 return {
-  plan: plan && plan.summary, skipped: plan && plan.skipped, notes, reviews, open, spent,
-  next: given.until && given.until !== ORDER[ORDER.length - 1] ? 'Show the user the picture so far. To go on: from = the phase after ' + given.until + ', with these notes.'
+  plan: plan && plan.summary, skipped: plan && plan.skipped, big, notes, reviews, open, spent,
+  next: given.until && given.until !== ORDER[ORDER.length - 1] ? 'Show the user the picture so far. To go on: from = the phase after ' + given.until + ', with these notes and big.'
     : 'Look at the picture yourself, run `canvas export`, and hand the user the AA with its check list, the open findings and what the helpers were not sure about.',
 }

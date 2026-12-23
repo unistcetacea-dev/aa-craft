@@ -1,6 +1,6 @@
 {
   "name": "aa-craft",
-  "version": "0.8.3",
+  "version": "0.9.0",
   "description": "Draws and checks East Asian line-art ASCII art (Shift-JIS, 2ch / Yaruo / TunaGround) from a picture, in the HeadKasen font. Needs Python 3.9+ and Pillow.",
   "author": {
     "name": "Terazine AA Craft"

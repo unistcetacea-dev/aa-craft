@@ -10,7 +10,7 @@ This reference collects what makes finished works read well, one whole diary wor
 - **What makes it beautiful**:
   - Staggered 2-line eyes (`jI斗f㍉` / `込vrツ` on left, `,ｨ灯` / `vり` 1 row higher on right) without tilting the torso axis.
   - Generous white breathing room inside silver/white hair — zero mechanical parallel railroad lines; sharp hair undersides (`｀^''冖''^`, `＼＿_丿` + `八'冖''^`, `乂＿＿＿彡`).
-  - Crisp separation between bare skin, `ﾆ/ニ`-toned off-shoulder top, and unshaded white fur coat (`＿彡.＾⌒乂＿`, `ノ⌒ｱ＼`, omitting noisy `爻` fills).
+  - Crisp separation between bare skin, `ﾆ/ニ`-toned off-shoulder top, and unshaded white fur coat (`＿彡.＾⌒乂＿`, `ノ⌒ｱ＼`, large enough for its outline, so no `爻` units).
 
 ### Note B: 4-Side Closure, `ｉ` Curve Trick & `V/` Dark-Tone Border
 - **What makes it beautiful**:

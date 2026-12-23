@@ -3094,6 +3094,7 @@ def assemble_canvas_rows(f_hk, f_msp, state: dict) -> tuple[list[str], list[str]
 # --- Reading the rules before drawing a part, and staying inside the artist's vocabulary ---------------------------
 
 PARTS = ("eyes", "jaw", "mouth", "hair", "ear", "hands", "body", "bust", "ornament", "tone")
+LINE_PARTS = ("hair", "ear", "ornament", "body", "bust", "hands")  # drawn with the shared rules of `rules line`, read once for all of them
 TONE_FILL = re.compile(r"(?:[:;.][iｉ]|[iｉ][:;.]){2,}|(?:[.:;][ 　]?){4,}|:::|[ﾆニ]{2,}")  # shading; the bars of `_ -=ﾆ￣` are lines
 RULES_HOURS = 2  # after this long the rules are read again: a long session forgets them
 READ_STRETCH = 3000  # signs of printed rules that one read mark stands for
@@ -3123,6 +3124,15 @@ def rules_problem(state: dict, part: str) -> str:
         return "its rules have changed since they were read"
     if now["at"] - seen["at"] > RULES_HOURS * 3600:
         return f"its rules were read more than {RULES_HOURS} hours ago"
+    return ""
+
+
+def rules_shut(state: dict, part: str, file: str) -> str:
+    """Why this part may not be drawn yet and what to run; the chapter that all lines share comes before the part."""
+    for p in (("line",) if part in LINE_PARTS else ()) + (part,):
+        why = rules_problem(state, p)
+        if why:
+            return f"{'' if p == part else 'how lines are drawn (`rules line`, once for all these parts) comes first: '}{why}.\n  Run: aa_tool.py rules {p} --file {file}"
     return ""
 
 
@@ -3170,17 +3180,19 @@ def cmd_rules(args):
         del state["rules_shown"][args.part]
         state.setdefault("rules_read", {})[args.part] = now
         save_state(path, state)
-        print(f"=== {path.name}: `{args.part}` may be drawn for the next {RULES_HOURS} hours ===")
+        print(f"=== {path.name}: " + (f"the shared line rules count as read for {', '.join(LINE_PARTS)}" if args.part == "line" else f"`{args.part}` may be drawn") + f" for the next {RULES_HOURS} hours ===")
         return
-    text = f"=== every part ===\n{part_rules('all')}\n"
+    text = "" if args.part == "line" else f"=== every part ===\n{part_rules('all')}\n"
     if rules_list(args.part):
         text += f"\n=== {args.part}: rules by number, and forms to choose from ===\n{rules_list(args.part)}\n"
         if args.sheet and steps()["parts"].get(args.part, {}).get("slots"):
             forms_sheet(load_fonts()[0], args.part, args.sheet)
     text += f"\n=== {args.part}: what the skill says ===\n{part_rules(args.part)}"
+    if args.part in LINE_PARTS:
+        text += "\n\nHow a line is drawn (slope, turns, joins, weight, front and behind) is the same for every part and is not repeated here: `rules line`."
     if path:
         state = load_state(path)
-        if state.get("things") and args.part not in FACE_PARTS:
+        if state.get("things") and args.part not in (*FACE_PARTS, "line"):
             text += f"\n\n=== what this picture has to show (`things`) ===\n{things_text(state)}"
         text, marks = with_read_marks(text)
         state.setdefault("rules_shown", {})[args.part] = {"sha": rules_stamp(args.part)["sha"], "marks": [mark_sha(args.part, m) for m in marks]}
@@ -3399,6 +3411,61 @@ def print_face(font, lines: list[str], eyes: dict, shares=None, kept=None):
     return f
 
 
+def read_jaw_line(state: dict, text: str) -> dict:
+    """The jaw of the source in dots and rows, both sides down to the chin tip, `h` where hair or cloth hides it."""
+    halves = [re.findall(r"([\d.]+)\s*,\s*([\d.]+)(h?)", half) for half in text.split("|")]
+    if len(halves) != 2 or min(map(len, halves)) < 4:
+        raise SystemExit("--jaw takes two sides, 'x,row x,row ... | x,row x,row ...', each from beside the eye down to the chin tip in at least four points; add h to a point that hair or cloth hides (222,15.4h)")
+    sides = {}
+    for pts in halves:
+        pts = [[float(x), float(r), bool(h)] for x, r, h in pts]
+        if any(b[1] < a[1] for a, b in zip(pts, pts[1:])):
+            raise SystemExit("--jaw: the points of a side go down from the eye to the chin tip, no row may go back up")
+        sides["left" if pts[0][0] < pts[-1][0] else "right"] = pts
+    if len(sides) != 2 or abs(sides["left"][-1][0] - sides["right"][-1][0]) > 12:
+        raise SystemExit("--jaw: one side comes from the left, one from the right, and both end at the same chin tip")
+    row = parse_eyes(*state["eyes"])["row"] if state.get("eyes") else None
+    if row is not None and max(p[0][1] for p in sides.values()) > row + 1.5:
+        raise SystemExit(f"--jaw: a side starts below R{row + 1:02d}. Go on upwards to beside the eye, also where hair hides the cheek: that hidden piece decides how wide the face is")
+    return sides
+
+
+def jaw_path(pts: list) -> list[tuple[float, float, bool]]:
+    """A soft curve through the points, in dots."""
+    q, out = [pts[0], *pts, pts[-1]], []
+    for a, b, c, d in zip(q, q[1:], q[2:], q[3:]):
+        for t in (i / 12 for i in range(12)):
+            x, y = (.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3) for k in (0, 1))
+            out.append((x, y * LINE_HEIGHT, b[2] or c[2]))
+    return out + [(pts[-1][0], pts[-1][1] * LINE_HEIGHT, pts[-1][2])]
+
+
+def draw_jaw_line(picture: Image.Image, state: dict, width: int, seen=(235, 190, 0), hidden=(0, 170, 210)):
+    """Lay the jaw that was read over a picture of the whole canvas: unbroken where it shows, dashed behind the hair."""
+    z = picture.width / picture.info["dots"]
+    for pts in state["jaw_line"].values():
+        way = jaw_path(pts)
+        for i, (a, b) in enumerate(zip(way, way[1:])):
+            if not a[2] or i // 2 % 2 == 0:
+                ImageDraw.Draw(picture).line([(a[0] * z, a[1] * z), (b[0] * z, b[1] * z)], fill=hidden if a[2] else seen, width=width)
+
+
+def jaw_line_sheet(state: dict, path: Path) -> str:
+    pic = canvas_picture(state, "color")
+    dots, k, pts = pic.info["dots"], 4, [p for v in state["jaw_line"].values() for p in v]
+    pic = pic.resize((round(dots * k), round(pic.height * dots * k / pic.width)), Image.LANCZOS)
+    pic.info["dots"] = dots
+    plain = pic.copy()
+    draw_jaw_line(pic, state, 5)
+    box = [round(v * k) for v in (min(p[0] for p in pts) - 30, min(p[1] for p in pts) * LINE_HEIGHT - 40, max(p[0] for p in pts) + 30, max(p[1] for p in pts) * LINE_HEIGHT + 25)]
+    out = Image.new("RGB", (2 * (box[2] - box[0]) + 12, box[3] - box[1]), "white")
+    out.paste(plain.crop(box), (0, 0))
+    out.paste(pic.crop(box), (box[2] - box[0] + 12, 0))
+    name = str(path.with_suffix(".jawline.png"))
+    out.save(name)
+    return name
+
+
 def cmd_face(args):
     f_hk, f_msp = load_fonts()
     path = Path(args.file)
@@ -3415,6 +3482,11 @@ def cmd_face(args):
             state["eyes"] = [args.eye_l, args.eye_r]
         if shares:
             state["face_shares"] = shares
+        if args.jaw:
+            state["jaw_line"] = read_jaw_line(state, args.jaw)
+            save_state(path, state)
+            print(f"Open {jaw_line_sheet(state, path)}: unbroken = the jaw that shows, dashed = what you say runs on behind the hair. Does it go on from the part that shows in one soft bend, "
+                  "as wide as this head is, and do the tips of the hair lie in front of it? Tips that stick into the face are not the edge of the cheek. If not, give --jaw again")
         eyes, lines, shares = state.get("eyes"), assemble_canvas_rows(f_hk, f_msp, state)[0], state.get("face_shares")
         if args.keep.strip() and eyes:
             state["face_kept"] = {"marks": face_now(measure_face(f_hk, lines, parse_eyes(*eyes))), "why": args.keep.strip()}
@@ -4006,6 +4078,9 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
         return "; ".join(w for w in (eye_fault(side, q, check) for side, q in zip(("left", "right"), eye_measures(font, state))) if w)
     if check == "eyes_first":
         return "" if state.get("eyes") or eyes_unmeasured(state) else "the eyes are not registered (`face --eye-l --eye-r`)"
+    if check == "jaw_line":  # hair tips that stick into the face were taken for the edge of the cheek
+        return "" if state.get("jaw_line") or not (state.get("image") or state.get("lineart")) else (
+            "the jaw of the source was not read yet: face --jaw 'x,row x,row ... | x,row ...', both sides from beside the eye to the chin tip, h after a point that hair hides (222,15.4h)")
     if check == "crumbs":
         return next((f"R{r:02d} {s!r}" for r, s in rows.items() if CHIN_CRUMBS.search(s)), "")
     if check == "stray_tip":
@@ -4361,7 +4436,7 @@ def pick_tones(state: dict, choices: list[str]):
 
 def line_rules(part: str) -> list[dict]:
     """The rules every long line keeps, whatever part it belongs to; a part leaves out those it already has under its own number."""
-    return [r for r in steps()["lines"]["rules"] if part in r["for"]]
+    return [r for r in steps()["lines"]["rules"] if part == "line" or part in r["for"]]
 
 
 def part_faults(font, state: dict, part: str) -> list[tuple[dict, str]]:
@@ -4664,9 +4739,9 @@ def cmd_adopt(args):
 
 def cmd_pick(args):
     state, me = load_state(args.file), steps()["parts"][args.part]
-    why = rules_problem(state, args.part)
+    why = rules_shut(state, args.part, args.file)
     if why:
-        raise SystemExit(f"{REFUSED}`{args.part}`: {why}.\n  Run: aa_tool.py rules {args.part} --file {args.file}")
+        raise SystemExit(f"{REFUSED}`{args.part}`: {why}")
     if args.part == "tone":
         pick_tones(state, args.choice)
         save_state(args.file, state)
@@ -4806,16 +4881,26 @@ def cheek_steps(font, state: dict, part: str) -> str:
             side["left"].append((r, max(left)))
         if right:
             side["right"].append((r, min(right)))
-    return "; ".join(f"{k} cheek " + ", ".join(f"R{p[0]:02d}->R{q[0]:02d} {abs(q[1] - p[1])}d" for p, q in zip(v, v[1:])) for k, v in side.items() if len(v) > 1)
+    off = []
+    for k, sign in (("left", 1), ("right", -1)) if state.get("jaw_line") else ():
+        way = jaw_path(state["jaw_line"][k])
+        for r, x in side[k]:
+            there = [p[0] for p in way if r * LINE_HEIGHT <= p[1] <= (r + 1) * LINE_HEIGHT]
+            if there:
+                gap = min((sign * (x - e) for e in (min(there), max(there))), key=abs) if not min(there) <= x <= max(there) else 0
+                off.append(f"{k} R{r:02d} {'on it' if abs(gap) < 1 else f'{abs(gap):.0f}d ' + ('inside' if gap > 0 else 'outside')}")
+    return ("from the jaw line of the source: " + ", ".join(off) + "\n  " if off else "") + "; ".join(f"{k} cheek " + ", ".join(f"R{p[0]:02d}->R{q[0]:02d} {abs(q[1] - p[1])}d" for p, q in zip(v, v[1:])) for k, v in side.items() if len(v) > 1)
 
 
 def part_sheet(f_hk, f_msp, state: dict, part: str, path: str) -> str:
-    """The part on the source, alone, and at real size; a chin is shown together with the eyes it is fitted to."""
+    """The part on the source, alone, and at real size; chin and mouth are shown together with the eyes they are fitted to."""
     tokens = part_tokens(state, part)
     r0, r1 = min(tokens), max(tokens)
     x0, x1 = min(x for i in tokens.values() for x, _ in i), max(x + str_width(f_hk, t) for i in tokens.values() for x, t in i)
-    if part == "jaw" and state.get("eyes"):
-        r0 = min(r0, parse_eyes(*state["eyes"])["row"] - 1)
+    if part in ("jaw", "mouth") and state.get("eyes"):
+        eyes = parse_eyes(*state["eyes"])
+        r0, r1 = min(r0, eyes["row"] - 1), max(r1, *part_tokens(state, "jaw")) if part == "mouth" and part_tokens(state, "jaw") else r1
+        x0, x1 = min(x0, eyes["le"][0]), max(x1, eyes["re"][1])
     box = (max(0, x0 - 40), x1 + 40, max(0, r0 - 1), min(state["rows_count"] - 1, r1 + 1))
     try:
         picture = canvas_picture(state, "color" if part == "eyes" else "lineart")
@@ -4826,13 +4911,15 @@ def part_sheet(f_hk, f_msp, state: dict, part: str, path: str) -> str:
             for e in spot_points(state):
                 for v in e.values():
                     ImageDraw.Draw(picture).line([(x * k, y * k) for x, y in v], fill=(0, 150, 60), width=2)
+        elif part == "jaw" and state.get("jaw_line"):
+            draw_jaw_line(picture, state, 3)
     except (OSError, AttributeError, TypeError):  # no source picture on this canvas
         print("[NO SOURCE] the canvas names no picture that can be opened: the sheet shows the AA alone, so do not judge it against the source")
         picture = Image.new("RGB", (box[1] + 1, state["rows_count"] * LINE_HEIGHT), "white")
         picture.info["dots"] = picture.width
     w = box[1] - box[0]
     k = 3 if w <= 300 else 2 if w <= 400 else 1  # a wider sheet is shrunk on screen, and then nothing can be judged
-    panels = region_panels(f_hk, assemble_canvas_rows(f_hk, f_msp, state)[0], picture, box, k)
+    panels = region_panels(f_hk, assemble_canvas_rows(f_hk, f_msp, state)[0], picture, box, k, source_drawing(state))
     out = Image.new("RGB", (panels.width if k > 1 else 2 * w + 15, panels.height + 20), "white")
     out.paste(panels, (0, 20))
     names = ((6, "source under AA, x1"), (w + 12, "AA alone, real size (judge here)")) if k == 1 else (
@@ -5025,8 +5112,8 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
     names = ", ".join(steps()["parts"][p]["name"] for p in begun if p not in state.get("skipped", {}))
     blank = other_parts(state)[1]
     if blank:
-        out.append("\n- 그리지 않은 부위: " + ", ".join({"mouth": "코와 입", "ear": "귀", "body": "몸과 옷", "ornament": "장식"}[p] for p in blank) + ". 원본에 있는데 빠뜨린 것이 아닌지 보세요")
-    out.append(f"\n이 표는 {names}만 봅니다. 코와 입은 자리만 재고, 장식과 몸은 보지 않으니 그림 전체의 합격이 아닙니다. 1배 그림을 직접 보세요.")
+        out.append("\n- 그리지 않은 부위: 귀. 원본에 있는데 빠뜨린 것이 아닌지 보세요")
+    out.append(f"\n이 표는 {names}만 봅니다. 규칙과 검수를 지켰다는 뜻이지 그림이 예쁘다는 뜻이 아닙니다. 1배 그림을 직접 보세요.")
     head = f"# 확인표: 통과 ({names}만)" if not open_ else "# 확인표: 미완성\n" + "\n".join(f"- {o}" for o in open_)
     return head + "\n" + "\n".join(out) + "\n", open_
 
@@ -5055,7 +5142,7 @@ def cmd_steps(args):
     if state.get("image") and state.get("row_items"):
         print("lines left out: `left` " + ("was looked at" + ("" if state["left_shown"]["sha"] == drawn_sha(state) else " before the last change") if state.get("left_shown") else "NOT LOOKED AT; `done hair` and the check list ask for it"))
     drawn, blank = other_parts(state)
-    print(f"parts without steps: drawn {', '.join(drawn) or 'none'}" + (f" | not drawn {', '.join(blank)}: nothing asks for them, so look at the picture (nose and mouth are `mouth`)" if blank else ""))
+    print(f"parts without steps: drawn {', '.join(drawn) or 'none'}" + (f" | not drawn {', '.join(blank)}: nothing asks for them, so look at the picture" if blank else ""))
     if state.get("approved") or not state.get("pure_lineart_stage", True):
         print(f"stage: tone, approved: {state.get('approved') or 'NOT RECORDED'}")
     else:
@@ -5063,7 +5150,7 @@ def cmd_steps(args):
     if todo and not part_open(state, todo):
         print(f"Next: review {todo}, by someone who did not draw it")
     elif todo:
-        print("Next: " + ("eyespot -> frame --spot -> rules eyes -> canvas set --part eyes -> face" if todo == "eyes" else "rules tone -> pick tone -> fill -> canvas set --part tone:<object>" if todo == "tone" else f"rules {todo} --sheet -> pick {todo} -> canvas set --part {todo}") + f" -> done {todo} -> review {todo}")
+        print("Next: " + ("eyespot -> frame --spot -> rules eyes -> canvas set --part eyes -> face" if todo == "eyes" else "rules tone -> pick tone -> fill -> canvas set --part tone:<object>" if todo == "tone" else ("rules line -> " if todo in LINE_PARTS and rules_problem(state, "line") else "") + (f"rules {todo} --sheet -> pick {todo}" if steps()["parts"][todo]["slots"] else f"rules {todo}") + f" -> canvas set --part {todo}") + f" -> done {todo} -> review {todo}")
 
 
 def cmd_report(args):
@@ -5451,8 +5538,25 @@ def draw_ruler(im: Image.Image, box: tuple[int, int, int, int], k: int):
             d.text(((x - x0) * k + 2, 1), str(x), fill=(200, 0, 0))
 
 
-def region_panels(font, lines: list[str], picture: Image.Image, box: tuple[int, int, int, int], k: int) -> Image.Image:
-    """Source under the AA, the AA alone, and the AA at its real size, side by side. `picture` covers the whole canvas."""
+def source_drawing(state: dict) -> Image.Image | None:
+    """The line-art of the source without the jaw that shows, to stand in for the parts that are not drawn yet."""
+    try:
+        pic = canvas_picture(state, "lineart") if state.get("lineart") else None
+    except (OSError, AttributeError, TypeError, ValueError):
+        return None
+    if pic and state.get("jaw_line"):
+        z = pic.width / pic.info["dots"]
+        for pts in state["jaw_line"].values():
+            way = jaw_path(pts)
+            for a, b in zip(way, way[1:]):
+                if not a[2]:
+                    ImageDraw.Draw(pic).line([(a[0] * z, a[1] * z), (b[0] * z, b[1] * z)], fill="white", width=round(6 * z))
+    return pic
+
+
+def region_panels(font, lines: list[str], picture: Image.Image, box: tuple[int, int, int, int], k: int, drawing: Image.Image | None = None) -> Image.Image:
+    """Source under the AA, the AA alone, and the AA at its real size, side by side; below the last, the same with the lines of
+    the source that nobody has drawn yet in grey, since a face without its hair cannot be judged. `picture` covers the whole canvas."""
     x0, x1, r0, r1 = box
     w, h, z = x1 - x0, (r1 - r0 + 1) * LINE_HEIGHT, picture.width / picture.info["dots"]
     ink = Image.new("L", (w, h), 255)
@@ -5467,6 +5571,13 @@ def region_panels(font, lines: list[str], picture: Image.Image, box: tuple[int, 
     out = Image.new("RGB", (w * k * 2 + w + 24, h * k + 12), (205, 205, 205))
     for im, x in ((under, 6), (alone, w * k + 12), (ink.convert("RGB"), 2 * w * k + 18)):
         out.paste(im, (x, 6))
+    if drawing and k > 1:
+        z = drawing.width / drawing.info["dots"]
+        rest = drawing.crop((round(x0 * z), round(r0 * LINE_HEIGHT * z), round(x1 * z), round((r1 + 1) * LINE_HEIGHT * z))).resize((w, h), Image.LANCZOS)
+        rest = Image.blend(rest, Image.new("RGB", rest.size, "white"), 0.45)
+        rest.paste("white", mask=ink.filter(ImageFilter.MinFilter(9)).point(lambda v: 255 if v < 150 else 0))
+        rest.paste("black", mask=ink.point(lambda v: 255 - v))
+        out.paste(rest, (2 * w * k + 18, h + 12))
     return out
 
 
@@ -5829,9 +5940,9 @@ def cmd_canvas(args):
         for p in parts:
             if p not in PARTS:
                 raise SystemExit(f"--part takes {', '.join(PARTS)}")
-            why = rules_problem(state, p)
+            why = rules_shut(state, p, args.file)
             if why:
-                raise SystemExit(f"REFUSED, nothing saved: `{p}` cannot be drawn, {why}.\n  Run: aa_tool.py rules {p} --file {args.file}")
+                raise SystemExit(f"REFUSED, nothing saved: `{p}` cannot be drawn, {why}")
         if set(parts) & {"jaw", "mouth"} and not state.get("eyes") and not eyes_unmeasured(state):
             raise SystemExit("REFUSED, nothing saved: jaw and mouth are fitted to the eyes. Run: aa_tool.py face --file "
                              f"{args.file} --eye-l x0,x1,lower_row --eye-r x0,x1,lower_row")
@@ -6036,7 +6147,8 @@ def cmd_canvas(args):
         x0, x1 = [int(v) for v in re.split(r",|\.\.", args.x)]
         picture, scale, out_p = canvas_picture(state, args.base), args.scale, Path(args.out)
         cx0, cx1, box = x0, x1, (x0, x1, r0, r1)
-        sheets = [("now", region_panels(f_hk, lines, picture, box, scale))]
+        drawing = source_drawing(state)
+        sheets = [("now", region_panels(f_hk, lines, picture, box, scale, drawing))]
         if args.try_json:  # variants of this region, or a whole patch, drawn without touching the canvas
             tries = json.loads(Path(args.try_json).read_text(encoding="utf-8"))
             patch = "rows" in tries or bool(args.part)  # drawn as `canvas set` would save it
@@ -6057,7 +6169,7 @@ def cmd_canvas(args):
                         print(f"  {name} R{int(r):02d}: {odd} hold joins the artist never made")
                     for shape in dict.fromkeys(s for _, t in items for s in seldom_in(t)):
                         print(f"  {name} R{int(r):02d}: {shape} only where nothing else fits; {SELDOM[shape][1]}")
-                sheets.append((name, region_panels(f_hk, assemble_canvas_rows(f_hk, f_msp, trial)[0], picture, box, scale)))
+                sheets.append((name, region_panels(f_hk, assemble_canvas_rows(f_hk, f_msp, trial)[0], picture, box, scale, drawing)))
         out_im = Image.new("RGB", (sheets[0][1].width, sum(i.height + 20 for _, i in sheets)), "white")
         y = 0
         for name, i in sheets:
@@ -6069,6 +6181,8 @@ def cmd_canvas(args):
 
         reg_shifts = [s for s in shifts if any(s.startswith(f"R{r:02d}") for r in range(r0, r1 + 1))]
         print(f"Saved {scale}x region zoom R{r0:02d}..R{r1:02d} x=[{cx0}..{cx1}] -> {out_p} | Region shifts: {len(reg_shifts)}")
+        if out_im.height > 2400:
+            print("  This sheet is so tall that it is shrunk on screen, and then the real-size panels cannot be judged: fewer rows, fewer variants or --scale 2")
         for rs in reg_shifts:
             print(f"  [ALIGN-SHIFT] {rs}")
         return
@@ -6689,7 +6803,7 @@ def main():
     c_exp.set_defaults(func=cmd_canvas)
 
     p_rul = sub.add_parser("rules", help="Print what the skill says about one part; with --file and then --marks, allow `canvas set` to draw it")
-    p_rul.add_argument("part", choices=PARTS)
+    p_rul.add_argument("part", choices=(*PARTS, "line"), help="`line`: what all lines share, read once before the first of " + ", ".join(LINE_PARTS))
     p_rul.add_argument("--file", default="", help="Canvas the part will be drawn on")
     p_rul.add_argument("--marks", default="", help="Second call: the read marks that stood inside the printed text, 'tulan bemor ...'; opens the part")
     p_rul.add_argument("--sheet", default="", help="PNG of the diary pieces to choose from")
@@ -6703,7 +6817,7 @@ def main():
                              ("review", cmd_review, "Verdict of someone who did not draw the part")):
         p_stp = sub.add_parser(name, help=text)
         if name not in ("steps", "report"):
-            p_stp.add_argument("part", choices=stepped)
+            p_stp.add_argument("part", choices=[p for p in stepped if name != "pick" or p == "tone" or steps()["parts"][p]["slots"]])
         if name == "pick":
             p_stp.add_argument("choice", nargs="+", help="'slot=number=>why this and not the others', 'slot=none=>reason' or 'slot=shape=>reason'")
         p_stp.add_argument("--file", required=True, help="Canvas .json")
@@ -6755,6 +6869,7 @@ def main():
     p_fac.add_argument("--file", required=True, help="Canvas .json (remembers the eyes) or an AA .txt")
     p_fac.add_argument("--eye-l", default="", help="Screen-left eye: 'x0,x1,lower_row'")
     p_fac.add_argument("--eye-r", default="", help="Screen-right eye: 'x0,x1,lower_row'")
+    p_fac.add_argument("--jaw", default="", help="Before drawing the jaw: its line in the source, 'x,row x,row ... | x,row ...', both sides from beside the eye to the chin tip, h after a point that hair hides. Drawn over the picture")
     p_fac.add_argument("--src", default="", help="Heights in the source picture, any scale: 'bottom of the irises,nose tip,middle of the mouth,chin tip'. Kept in the canvas")
     p_fac.add_argument("--keep", default="", help="Why the nose and mouth stay as they are although [FACE] objects, for example the user chose this mouth. Shown in the check list; holds until one of them moves")
     p_fac.set_defaults(func=cmd_face)
