@@ -447,8 +447,10 @@ def test_cases():
         diff = [r for r in range(max(len(want), len(got))) if (want[r:r + 1] or [""]) != (got[r:r + 1] or [""])]
         if diff:
             bad.append(f"{d.name}: 다시 조립하니 R{diff[:8]} 줄이 달라짐")
-        if shifts:
-            bad.append(f"{d.name}: 2도트 이상 밀린 글자 {len(shifts)}개")
+        # 톤이 선에 딱 붙으면 1도트씩은 밀린다(OVERLAP -1d). 잠근 글자는 1도트도 안 된다
+        far = [s for s in shifts if "OVERLAP" not in s or abs(int(re.search(r"([+-]\d+)d\b", s)[1])) >= 2]
+        if far:
+            bad.append(f"{d.name}: 2도트 이상 밀린 글자 {len(far)}개: {far[:3]}")
         if "locked" not in c:
             continue
         ref = (d / c["locked_reference"]).read_text(encoding="utf-8").splitlines()
@@ -576,8 +578,13 @@ def test_strand():
             if abs(x1 - x0 - joints[a, b][0]) > 3:
                 bad.append(f"{name}: R{r1} {a}→{b} 가 흐름표에서 벗어남")
     n += 2
-    if any(T.seldom_in(t) for t in T.FLOW_LEFT + T.FLOW_RIGHT) or "￣＼" not in [t for *_, t in T.plan_strand(f, [(100, 0), (228, 4)])]:
-        bad.append(f"되도록 안 쓰는 모양을 고르거나, 한 줄에 32도트 눕는 선에 ￣＼를 안 씀: {T.plan_strand(f, [(100, 0), (228, 4)])}")
+    if any(T.seldom_in(t) for t in T.FLOW_LEFT + T.FLOW_RIGHT):
+        bad.append("되도록 안 쓰는 모양을 고름")
+    for pts in ([(100, 0), (228, 4)], [(100, 0), (275, 7)], [(192, 29.8), (240, 32.4), (280, 34), (310, 34.7)]):
+        n += 1
+        said = [t for *_, t in T.plan_strand(f, pts)]
+        if "￣＼" in said or len([1 for a, b in zip(said, said[1:]) if (a in T.FLOW_RIGHT) != (b in T.FLOW_RIGHT)]) > 2:
+            bad.append(f"오른쪽 아래로 완만한 선을 ￣＼로 쌓거나, 가파름과 완만함을 번갈아 씀: {said}")
     soft = T.smooth_points([(0, 0), (10, 4), (90, 8), (80, 12)])
     if min(x for x, _ in soft) < 0 or max(x for x, _ in soft) > 90.01 or soft[-1] != (80, 12):
         bad.append(f"부드러운 선이 꺾을 점 밖으로 나감: {soft}")
@@ -1192,6 +1199,8 @@ def test_eye_steps():
         expect("볼 아래에서 시작한 턱선", tool("face", "--jaw", "80,9 90,9.5 110,10 140,10.5 | 200,9 190,9.5 170,10 140,10.5"), False, "Go on upwards")
         expect("눈 옆에서 턱끝까지 읽은 턱선", tool("face", "--jaw", "55,6h 60,7.5h 80,9 140,10.5 | 225,6h 220,7.5h 200,9 140,10.5"), True, "jawline.png")
         expect("통과한 뒤의 턱", put("jaw", jaw), True)
+        expect("같은 빗금 두 줄로 턱끝에 들어간 볼", put("jaw", {"8": [[92, "＼"]], "9": [[109, "＼"]], **jaw}), False, "J11", "straight edge")
+        expect("줄마다 더 눕는 볼", put("jaw", {"8": [[92, "∧"]], "9": [[106, "＼"]], **jaw}), True)
     return out
 
 
@@ -1223,6 +1232,24 @@ def test_hair_steps():
             out[1].append("넓은 곡선 묶음과 홀로 선 `＞` `＜`를 가르지 못함")
         chop = {r: {110 + 7 * (r % 2): "|/"[r % 2], 280 - 7 * (r % 2): "|/"[r % 2]} for r in range(1, 11)}
         expect("닫은 끝이 모자란 머리", put("hair", head({11: {102: "|"}, 2: {160: "八"}, 10: {280: "|"}})), False, "H13")
+        out[0] += 5  # 볼 위로 넘어온 끝: 붓(`＿彡`)과 그릇(`乂__ノ`)은 막고, 한 점에서 만나면 통과
+        f, eyes = T.load_fonts()[0], {"le": (95, 143), "re": (200, 246), "row": 5}
+        point = {6: [[90, "＼"]], 7: [[107, "＼_"]], 8: [[102, "￣￣"]], 9: [[215, "＿_／"]]}
+        if [len(T.blunt_cheeks(f, eyes, k)) for k in ({7: [[107, "＼＿彡"]]}, {7: [[215, "乂__ノ"]], 8: [[207, "乂__ノ"]]}, {7: [[20, "＿彡"]]}, point)] != [1, 2, 0, 0]:
+            out[1].append("볼 위의 뭉툭한 끝을 가려내지 못함")
+        if T.sharp_points(f, point) != 1:
+            out[1].append("한 점에서 만난 끝을 세지 못함")
+        rule = next(r for r in T.steps()["parts"]["hair"]["rules"] if r["id"] == "H21")
+        if [bool(T.rule_fault(f, {"rows_count": 12, "eyes": ["95,143,5", "200,246,5"], "row_items": {str(r): v for r, v in k.items()}, "owner": {str(r): [[x, s, "hair"] for x, s in v] for r, v in k.items()}}, "hair", rule)) for k in ({7: [[107, "＼＿彡"]]}, point)] != [True, False]:
+            out[1].append("H21이 `＿彡`를 막지 못하거나 뾰족한 끝을 막음")
+        braid = {r: [[x - 8 * (r // 3), "//|"[r % 3]] for x in (400, 500)] for r in range(24)}  # 마디마다 꺾이는 두 가장자리
+        rule = next(r for r in T.steps()["parts"]["hair"]["rules"] if r["id"] == "H17")
+        if [bool(T.rule_fault(f, {"rows_count": 24, "row_items": {str(r): v for r, v in braid.items()}, "owner": {str(r): [[x, s, p] for x, s in v] for r, v in braid.items()}}, "hair", rule)) for p in ("hair", "hair:braid")] != [True, False]:
+            out[1].append("H17이 땋은 머리 층의 마디까지 세거나, 다른 머리의 한 줄짜리 글자를 놓침")
+        faces = json.loads((T.SKILL_DIR / "resources" / "diary_faces.json").read_text(encoding="utf-8"))["faces"]
+        off = sum(len(b) > 1 or any(s == "left" and "彡" in c for _, _, c, s in b) for b in (T.blunt_cheeks(f, {"le": q["le"], "re": q["re"], "row": 20}, {r["dr"] + 20: [c[:2] for c in r["cl"]] for r in q["rows"]}) for q in faces))
+        if off > 3:
+            out[1].append(f"작가의 얼굴 {len(faces)}개 가운데 {off}개를 H21이 막음")
         expect("흐름을 고르고 안 그린 머리", (tool("pick", "hair", "crown=1=>시험용으로 고른 모양", "part=1=>시험용으로 고른 모양", "bangs=1=>시험용으로 고른 모양", "side=2=>시험용으로 고른 모양", "long=none=>짧은 머리", "flow=2=>시험용으로 고른 모양"), put("hair", head()))[1], False, "H14")
         expect("고른 흐름을 그린 머리", put("hair", head({12: {330: "_､ ''｀"}, 13: {296: "_､ ''｀"}})), True)
         tool("pick", "hair", "crown=1=>시험용으로 고른 모양", "part=1=>시험용으로 고른 모양", "bangs=1=>시험용으로 고른 모양", "side=2=>시험용으로 고른 모양", "long=none=>짧은 머리", "flow=none=>곧은 머리")
@@ -1431,6 +1458,17 @@ def test_slopes():
         got = T.stairs_report(f, chain(tok, step, rows))
         if len(got) != want:
             bad.append(f"{tok} {step:+}도트 {rows}줄: 계단 {got} ({want}곳이어야 함)")
+    def falls(*toks, x=200):  # 앞 조각이 끝난 자리에서 다음 줄이 이어지는 선
+        items = {}
+        for r, tok in enumerate(toks):
+            items[str(r)], x = [[x, tok]], x + T.str_width(f, tok) + 1
+        return T.knees_report(f, T.assemble_canvas_rows(f, m, {"rows_count": len(toks), "row_items": items})[0])
+    for toks, want in ((("￣＼", "＼", "＼", "＼"), 0), (("＼", "＼", "￣＼", "￣＼", "￣＼"), 3), (("＼", "￣＼", "￣＼", "＼"), 2), (("￣＼", "＼", "＼", "￣＼"), 2),
+                       (("＼", "＼", "＼", "｀`～､、", "｀`～､、"), 0)):
+        n += 1
+        got = falls(*toks)
+        if [hit[2] for hit in got] != [want] * bool(want):
+            bad.append(f"{' '.join(toks)}: 꺾임 {got} ({want}번이어야 함)")
     for slope, want, no in ((-28, "_､ ''｀", "_-￣"), (42, "￣ﾆ=- _", "￣-_"), (-16, "_-￣", "､丶｀"), (6, "V/", "＼")):
         n += 1
         fit = [t for t, _ in T.groups_for(slope)]
@@ -1462,14 +1500,22 @@ def test_slopes():
         stairs = {str(r): [[300 - 21 * i, "_／"]] for i, r in enumerate(range(2, 7))}
         expect("몸에 놓은 계단", put("body", stairs), False, "L1", "_／", "goes -21 dots a row", "_ -￣")
         expect("제 걸음으로 그은 몸", put("body", {str(r): [[300 - 16 * i, "_-￣"]] for i, r in enumerate(range(2, 7))}), True)
+        lapel = {str(r): [[x, t]] for r, (x, t) in enumerate([(200, "＼"), (217, "￣＼"), (250, "￣＼"), (283, "￣＼")])}
+        expect("한 선에 세 번 꺾인 ￣＼", put("body", lapel), False, "L1", "goes flat and steep 3 times", "Two blocks")
         expect("까닭을 대고 놓은 계단", put("body", stairs, "--break", "L1=>정말 계단인 물건"), True)
         expect("기울기부터 말하는 선 긋기", tool("strand", "300,2 90,7", "--part", "body"), True, "-42 dots a row over 5 rows", "_ -=ﾆ￣ (band)")
         expect("짙은 바깥선", tool("strand", "100,2 148,10", "--part", "body", "--dark"), True, "V/@")
+        tail = {r: v for r, v in shin.items() if int(r) < 6}  # 위 절반은 머리의 선: 몸의 선은 한 번만 꺾임
+        cv.write_text(json.dumps({**json.loads(cv.read_text(encoding="utf-8")), "row_items": tail, "owner": {r: [[x, t, "hair"] for x, t in v] for r, v in tail.items()}, "seal": None}, ensure_ascii=False).replace('"seal": null', '"봉인 없음": 1'), encoding="utf-8")
+        expect("머리끝에서 이어 시작한 몸의 선", put("body", {r: v for r, v in shin.items() if r not in tail}), True)
     for name, spec in json.loads(LOCAL.read_text(encoding="utf-8")).items() if LOCAL.exists() else ():
         works = load_works(spec)
         n, off = n + 1, sum(bool(T.stairs_report(f, w)) for w in works)
         if off > .1 * len(works):
             bad.append(f"{name}: 작가 작품 {len(works)}점 가운데 {off}점을 계단이라고 함")
+        n, off = n + 1, sum(len(k) > T.KNEE_LINES or any(hit[2] > 2 for hit in k) for k in (T.knees_report(f, w) for w in works))
+        if off > .1 * len(works):
+            bad.append(f"{name}: 작가 작품 {len(works)}점 가운데 {off}점을 ￣＼로 쌓은 계단이라고 막음")
         n, off = n + 1, sum(bool(T.tread_report(f, w)) for w in works)
         if off > .1 * len(works):
             bad.append(f"{name}: 작가 작품 {len(works)}점 가운데 {off}점을 섰다 누웠다 한다고 함")

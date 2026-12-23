@@ -790,18 +790,39 @@ NO_JOIN = {("ﾉ", "/"): -18, ("/", "ﾉ"): 6}
 # gap between the end of the upper and the start of the lower one, share); measured in the same 268 works. A pair that is not
 # listed joins end to end (0). The bands `_ -=ﾆ￣` overlap instead.
 FLOW_LEFT = ("_､ ''｀", "､丶｀", "_､＜⌒", "__,,.､vヽ`", ",,. 　　''^｀", "_ -=ﾆ￣", "_ -￣")
-FLOW_RIGHT = ("￣＼", "⌒)iｯ｡,", "｀`～､、", "´\"''～　,,", "￣ﾆ=- _")
+# `￣＼` is not among them: it marks the one place where a flat line bends down (KNEE), it is no slope.
+FLOW_RIGHT = ("⌒)iｯ｡,", "｀`～､、", "´\"''～　,,", "￣ﾆ=- _")
 FLOW_NEXT = [
     ("_､ ''｀", "_､ ''｀", 3, .22), ("_､ ''｀", "／", -3, .14), ("､丶｀", "､丶｀", -2, .16), ("､丶｀", "／", -4, .16),
     ("_､＜⌒", "_､＜⌒", 11, .27), (",,. 　　''^｀", ",,. 　　''^｀", -2, .11), ("_ -=ﾆ￣", "_ -=ﾆ￣", 12, .05),
     ("_ -=ﾆ￣", "／", -1, .16), ("_ -=ﾆ￣", "/", -1, .07), ("／", "､丶｀", 0, .02), ("／", "__,,.､vヽ`", -2, .02),
     ("／", "_､ ''｀", -3, .02), ("／", "_ -=ﾆ￣", 8, .02), ("｀`～､、", "｀`～､、", -10, .11), ("｀`～､、", "＼", -5, .23),
     ("´\"''～　,,", "´\"''～　,,", 0, .11), ("´\"''～　,,", "＼", 0, .25), ("⌒)iｯ｡,", "⌒)iｯ｡,", -6, .40),
-    ("￣＼", "＼", 1, .24), ("￣ﾆ=- _", "￣ﾆ=- _", -14, .11), ("￣ﾆ=- _", "＼", 0, .19), ("＼", "｀`～､、", -1, .02), ("￣ﾆ=- _", "￣＼", -16, .10),
+    ("￣ﾆ=- _", "￣ﾆ=- _", -14, .11), ("￣ﾆ=- _", "＼", 0, .19), ("＼", "｀`～､、", -1, .02),
     ("_ -￣", "_ -￣", 12, .24), ("_ -￣", "／", -1, .05), ("／", "_ -￣", 7, .02),
 ]
 GENTLE_CURVE = re.compile(r"_[､、] ?''｀|､丶｀|_[､、][＜<]⌒|__,,\.､v|,,\.[ 　]*''\^｀|~''[＜<]_|⌒\)[iｉ][ｯッ]|｀`～､|´\"''～|´\^''[=冖]|_ -=ﾆ￣|￣ﾆ=- ?_|≦⌒|うぅ=")
 LOCK_TIP = re.compile("[八人乂彡叭]")
+CHEEK_BLUNT = re.compile("[_＿]*彡|乂[_＿]+[ノﾉ]")  # a brush and a bowl: beside the face the diary has them in 8 of 71 faces
+
+
+def sharp_points(font, tokens: dict) -> int:
+    """Locks closed by two strokes that meet in a point: `＼` with `￣` under its foot, or `／` the other way round."""
+    def found(r, pattern):
+        return [(x + str_width(font, t[:m.start()]), x + str_width(font, t[:m.end()])) for x, t in tokens.get(r, []) for m in re.finditer(pattern, t)]
+    count = 0
+    for r in tokens:
+        flat = found(r + 1, "￣+")
+        count += sum(any(a <= x1 + 8 and -10 <= b - x1 <= 38 for a, b in flat) for _, x1 in found(r, "＼[_＿]*"))
+        count += sum(any(b >= x0 - 8 and -10 <= x0 - a <= 38 for a, b in flat) for x0, _ in found(r, "[_＿]*／"))
+    return count
+
+
+def blunt_cheeks(font, eyes: dict, tokens: dict) -> list[tuple[int, int, str, str]]:
+    """(row, x, cluster, side) of locks that end over the cheek in a brush or a bowl; the source has a point there."""
+    zones = {"left": (eyes["le"][0] - 45, eyes["le"][1] + 15), "right": (eyes["re"][0] - 15, eyes["re"][1] + 45)}
+    return [(r, x + str_width(font, t[:m.start()]), m[0], side) for r in range(eyes["row"] + 1, eyes["row"] + 6) for x, t in tokens.get(r, [])
+            for m in CHEEK_BLUNT.finditer(t) for side, (a, b) in zones.items() if a <= x + str_width(font, t[:m.start()]) <= b]
 STROKE_TOKEN = re.compile(r"‘i,|‘,|`､|.")
 LIGHT_STROKES = ("‘,", "‘i,", "`､")
 
@@ -922,7 +943,7 @@ def slope_words(slope: float) -> str:
 
 GENTLE_RUN = re.compile(r"[_＿\-－‐￣ｰ=ﾆ／＼/～~､丶｀`'\"´^⌒〕iｉトｯ｡,<＜)>＞≧s]+(?: [_＿\-－‐￣=ﾆ'～､|]+)*")
 # A flat piece glued to a slash or to another flat piece, one above the other, is a staircase: 1 of 309 diary works each
-MADE_STEP = re.compile(r"[_＿]+ ?[／/]|[／/]￣+|￣{2,}[-‐_＿]+|[-‐_＿]+￣{2,}|＼ ?[_＿]+|￣{2,}＼")
+MADE_STEP = re.compile(r"[_＿]+ ?[／/]|[／/]￣+|￣{2,}[-‐_＿]+|￣[-‐]＿+|[-‐_＿]+￣{2,}|＼ ?[_＿]+|￣{2,}＼")
 STAIR_ROWS, STAIR_SLACK = 3, 3
 
 
@@ -962,6 +983,39 @@ def stairs_words(r: int, x: int, g: str, n: int, step: int) -> str:
     own = slope_groups().get(g)
     return (f"R{r:02d}-R{r + n - 1:02d} {g!r} from x={x} goes {step:+d} dots a row, " + (f"its own step is {own[0]:+d} to {own[1]:+d}" if own else "a group the artist never repeats")
             + f", so the line breaks into stairs. At this slope: {slope_words(step)}")
+
+
+# `￣＼` is the knee of a line: flat, then down. In 358 diary works 1,801 lines falling right have one, 38 have two, none has three;
+# where the line goes on, the knee stands at its head in 451 of 571. Taken as a slope of its own and stacked, it is a staircase.
+KNEE = re.compile(r"￣+＼|＼")
+KNEE_LINES = 1  # 2 of 358 works have more than one line with two knees
+
+
+def knees_report(font: ImageFont.FreeTypeFont, lines: list[str]) -> list[tuple[int, int, int, list[str]]]:
+    """(first row, x, knees, pieces row by row) of every line falling right, made of `＼` and `￣＼`, that bends from flat to steep more than once"""
+    rows = [[(str_width(font, ln[:m.start()]), m.group()) for m in KNEE.finditer(ln)] for ln in lines]
+    used, out = set(), []
+    for r, row in enumerate(rows):
+        for x, t in row:
+            if (r, x) in used:
+                continue
+            q, end, run = r, x + str_width(font, t), [t]
+            while q + 1 < len(rows):
+                near = [(abs(y - end - 1), y, u) for y, u in rows[q + 1] if abs(y - end) <= 8 and (q + 1, y) not in used]
+                if not near:
+                    break
+                _, y, u = min(near)
+                q, end = q + 1, y + str_width(font, u)
+                used.add((q, y))
+                run.append(u)
+            if sum(len(u) > 1 for u in run) > 1:
+                out.append((r, x, sum(len(u) > 1 for u in run), run))
+    return out
+
+
+def knee_words(r: int, x: int, n: int, run: list[str]) -> str:
+    return (f"R{r:02d}-R{r + len(run) - 1:02d} from x={x} {' '.join(run)} goes flat and steep {n} times: `￣＼` is the one place where a flat line bends down, no slope of its own. "
+            "Two blocks instead: `＼` under `＼` where the source line is steep, one stretch of `｀`～､、`, `￣ﾆ=- _` or `￣-_` where it is shallow")
 
 
 def upright(tok: str) -> str:
@@ -1021,6 +1075,11 @@ def tread_of(run: list[tuple[int, int, str]]) -> list[tuple[int, int, int, str]]
         if a * b < 0 and b * c < 0:
             return [(four[0][1], four[3][1] + four[3][3] - 1, four[0][2], " ".join(f"{t}x{n}" for t, _, _, n in four))]
     return []
+
+
+def in_braid(state: dict, r: int, x: int) -> bool:
+    """A stroke of the layer `hair:braid`: its edges turn at every pinch, so a glyph that stands for one row is the shape there."""
+    return any(abs(at - x) <= 2 and re.search(r":.*(braid|땋은)", p, re.I) for at, _, p in state.get("owner", {}).get(str(r), []))
 
 
 def tread_words(r0: int, r1: int, x: int, blocks: str) -> str:
@@ -1105,6 +1164,7 @@ def smooth_points(points: list[tuple[float, float]]) -> list[tuple[float, float]
 
 
 SLACK, TURN = 1.0, 2.5  # how far a row may leave the path for free, and what a change of glyph costs: the closest to 1,016 lines of the artist
+BULGE = 5  # `⌒)iｯ｡,` bulges upwards and stands in 17 works: only where nothing straight comes near
 ONE_ROW = 1.5  # what a glyph used for one row only costs a planned line: about two dots of distance from the path
 
 
@@ -1143,7 +1203,7 @@ def plan_strand(font: ImageFont.FreeTypeFont, points: list[tuple[float, float]],
         joints.update(flow_steps(font))
         strokes = tuple(strokes) + FLOW_LEFT + FLOW_RIGHT
     mid = {t: str_width(font, t) / 2 if t in FLOW_LEFT + FLOW_RIGHT else center(t) for t in strokes}
-    faint = {"‘,": 1.2, "‘i,": 0.6, "_ -=ﾆ￣": bands, "￣ﾆ=- _": bands, "_ -￣": bands}  # light strokes fade in a long line (lecture 2-37); bands are for ribbons
+    faint = {"‘,": 1.2, "‘i,": 0.6, "_ -=ﾆ￣": bands, "￣ﾆ=- _": bands, "_ -￣": bands, "⌒)iｯ｡,": BULGE}  # light strokes fade in a long line (lecture 2-37); bands are for ribbons
     best = {}  # (stroke, x, it has just changed to this stroke) -> (cost, plan)
     for i, r in enumerate(rows):
         now = {}
@@ -1179,7 +1239,8 @@ def plan_strand(font: ImageFont.FreeTypeFont, points: list[tuple[float, float]],
             raise ValueError(f"No stroke joins at row {r}: end this strand above it and restart beside it")
         best = now
     plan = min(best.values(), key=lambda q: q[0])[1] if best else []
-    if tread_of(plan) and turn_cost < 9 * TURN:  # stands and leans in turns: go farther off the path rather than make stairs
+    blocks = len(list(itertools.groupby(plan, key=lambda q: q[2] in FLOW_LEFT + FLOW_RIGHT)))  # steep, shallow, steep: a line changes over twice at most
+    if (tread_of(plan) or blocks > 3) and turn_cost < 9 * TURN:  # stands and leans in turns: go farther off the path rather than make stairs
         return plan_strand(font, points, strokes, False, bands, slack + 3, turn_cost * 2)
     return plan
 
@@ -1668,6 +1729,9 @@ def print_one_dot(font: ImageFont.FreeTypeFont, lines: list[str], rows=None):
     for hit in stairs_report(font, lines):
         if rows is None or any(hit[0] <= r < hit[0] + hit[3] for r in rows):
             print("  [STAIRS] " + stairs_words(*hit))
+    for hit in knees_report(font, lines):
+        if rows is None or any(hit[0] <= r < hit[0] + len(hit[3]) for r in rows):
+            print("  [STAIRS] " + knee_words(*hit))
     for hit in tread_report(font, lines):
         if rows is None or any(hit[0] <= r <= hit[1] for r in rows):
             print("  [STAIRS] " + tread_words(*hit))
@@ -3233,8 +3297,8 @@ def unknown_pairs(text: str) -> list[str]:
 
 
 # Shapes the artist wants only where nothing else fits: shape -> (every way to write it, what to take instead)
-SELDOM = {"~''＜_": (re.compile(r"[~～]''[＜<]_"), "one diary work of 309 has it. Where a line falls right by 24-34 dots in one row take `￣＼` (next `＼` at +33), "
-                                                 "`⌒＼`, `｀`～､、` or one more `＼`"),
+SELDOM = {"~''＜_": (re.compile(r"[~～]''[＜<]_"), "one diary work of 309 has it. Where a line falls right by 24-34 dots in one row keep `＼` where it is steep and take "
+                                                 "one stretch of `｀`～､、` or `￣ﾆ=- _` where it is shallow"),
           "-‐''": (re.compile(r"[-‐]‐['\"]"), "none of 309 diary works has it. A line that rises to the right is `_-￣` (29 dots), `_ -=ﾆ￣` (52), `､丶｀` (31), "
                                                 "`_､ ''｀` (31), or `__,,.､vヽ`` (53) where it bulges down")}
 
@@ -4047,6 +4111,18 @@ def line_answers(items: list[str], places: list[dict]) -> list[dict]:
     return [{**q, "line": got[i][0], "why": got[i][1]} for i, q in enumerate(places, 1)]
 
 
+def straight_cheeks(font, tokens: dict) -> str:
+    """Two equal slashes that run straight into the chin tip: a diamond. In none of 71 diary faces, where every row lies flatter than the one above."""
+    at = {r: placed_glyphs(font, items) for r, items in tokens.items()}
+    tip = min((r for r, g in at.items() if any(c in "＞＜" for c, _ in g)), default=max(at, default=0) + 1)
+    for side, slash, step in (("left", "＼", 17), ("right", "／", -18)):
+        two, one = ([x for c, x in at.get(tip - k, []) if c == slash] for k in (2, 1))
+        if any(abs(y - x - step) <= 5 for x in two for y in one):
+            return (f"the {side} cheek is `{slash}` under `{slash}` (R{tip - 2:02d}, R{tip - 1:02d}) and then the tip: a straight edge, not a cheek. "
+                    "Let every row lie flatter than the one above: ∧ or /, then 込､ or イ, then ＞ ＜ or )>｡")
+    return ""
+
+
 def rule_fault(font, state: dict, part: str, rule: dict) -> str:
     """What breaks this rule in the drawing, '' when it is kept. Only rules a program can judge end up here."""
     tokens = part_tokens(state, part)
@@ -4087,6 +4163,8 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
         r = find_form(rows, picked_form(part, "chin", state["picks"][part]["chin"])["match"])
         tip = max((r + len(picked_form(part, "chin", state["picks"][part]["chin"])["match"]) - 1) if r is not None else 0, 0)
         return next((f"R{q:02d} has `＞` {tip - q} rows above the chin tip" for q, s in rows.items() if "＞" in s and tip - q > 1), "")
+    if check == "diamond":
+        return straight_cheeks(font, tokens)
     if check == "narrowing":
         if not state.get("eyes"):  # hidden or single eye: no middle to measure from
             return ""
@@ -4110,8 +4188,14 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
         bad = thrown_curves([placed_glyphs(font, tokens.get(r, [])) for r in range(last + 1)])
         return f"{', '.join(f'R{r:02d} {c} x={x}' for r, x, c in bad[:8])}: no line turns there; draw the slope it has (another curved mark is no repair)" if len(bad) > CURVES_MOST else ""
     if check == "tips":
-        tips = sum(len(LOCK_TIP.findall(s)) for s in rows.values())
-        return f"only {tips} lock(s) end in 八, 人, 乂 or 彡" if len(rows) > 10 and tips < 3 else ""
+        tips = sum(len(LOCK_TIP.findall(s)) for s in rows.values()) + sharp_points(font, tokens)
+        return f"only {tips} lock(s) end in 八, 人, 乂 or in a point (`＼` over `￣￣`, `＿／`)" if len(rows) > 10 and tips < 3 else ""
+    if check == "cheek_tips":
+        blunt = blunt_cheeks(font, parse_eyes(*state["eyes"]), tokens) if state.get("eyes") else []
+        if len(blunt) < 2 and not any(side == "left" and "彡" in s for _, _, s, side in blunt):
+            return ""
+        return ", ".join(f"R{r:02d} x={x} {s!r}" for r, x, s, _ in blunt) + ": blunt. " + (
+            "Left cheek: `＼` (or `＼_`), and in the next row `￣￣` whose right end passes the foot of `＼` by 0-20d. Right cheek: `＿_／`, or `／` with `￣￣` below. Also `∧`, `八`")
     if check == "faint_share":
         share = faint_share(["　".join(s for _, s in i) for i in tokens.values()])
         return f"{share:.0%} of its slanted and upright strokes are the faint `‘,` `‘i,` `` `､ ``" if len(rows) > 10 and share > .15 else ""
@@ -4127,15 +4211,19 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
         def mine(r, x):
             return any(a - 2 <= x < a + str_width(font, t) + 2 for a, t in tokens.get(r, []))
         if check == "slope":
-            return "\n     ".join(stairs_words(*hit) for hit in stairs_report(font, lines) if mine(hit[0], hit[1]))
-        if check == "treads":
+            knees = [hit for hit in knees_report(font, lines) if mine(hit[0], hit[1])]
+            if len(knees) <= KNEE_LINES and all(hit[2] < 3 for hit in knees):
+                knees = []
+            return "\n     ".join([stairs_words(*hit) for hit in stairs_report(font, lines) if mine(hit[0], hit[1])] + [knee_words(*hit) for hit in knees])
+        if check == "treads":  # one line belongs to one part: a ribbon's tail that ends where the hair begins is not a stair
+            lines = assemble_canvas_rows(font, load_fonts()[1], {**state, "row_items": {str(r): [[x, t] for x, t in v] for r, v in tokens.items()}})[0]
             return "\n     ".join(tread_words(*hit) for hit in tread_report(font, lines) if mine(hit[0], hit[2]))
         if check == "one_dot":
             hits = [w for w in one_dot_report(font, lines)["wobbles"] if mine(w[0], w[1])]
             return "; ".join(f"R{r:02d} x={x} should be x={to}" for r, x, to in hits) if len(hits) > rule.get("allow", 0) else ""
         if check in ("slides", "blips"):
             rep = steady_report(font, lines)
-            hits, of = [h for h in rep[check] if mine(h[0], h[1])], sum(mine(r, x) for r, x in rep["uprights" if check == "slides" else "strokes"])
+            hits, of = [h for h in rep[check] if mine(h[0], h[1]) and not (check == "blips" and in_braid(state, h[0], h[1]))], sum(mine(r, x) for r, x in rep["uprights" if check == "slides" else "strokes"])
             spots = "; ".join(f"R{h[0]:02d} x={h[1]}" for h in hits[:8]) + (" ..." if len(hits) > 8 else "")
             if check == "slides":
                 return f"{len(hits)} of {of} upright strokes stand 2+ dots beside the one above: {spots}" if len(hits) > max(2, .15 * of) else ""
@@ -4881,15 +4969,17 @@ def cheek_steps(font, state: dict, part: str) -> str:
             side["left"].append((r, max(left)))
         if right:
             side["right"].append((r, min(right)))
-    off = []
+    off, flat = [], []
     for k, sign in (("left", 1), ("right", -1)) if state.get("jaw_line") else ():
         way = jaw_path(state["jaw_line"][k])
+        falls = {r: [p[0] for p in way if r * LINE_HEIGHT <= p[1] <= (r + 1) * LINE_HEIGHT] for r, _ in side[k]}
+        flat.append(f"{k} " + ", ".join(f"R{r:02d} {max(xs) - min(xs):.0f}d" for r, xs in falls.items() if xs))
         for r, x in side[k]:
             there = [p[0] for p in way if r * LINE_HEIGHT <= p[1] <= (r + 1) * LINE_HEIGHT]
             if there:
                 gap = min((sign * (x - e) for e in (min(there), max(there))), key=abs) if not min(there) <= x <= max(there) else 0
                 off.append(f"{k} R{r:02d} {'on it' if abs(gap) < 1 else f'{abs(gap):.0f}d ' + ('inside' if gap > 0 else 'outside')}")
-    return ("from the jaw line of the source: " + ", ".join(off) + "\n  " if off else "") + "; ".join(f"{k} cheek " + ", ".join(f"R{p[0]:02d}->R{q[0]:02d} {abs(q[1] - p[1])}d" for p, q in zip(v, v[1:])) for k, v in side.items() if len(v) > 1)
+    return ("from the jaw line of the source: " + ", ".join(off) + "\n  the source itself comes in, row by row: " + "; ".join(flat) + " (a slash is 17d)\n  " if off else "") + "; ".join(f"{k} cheek " + ", ".join(f"R{p[0]:02d}->R{q[0]:02d} {abs(q[1] - p[1])}d" for p, q in zip(v, v[1:])) for k, v in side.items() if len(v) > 1)
 
 
 def part_sheet(f_hk, f_msp, state: dict, part: str, path: str) -> str:

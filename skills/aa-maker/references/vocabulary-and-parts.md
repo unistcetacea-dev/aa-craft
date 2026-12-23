@@ -68,7 +68,7 @@ Measured in `300` works of the diary where the same group stands row under row, 
 | `15–16` | `_-￣` | `￣-_` |
 | `17–19` | `／` `_-￣` | `＼` `￣-_` |
 | `20–25` | `_ -￣` | `)>｡` `⌒>｡` |
-| `26–32` | `_､ ''｀` `_､‐^` | `￣＼` `´'＜` |
+| `26–32` | `_､ ''｀` `_､‐^` | `´'＜` |
 | `31–40` | `_､＜⌒` `＜⌒` `､丶｀` `_ -=ﾆ￣` | `⌒＞` `⌒)iｯ｡,` `⌒〕iト` `￣ﾆ=- _` |
 | `41–46` | `_ -=ﾆ￣` | `` ｀`～､、 `` `￣ﾆ=- _` `~''～ ,,` |
 | `49–60` | `_ 　-=ﾆ￣` `_　　-=ﾆ￣` | `￣ﾆ=-　 _` `´"''～　,,` `~^''～　,,` |
@@ -76,9 +76,10 @@ Measured in `300` works of the diary where the same group stands row under row, 
 
 - **A long shallow line takes one group from this table per row, and the rows overlap by about `12d` (`띠는 12도트 겹치기`)**: the upper `_` starts before the lower `￣` ends. `[LAP]`: slide, do not swap.
 - `_､ ''｀` `_､＜⌒` `､丶｀` and `⌒＞` `⌒〕iト` `)>｡` bulge upwards, so they never close a bottom; `_ -=ﾆ￣` and `￣ﾆ=- _` are straight and swell in the middle: ribbons, limbs, hems.
+- **`20–36d` a row to the right** has no group of its own that goes on for long. The diary draws two blocks: `＼` rows where the line is steep, one stretch of `｀`～､、` / `￣ﾆ=- _` / `￣-_` where it is shallow. `￣＼` is not a slope but the one bend from flat to steep (`451` of `571` stand at the head of the line).
 - Hardly used (under `8` works): `__ア` `.ｨi「⌒` `_ -ﾆ￣` `⌒)ｈ､`. Take one only when nothing else of that slope fits.
 - **Faint, down to the left at `3–6d` a row**: `_` and `｀` in turns, one mark per row, between two solid ends (`옅은 선`).
-- **Not a line when repeated**: `_／`, `／￣`, `￣￣-_`. One of `309` works does it. Row under row it is a staircase.
+- **Not a line when repeated**: `_／`, `／￣`, `￣￣-_`, `￣-＿`, `￣＼`. One of `309` works does it. Row under row it is a staircase.
 <!-- /part -->
 
 ### 1.4 Encyclopedia Trap Filter ("대각선 모음집에 있어도 쓰면 안 되는 파츠")
@@ -139,7 +140,7 @@ Reference collections list every theoretically alignable character from `1dot` t
   | runs to | upper → lower and gap |
   |---|---|
   | lower left | `_､ ''｀` → itself `+3`, `／` `-3`; `､丶｀` → itself `-2`, `／` `-4`; `,,. 　　''^｀` → itself `-2`; `／` → `､丶｀` `0`, `__,,.､vヽ`` `-2`, `_､ ''｀` `-3` |
-  | lower right | `｀`～､、` → itself `0`, `＼` `+5`; `´"''～　,,` → itself `0`, `＼` `0`; `￣＼` → `＼` `+1`; `⌒)iｯ｡,` → itself `-6`; `＼` → `｀`～､、` `-1` |
+  | lower right | `｀`～､、` → itself `0`, `＼` `+5`; `´"''～　,,` → itself `0`, `＼` `0`; `￣＼`, once at the bend, → `＼` `+1`; `⌒)iｯ｡,` → itself `-6`; `＼` → `｀`～､、` `-1` |
   | bands | `_ -=ﾆ￣` → itself `-15`; `￣ﾆ=- _` → itself `-14`; `_､＜⌒` overlaps itself by `11` |
 
   In one line: a gentle curve starts where the row above ended, within `0–5d`; only bands overlap by `11–15d`.
@@ -211,7 +212,7 @@ Fix the lid line first, then decide these separately.
 
 ### 3.2 Nose, Mouth, Chin & Ear
 <!-- part: jaw, mouth -->
-- **3/4 & Front Chin (`2~3단 점진 조임 + 예각 마감`)**: Step cheek width progressively inward (`込､ ... .ｲ` → `)>｡ ... イ`) and close the chin apex crisply with **`＞　-く`** (`44d`), **`)>＜`** (`29d`), **`)>｡ 　＜`** (`52d`), **`.＞＜`** (`35d`), **`＞.　_／`** (`51d`), or on large faces **`＞　 __ 　＜`** (`74d`; or an empty `＞ … ＜` row with `＞＜` right below it). Pick and place it against the finished eyes by eye at `1x` (SKILL.md §2.2). Right cheek uses halfwidth **`.ｲ`** (`12d`, setting jaw angle + vertical neck/choker stem). Never place `_,.` crumbs (`_,. ＜`, `_,. イ`, `､_,.／`, `｀`～､`) on the chin tip, and keep mouths light: two corners, blank between them.
+- **The cheek lies flatter in every row (`볼은 줄마다 더 눕는다`)**: a cheek is a curve, so no row repeats the slope of the row above: `|` `∧` `/` → `込､` `イ` → `＞ ＜` `)>｡` → tip. `＼` `＼` or `／` `／` straight into the tip lies close to the source and still makes a diamond; none of `71` diary faces does it, one `＼` before the tip is fine. "Straight strokes between the bend points" (`각도 재정립`) is for hair and cloth, not for skin. Closings and widths: SKILL.md §2.2. Open `parts --sheet` before choosing: source, the artist's faces and yours beside each other.
 - **Mouth**: Vary corner height for expression (`‘　 ’` smiles, `､ 　 ,` sinks) rather than drawing a line across; closed lines only from three-row eyes up (SKILL.md §2.0, §2.2). Always relocate mouth proportionally if eye size/angle was adjusted.
 - **Side Profile**: Sculpt nose bridge cleanly with `ﾉ`, `ノ`, `丿`, `乂`, `〈` (sharper `<` looks masculine; softer `〈` suits bishoujo) and drop straight to chin with a single `､` lip hint or `沁`/`心` cheek curve.
 <!-- /part -->
@@ -232,7 +233,7 @@ Fix the lid line first, then decide these separately.
   - A thing that tapers passes through all three. A unit laid over a large thing looks poorer than its plain outline; a small one traced curve by curve crumples like paper.
 <!-- /part -->
 <!-- part: hair, ornament -->
-- **A braid goes by its size (`땋은 머리는 크기대로`)**: **large from two rows a lobe**: both edges with their pinches, and the crossing line from the pinch on one side to the next one on the other. **Middle about one and a half.** **Units** of the diary: falling right `＼八┐` (`+16d`), `くリ┐` (`+17d`), `┌L]` (`+9d`); upright `}り`, `{り|`, `)}{(`; falling left `厂L/ノ` (`-11d`), `┌L[リ` (`-13d`), `fリ┘` (`-14d`); a chain is `8` in every row. No `)` or `ノ` thrown at the side of every lobe: the sides are slanting lines, so draw their slope. `/ / /` side by side still reads as a rope.
+- **A braid goes by its size (`땋은 머리는 크기대로`)**: **large from two rows a lobe**: both edges with their pinches, and the crossing line from the pinch on one side to the next one on the other, drawn as the layer `hair:braid`, where a glyph that turns at a pinch for one row is not counted as a fault. A braid without pinches reads as a strap. **Middle about one and a half.** **Units** of the diary: falling right `＼八┐` (`+16d`), `くリ┐` (`+17d`), `┌L]` (`+9d`); upright `}り`, `{り|`, `)}{(`; falling left `厂L/ノ` (`-11d`), `┌L[リ` (`-13d`), `fリ┘` (`-14d`); a chain is `8` in every row. No `)` or `ノ` thrown at the side of every lobe: the sides are slanting lines, so draw their slope. `/ / /` side by side still reads as a rope.
 <!-- /part -->
 <!-- part: hair, ear, body, ornament -->
 - **Fur (`털`)**: draw it as a layer of its own (`body:fur`, `ornament:fur`).
@@ -258,7 +259,7 @@ Fix the lid line first, then decide these separately.
 ### 4.2 Hair, Ornaments, Hands & Tones
 <!-- part: hair -->
 - **Hair Tips & Long Hair**:
-  - Give skull volume (`_､＜⌒￣￣`). Never close hair tips bluntly with `{_/`, `<／`, or `〉` ("mop/square hair"). End with sharp trailing strokes: **`ﾉ|_/`, `/|`, `|′`, `ﾉ′`, `八`, `＼/`, `＿彡` + `｀¨7`**.
+  - Give skull volume (`_､＜⌒￣￣`). Never close hair tips bluntly with `{_/`, `<／`, or `〉` ("mop/square hair"). End with sharp trailing strokes: **`ﾉ|_/`, `/|`, `|′`, `ﾉ′`, `八`, `＼/`, `＼` over `￣￣`, `＿_／`**; `＿彡` + `｀¨7` only where a tip flicks outwards, not over the cheek.
   - **Mid-strand break & restart (`새로 시작하는 사기`)**, a remedy for long strands that run side by side like a track, no rule that lines must keep apart (the two edges of one lock may stand close): in long white/light hair, stop an inner strand mid-way and start a new strand slightly spaced apart (never glued as `／|`) so locks breathe instead of clumping into railroad tracks.
   - **Tips the diary uses** (share of works with at least one): `八` `99%`, `＿_／` `85%`, `乂` `81%`, `＿_彡` `57%`, `人` `54%`, `乂_` `41%`, `＼＿_丿` `24%`. A work has about `12` tip glyphs, so close many locks, not only the last one.
 <!-- /part -->

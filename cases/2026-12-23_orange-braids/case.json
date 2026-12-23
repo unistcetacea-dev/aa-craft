@@ -1,0 +1,5 @@
+{
+ "canvas": "stage2_canvas.json",
+ "expected": "stage2.txt",
+ "status": "톤까지 끝까지 그림, 작가 확인 대기"
+}
