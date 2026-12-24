@@ -98,7 +98,7 @@ UNICODE_FORBIDDEN_SPACES = {
 WIDTH_DIFFERS = set("TYy‖ｷｼﾜ")
 
 BEGINNER_TRAPS = [
-    (r"[●○◉◎☆★♥♡■□▲▼◆]", "Filled/geometric black symbol (avoid for anime eyes; use kanji/kana layering)"),
+    (r"[●◉◎★♥♡■□▲▼◆]", "Filled/geometric symbol (avoid for anime eyes; use kanji/kana layering)"),
     (r"[─━]{3,}", "3+ rigid box-drawing horizontals (use '￣', '＿', or '_ - ￣' for organic curves)"),
     (r"│", "Box-drawing vertical '│' (use '|' 4d, 'ｉ' 4d, or 'l' 3d)"),
     (r"╱|╲|╳", "Unicode box-drawing diagonal (breaks Shift-JIS / MS PGothic)"),
@@ -109,8 +109,8 @@ BEGINNER_TRAPS = [
 ]
 
 FORM_TRAP_PATTERNS = [
-    (r"/=+>|<+=＼|<=>|<=|=>", "Schematic ASCII-arrow prop ('<=', '=>'); sculpt ribbons/bows with r㍉, >─<, 〕〔, 厂/┐/┘, ノ, ⌒"),
-    (r">r<", "Schematic '>r<' bow/knot symbol (sculpt ribbon loops with r㍉/ノ/乂/⌒/＞＜/厂)"),
+    (r"/=+>|<+=＼|<=>|<=|=>", "Schematic ASCII-arrow prop ('<=', '=>'); sculpt ribbons/bows with r㍉, 〕〔, 厂/┐/┘, ノ, ⌒"),
+    (r">r<", "Schematic '>r<' bow/knot symbol (sculpt ribbon loops with r㍉/ノ/乂/⌒/厂)"),
     (r"^ ", "Leading halfwidth space ' ' at column 0 (may collapse on boards; start indented lines with '　' or '.')"),
     (r"(?<=[^.\n])[ 　]\.[ 　]", "Floating mid-air '.' isolated inside spaces (tuck '.' next to a stroke or at column 0)"),
     (r"\.[ 　]+\.", "Two separated '.' inside one blank gap (combine at col-0 or tuck adjacent to stroke)"),
@@ -753,11 +753,12 @@ def one_dot_report(font: ImageFont.FreeTypeFont, lines: list[str]) -> dict:
     through its neighbours that comes back afterwards. A line that keeps bending one way is not a wobble.
     """
     pairs = even = 0
-    wobbles = []
-    for r, run in stroke_runs(font, lines):
+    wobbles, solid = [], stroke_runs(font, lines)
+    for k, (r, run) in enumerate(solid + dotted_runs(font, lines)):
         bend = [run[i + 1] - 2 * run[i] + run[i - 1] for i in range(1, len(run) - 1)]
-        pairs += len(bend)
-        even += sum(abs(b) <= 1 for b in bend)
+        if k < len(solid):
+            pairs += len(bend)
+            even += sum(abs(b) <= 1 for b in bend)
         for i, b in enumerate(bend):
             near = [bend[j] for j in (i - 1, i + 1) if 0 <= j < len(bend)]
             if abs(b) >= 3 and any(n * b < 0 for n in near) and abs(b) >= max(abs(n) for n in near):
@@ -909,7 +910,7 @@ def slope_groups() -> dict[str, list]:
 SLOPE_RARE = 8  # works under which a group is marked as hardly ever used
 
 
-GROUP_LOOK = {"faint": ("‘,", "‘i,", "`､", "｀､", "ﾟ｡"), "band": ("_ -￣", "_ -ﾆ￣", "_ -=ﾆ￣", "_ 　-=ﾆ￣", "_ 　 -=ﾆ￣", "_　　-=ﾆ￣", "￣ﾆ=- _", "￣ﾆ=-　 _", "￣ﾆ=-　　_"),
+GROUP_LOOK = {"faint": ("‘,", "‘i,", "`､", "｀､", "ﾟ｡", "ﾟ,"), "band": ("_ -￣", "_ -ﾆ￣", "_ -=ﾆ￣", "_ 　-=ﾆ￣", "_ 　 -=ﾆ￣", "_　　-=ﾆ￣", "￣ﾆ=- _", "￣ﾆ=-　 _", "￣ﾆ=-　　_"),
               "bulges up": ("､丶｀", "_､ ''｀", "_､ ''~", "_､＜⌒", "＜⌒", "_､‐^", ".ｨi「⌒", ".ィi「⌒", "⌒>｡", ")>｡", "⌒)ｈ､", "⌒＞", "⌒〕iト", "⌒)iｯ｡,")}
 
 
@@ -1093,7 +1094,7 @@ def tread_of(run: list[tuple[int, int, str]]) -> list[tuple[int, int, int, str]]
 
 def tread_words(r0: int, r1: int, x: int, blocks: str) -> str:
     return (f"R{r0:02d}-R{r1:02d} from x={x} goes {blocks}: it stands up and leans twice, which reads as stairs. "
-            "Turn once and stay there; a lean of 3-5 dots a row all the way is `√`, 5-7 to the right `V/` or `‘,`")
+            "Turn once and stay there; a lean of 3-5 dots a row all the way is `√` to the left and `/,` to the right, 5-7 to the right `V/` or `‘,`")
 
 
 def steady_report(font: ImageFont.FreeTypeFont, lines: list[str]) -> dict:
@@ -1567,12 +1568,47 @@ def cmd_line(args):
         print("Saved", args.out, "- choose at real size, one letter per line: --use A,C,B")
 
 
+# Dotted marks: nothing of them is drawn between one row and the next, so the eye has to join them
+DOTTED = re.compile("‘i,|[‘’'][,，]|[`｀]､|ﾟ[｡,，]")
+DOTTED_STEP = {"‘,": 6, "‘i,": 8, "ﾟ｡": 9, "`､": 11}
+FAINT_MOST, PAIR_GAP, PAIRS_MOST = .10, 26, 3  # 161 of 165 diary heads stay under a tenth, and none has more than three such pairs
+
+
 def faint_share(lines: list[str]) -> float:
-    """Share of the thin `‘,` `‘i,` `` `､ `` among all upright and slanted strokes."""
+    """Share of the dotted marks among all upright and slanted strokes."""
     text = "\n".join(lines)
-    faint = len(re.findall("‘i?,|`､", text))
+    faint = len(DOTTED.findall(text))
     strong = sum(text.count(c) for c in "|/／＼√V")
     return faint / (faint + strong) if faint + strong else 0.0
+
+
+def dotted_pairs(font, rows: dict[int, list]) -> list[tuple[int, int, int]]:
+    """(row, x, x) of dotted marks that stand side by side within `PAIR_GAP` dots. `rows` = {row: [(x, token)]}."""
+    out = []
+    for r, items in sorted(rows.items()):
+        at = sorted((x + str_width(font, t[:m.start()]), str_width(font, m.group())) for x, t in items for m in DOTTED.finditer(t))
+        out += [(r, round(a), round(b)) for (a, w), (b, _) in zip(at, at[1:]) if 0 < b - a - w <= PAIR_GAP]
+    return out
+
+
+def dotted_runs(font, lines: list[str], need: int = 4) -> list[tuple[int, list[int]]]:
+    """Runs of one repeated dotted mark over `need`+ rows, like `stroke_runs`."""
+    runs = []
+    for mark, step in DOTTED_STEP.items():
+        xs, used = [[round(str_width(font, ln[:m.start()])) for m in DOTTED.finditer(ln) if m.group() == mark] for ln in lines], set()
+        for r in range(len(xs)):
+            for x in xs[r]:
+                run, q = [x], r + 1
+                while (r, x) not in used and q < len(xs):
+                    near = [z for z in xs[q] if abs(z - run[-1] - step) <= 5 and (q, z) not in used]
+                    if not near:
+                        break
+                    run.append(min(near, key=lambda z: abs(z - run[-1] - step)))
+                    used.add((q, run[-1]))
+                    q += 1
+                if len(run) >= need:
+                    runs.append((r, run))
+    return runs
 
 
 # One mark as the eye reads it, and the marks that stand where one thing meets another or a band ends
@@ -1663,6 +1699,39 @@ def thrown_curves(glyphs: list[list[tuple[str, int]]]) -> list[tuple[int, int, s
             if thrown:
                 out.append((r, x, ch))
     return out
+
+
+TALL, ROW_MOST = 6, 3  # like strokes of that height in one row: of 165 diary heads ten have more, nine of them with tone between the strokes
+RAILS = (("|lｌ", 0, 1, 40), ("/", -8, 2, 80), ("＼", 17, 2, 80), ("／", -18, 2, 80))  # marks, step a row, slack, how far the next one may stand
+
+
+def rails(font, tokens: dict[int, list]) -> list[tuple[str, int, int, int]]:
+    """
+    The largest row of like strokes beside each other that all run `TALL` rows and more with nothing happening: (mark, first row, x, rows).
+    Neighbours only, never a total: a head may have many long lines as long as they do not stand side by side.
+    `tokens` = {row: [(x, token)]}.
+    """
+    glyphs, best = {r: placed_glyphs(font, items) for r, items in tokens.items()}, []
+    for marks, step, slack, reach in RAILS:
+        at, runs, used = {r: [x for c, x in g if c in marks] for r, g in glyphs.items()}, [], set()
+        for r in sorted(at):
+            for x in at[r]:
+                q, z = r, x
+                while (q, z) not in used:
+                    used.add((q, z))
+                    below = [y for y in at.get(q + 1, []) if abs(y - z - step) <= slack]
+                    if not below:
+                        break
+                    q, z = q + 1, below[0]
+                if q - r + 1 >= TALL:
+                    runs.append((x - step * r, r, q, x))
+        for start in runs:
+            group = [start]
+            for a in group:
+                group += [b for b in runs if b not in group and abs(a[0] - b[0]) <= reach and min(a[2], b[2]) - max(a[1], b[1]) >= 3]
+            if len(group) > len(best):
+                best = [(marks[0], r, x, q - r + 1) for _, r, q, x in sorted(group)]
+    return best
 
 
 RUN_MARKS, FORK_MARKS = set("|lｌ/／＼√∧V∨"), set("八人乂叭")  # what a strand is drawn with, and what parts or ends it
@@ -2333,7 +2402,7 @@ def cmd_strand(args):
     for spec in args.points:
         try:
             pts = [tuple(float(v) for v in p.split(",")) for p in spec.split()]
-            strokes = tuple("V/" if t == "‘," and args.dark else t for t in STRAND_STROKES)
+            strokes = tuple("V/" if t == "‘," and args.dark else t for t in STRAND_STROKES if not (args.solid and DOTTED.fullmatch(t)))
             plan = plan_strand(f_hk, pts, strokes, curve=args.curve, bands=1.5 if args.part.partition(":")[0] == "hair" else 0.0)
         except ValueError as e:  # one bad strand must not cost the others
             failed += 1
@@ -2343,6 +2412,9 @@ def cmd_strand(args):
         for (xa, ya), (xb, yb) in zip(pts, pts[1:]):
             print(f"  R{ya:g}-R{yb:g}: {(xb - xa) / (yb - ya):+.0f} dots a row over {yb - ya:g} rows: {slope_words((xb - xa) / (yb - ya))}")
         print("  plan:", "  ".join(f"R{r:02d} {t}@{x}" for r, x, t in plan))
+        dotted = [r for r, _, t in plan if DOTTED.fullmatch(t)]
+        if len(dotted) > 2:
+            print(f"  [DOTS] {len(dotted)} rows of dotted marks: good for a line that stands alone on wide white. Beside another one, or when it carries the form: --dark (V/), or on a short line --solid (one block of | and one of ＼)")
         plans.append(plan)
     for plan in plans:
         for r, x, t in plan:
@@ -3333,7 +3405,7 @@ def cmd_rules(args):
             forms_sheet(load_fonts()[0], args.part, args.sheet)
     text += f"\n=== {args.part}: what the skill says ===\n{told(args.part, known)}"
     if args.part in LINE_PARTS:
-        text += "\n\nHow a line is drawn (slope, turns, joins, weight, front and behind) is the same for every part and is not repeated here: `rules line`."
+        text += "\n\nHow a line is drawn, everywhere: `rules line`."
     if known:
         text += "\n\nPassages named in brackets stand further up in this conversation. Not to be seen there, because the conversation was summarized or you are a fresh helper? `--full` prints them again."
     if path:
@@ -3382,13 +3454,13 @@ def unknown_pairs(text: str) -> list[str]:
 
 # Shapes the artist wants only where nothing else fits: shape -> (every way to write it, why). No shape to take instead: such advice came back as the next fault (X19)
 SELDOM = {"~''＜_": (re.compile(r"[~～]''[＜<]_"), "one diary work of 309 has it. Look at the source line there and run `strand` for its slope"),
-          "-‐''": (re.compile(r"[-‐]‐['\"]"), "none of 309 diary works has it. Look at the source line there and run `strand` for its slope")}
+          "-‐''": (re.compile(r"(?<!'ー)[-‐]‐['\"]"), "none of 309 diary works has it. Look at the source line there and run `strand` for its slope")}
 
 
 # Joints that are steps in height: they come with their conditions at the moment somebody wants to draw one (candidate C35)
 WAVE_JOINT = re.compile(r"r[ 　]*[～-][ 　]*t|r[ 　]*～|～[ 　]*t")
 WAVE_WHEN = ("`r～` climbs from the foot of its row to the middle, `～t_` goes down from the middle to the foot. All of this has to hold: the edge on the source is really wavy or ragged "
-             "(frill, lace, fur; a smooth line is `｀`～､､`); climbing `r`, falling `t`; the line takes about 25 dots or more for one row; the frill is shallower than 15 dots; "
+             "(frill, lace, fur; a smooth line is `｀`～､、`); climbing `r`, falling `t`; the line takes about 25 dots or more for one row; the frill is shallower than 15 dots; "
              "no blank inside the joint (move the whole joint instead); not one joint after the other as a pattern")
 
 
@@ -3424,7 +3496,7 @@ def frill_hints(state: dict) -> list[str]:
 
 # `＞` and `＜` belong to the chin. As the corner of an outline 2 of 228 diary works with a face have them (3 times)
 WIDE_ANGLE = re.compile(r"_?[､、]?[＜<]⌒|⌒[＞>]|[~～]\'\'[＜<]_?")
-NO_ANGLE = "let `／` stand right above `＼` so that the two meet, or turn with `|`, `〈` `〉`, `)`, `}` or `八`"
+NO_ANGLE = "let `／` stand right above `＼` where the outline juts out to the left, `＼` above `／` where it juts out to the right, so that the two meet, or turn with `|`, `〈` `〉`, `)`, `}` or `八`"
 
 
 def bare_angles(text: str) -> str:
@@ -3530,7 +3602,7 @@ def row_at(y: float, nose: bool = False) -> str:
     r, off = divmod(round(y), LINE_HEIGHT)
     if nose:
         return f"R{r:02d}, {off} dots down ({chr(39) if off <= 8 else ','})"
-    marks = "‘ ’ or ' '" if off <= 5 else ("､ ' (one low, one high)" if off <= 9 else "､ , or ， ，")
+    marks = "‘ ’ or ' '" if off <= 5 else ("one low `､`, one high `'`: on a tilted head the low one on its lower side" if off <= 9 else "､ , or ， ，")
     return f"R{r:02d}, {off} dots down ({marks})"
 
 
@@ -4411,8 +4483,15 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
         return ", ".join(f"R{r:02d} x={x} {s!r}" for r, x, s, _ in blunt) + ": blunt. " + (
             "Left cheek: `＼` (or `＼_`), and in the next row `￣￣` whose right end passes the foot of `＼` by 0-20d. Right cheek: `＿_／`, or `／` with `￣￣` below. Also `∧`, `八`")
     if check == "faint_share":
-        share = faint_share(["　".join(s for _, s in i) for i in tokens.values()])
-        return f"{share:.0%} of its slanted and upright strokes are the faint `‘,` `‘i,` `` `､ ``" if len(rows) > 10 and share > .15 else ""
+        share, pairs = faint_share(["　".join(s for _, s in i) for i in tokens.values()]), dotted_pairs(font, tokens)
+        out = [f"{share:.0%} of its slanted and upright strokes are dotted marks (`‘,` `‘i,` `` `､ `` ...): solid ones first where strands crowd beside the eye and cheek, the bend of a lone line on white may stay"] if share > FAINT_MOST else []
+        if len(pairs) > PAIRS_MOST:
+            out.append(f"dotted marks side by side in {len(pairs)} places: " + ", ".join(f"R{r:02d} x={a} and {b}" for r, a, b in pairs[:8]) + ". Keep one of each pair, the other line goes solid")
+        return "; ".join(out) if len(rows) > 10 else ""
+    if check == "clump":
+        eyes = parse_eyes(*state["eyes"]) if state.get("eyes") else None
+        row = rails(font, {r: i for r, i in tokens.items() if not eyes or eyes["row"] - 10 <= r <= eyes["row"] + 15})
+        return f"{len(row)} times `{row[0][0]}` side by side for {TALL} rows and more, " + ", ".join(f"R{r:02d} x={x} ({n})" for _, r, x, n in row) + ": a fence, no strands. Beside the face let each fork or end in a row of its own; in the wide white let the line bend, come back and close with its neighbour in one point" if len(row) > ROW_MOST else ""
     if check == "faint_run":
         faint = {r: {x + str_width(font, t[:m.start()]) for x, t in items for m in re.finditer("‘,", t)} for r, items in tokens.items()}
 
@@ -4852,9 +4931,14 @@ def last_review(state: dict, part: str) -> dict:
     return next((r for r in reversed(state.get("reviews", {}).get(part, [])) if r["sha"] == part_sha(state, part)), {})
 
 
+def looks_at(part: str) -> int:
+    """How often somebody else looks at a part. After the last look it is corrected and handed on."""
+    return 2 if part in steps()["seen_first"] else 1
+
+
 def looked_at(state: dict, part: str) -> bool:
-    """Somebody else has seen the part. One look is enough even if it was corrected afterwards; the eyes have to pass as they stand now."""
-    return bool(last_review(state, part) or (part not in steps()["seen_first"] and state.get("reviews", {}).get(part)))
+    """Somebody else has seen the part. One look is enough even if it was corrected afterwards; the eyes have to pass as they stand now, or to be corrected after a second look."""
+    return bool(last_review(state, part) or len(state.get("reviews", {}).get(part, [])) >= looks_at(part))
 
 
 def part_open(state: dict, part: str) -> str:
@@ -4884,7 +4968,7 @@ def step_gate(state: dict, parts: list[str], early: str, path: str):
     for p in parts:
         for need in steps()["needs"].get(p, []):
             why = part_open(state, need)
-            if not why and need in steps()["seen_first"] and need not in state.get("skipped", {}) and not last_review(state, need):
+            if not why and need in steps()["seen_first"] and need not in state.get("skipped", {}) and not looked_at(state, need):
                 why = f"finished, but nobody else has looked at it yet (`review {need}`: the user, or someone who did not draw it)"
             if why and not early:
                 raise SystemExit(f"{REFUSED}`{p}` comes after `{need}`, which is {why}.\n  See: aa_tool.py steps --file {path}\n"
@@ -4926,7 +5010,7 @@ def rules_list(part: str) -> str:
     how = {"tool": "어기면 저장 안 됨", "pick": "골라야 함", "answer": "그린 뒤 답해야 함"}
     out = [f"{r['id']} [{how[r['kept']]}] {r['say']}" for r in me["rules"] + line_rules(part)]
     if part in steps()["seen_first"]:
-        out.append("이 부위는 `done` 뒤에 사용자나 그리지 않은 사람의 `review`까지 통과해야 다음 부위를 그릴 수 있다")
+        out.append("`done` 뒤에 사용자나 그리지 않은 사람의 `review`가 통과하거나 두 번 보고 고쳐야 다음 부위가 열린다")
     if me["slots"]:
         out.append("\n번호와 놓인 순서는 추천 순위가 아니다. 원본의 그 자리 선을 먼저 보고 고른 뒤, 그 선이 거기서 어떻게 가는지 몇 마디로 적는다")
     if me.get("jobs"):
@@ -5264,7 +5348,7 @@ def cmd_review(args):
     if args.part in state.get("skipped", {}) or why not in ("", "sent back by the reviewer"):
         raise SystemExit(f"{REFUSED}`{args.part}` cannot be reviewed: {why or 'it was skipped'}")
     looks = len(state.get("reviews", {}).get(args.part, []))
-    if looks >= (2 if args.part in steps()["seen_first"] else 1) and not args.again:
+    if looks >= looks_at(args.part) and not args.again:
         raise SystemExit(f"{REFUSED}`{args.part}` was already looked at {'once' if looks == 1 else f'{looks} times'}. Another round seldom changes the picture: correct what was found, `done`, and hand it over with the weak places named; "
                          "how it reads is the user's to judge. When the user asks for one more look: --again 'what they asked'")
     ask = [r for r in me["rules"] if r["kept"] == "answer"]
@@ -5418,7 +5502,7 @@ def cmd_steps(args):
         if p == "tone" and not tone_begun(state):
             continue
         why, later = part_open(state, p), [q for q, need in steps()["needs"].items() if p in need]
-        note = f"skipped, {state['skipped'][p]}" if p in state.get("skipped", {}) else why or ("finished and reviewed" if last_review(state, p) else "finished, corrected after its review (one look is enough)" if looked_at(state, p) else "finished, NOT REVIEWED")
+        note = f"skipped, {state['skipped'][p]}" if p in state.get("skipped", {}) else why or ("finished and reviewed" if last_review(state, p) else "finished, corrected after its review (no further look)" if looked_at(state, p) else "finished, NOT REVIEWED")
         print(f"{p}: {note}" + (f" | keeps back {', '.join(later)}" if why and later else ""))
         todo = todo or ("" if p in state.get("skipped", {}) or (not why and looked_at(state, p)) else p)
     if state.get("image"):
@@ -6824,7 +6908,7 @@ def cmd_canvas(args):
                 state["approved"], state["pure_lineart_stage"] = args.approved.strip(), False
             elif tone or "tone" in parts or patch.get("pure_lineart_stage") is False:
                 raise SystemExit(f"{REFUSED}this canvas is still line-art, and tone waits until the user has approved it" + (f" ({', '.join(tone[:6])})" if tone else "")
-                                 + ".\n  Show the user the line-art. After their yes: --part tone --approved 'what the user said' (shown in the check list)")
+                                 + ".\n  Show the user the line-art. After their yes: --part tone:<object> --approved 'what the user said' (shown in the check list)")
         broken = parse_reasons(args.breaks, "--break")
         reasons, given_now = state.setdefault("new_shapes", {}), set()
         for item in args.new:
@@ -7550,6 +7634,7 @@ def main():
     p_str.add_argument("points", nargs="+", help="One strand each: 'x,row x,row ...' (x in dots, row may be fractional), top to bottom")
     p_str.add_argument("--part", default="hair", help="Part the line belongs to; outside the hair the tapering bands `_ -=ﾆ￣` `￣ﾆ=- _` are as good as any other group")
     p_str.add_argument("--dark", action="store_true", help="A dark edge falling right: `V/` instead of the faint `‘,`")
+    p_str.add_argument("--solid", action="store_true", help="No dotted marks: a lean to the right goes in blocks of | and ＼ (short lines; on a long one the blocks come back and make stairs, take --dark)")
     p_str.add_argument("--curve", action="store_true", help="Join the bend points with one soft curve instead of straight pieces")
     p_str.add_argument("--file", default="", help="Canvas to compare with: strokes that would touch other ink are listed")
     p_str.add_argument("--out-patch", default="", help="Write a patch for `canvas set --patch-json`")

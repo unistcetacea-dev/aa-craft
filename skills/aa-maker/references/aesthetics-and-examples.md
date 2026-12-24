@@ -1,6 +1,6 @@
 # What Makes A Finished Work Read Well (`좋은 작품에서 배운 것`)
 
-One whole diary work, and what counting and comparing finished works taught.
+To read once, not a list of rules: `rules <part>` wins where the two differ.
 
 ---
 
@@ -13,7 +13,7 @@ One whole diary work, and what counting and comparing finished works taught.
 
 - The headpiece is made of closed geometric strokes (`)][(`, `》][《}`, `f＾l`) without any fill, so every point reads at once.
 - The hair on the right (rows 6–11) is one `` `､ `` per row at `+11d`; the robe on the lower left (rows 28–32) one `√` at `-4d`; the cape on the lower right (rows 27–33) one `￣_` at `+6d`, outside pleats of `＼` at `+17d`. Large areas stay white.
-- It is printed as published. `check` names a few places in it, such as the halfwidth `Y`: the format rules are stricter than some older works.
+- Printed as published; the format rules are stricter today (halfwidth `Y`).
 
 ```text
 　 　 　 　 　 　 　 　 　 　 ‘i,　　 　 .)][(　　　　 /
@@ -53,9 +53,9 @@ One whole diary work, and what counting and comparing finished works taught.
 
 ## 3. From Series With Many Cuts
 
-> Study only. The series counted here are by other artists, so **their works are not included in this skill and must not be added**.
+By other artists, whose works are not part of this skill and must not be added.
 
-- **Talking figure (`27–31` rows)**: cut at chest or waist. Freeze the whole outer shape dot by dot and change only the `4–5` face rows (brows, eyes, mouth, a sweat drop `u`, `♪`, a blush) for the next expression. **Standing (`33–37`)**: torso, arms, upper skirt. **Whole body (`35–42`)**: also leaping poses are pressed into this height; a ground shadow of `-=ﾆニ` keeps the figure from floating.
-- **Shine on one rim** (one artist's way, only where the shine names the cloth): on a puff sleeve or a ribbon a short `-=ﾆ` / `ﾆ=-` along one inner edge and the other half white looks like satin; beside it `:.:.:.` on a wide skirt and `:i:ｉ:` on a black corset stay apart.
+- The row counts are theirs; the size of your picture comes from its eyes. **Talking figure (`27–31` rows)**: cut at chest or waist. Freeze the whole outer shape dot by dot and change only the `4–5` face rows (brows, eyes, mouth, a sweat drop `u`, `♪`, a blush) for the next expression. **Standing (`33–37`)**: torso, arms, upper skirt. **Whole body (`35–42`)**: also leaping poses are pressed into this height; a ground shadow of `-=ﾆニ` keeps the figure from floating.
+- **Shine on one rim** (one artist's way against "one object, one tone"; an offer, only where the shine names the cloth): on a puff sleeve or a ribbon a short `-=ﾆ` / `ﾆ=-` along one inner edge and the other half white looks like satin; beside it `:.:.:.` on a wide skirt and `:i:ｉ:` on a black corset stay apart.
 - **Eyes of three rows**: lash and upper iris, a shaded middle (`込 v;;;ﾉ`), a closing floor (`乂^｀`). Take the lash itself from `rules eyes`.
-- **Signs instead of tracing**: chain links `[H]`, a brooch `<(: 〈〉 :)>`, a woven cape of `V/=∧` tiles, a flick of hair to the side `´^''=‐-　-‐=''^｀` for wind.
+- **Signs instead of tracing**: chain links `[H]`, a brooch `<(: 〈〉 :)>`, a woven cape of `V/=∧` tiles, a flick of hair to the side `´^''=‐- -‐=''^｀` for wind.

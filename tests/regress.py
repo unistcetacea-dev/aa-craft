@@ -655,6 +655,18 @@ def test_tilt():
             bad.append(f"{name}: {[round(v, 2) for v in got]}")
     if [round(T.faint_share(s), 2) for s in (["| ‘,"], ["V/ ‘i, `､"], ["　"])] != [0.5, 0.5, 0.0]:
         bad.append("흐린 획 비율이 아는 답과 다름")
+    f, _ = T.load_fonts()
+    if T.dotted_pairs(f, {3: [(100, "‘,"), (130, "`､")], 4: [(100, "‘,"), (160, "‘,")]}) != [(3, 100, 130)]:
+        bad.append("나란한 점 글자를 잘못 셈")
+    far = {r: [(60 + 90 * i, "|") for i in range(8)] for r in range(9)}  # 여덟이어도 떨어져 서면 걸리지 않는다 (R90)
+    for name, rows, want in (("떨어진 세로획 여덟", far, 1), ("나란한 세로획 넷", {r: [(60 + 30 * i, "|") for i in range(4)] for r in range(7)}, 4), ("다섯 줄 세로획", {r: [(60 + 30 * i, "|") for i in range(4)] for r in range(5)}, 0),
+                             ("나란한 사선 넷", {r: [(200 + 40 * i - 8 * r, "/") for i in range(4)] for r in range(8)}, 4), ("한쪽이 꺾인 사선", {r: [(200 + 40 * i - 8 * r, "/") if i % 2 or r != 4 else (168 + 40 * i, "|") for i in range(4)] for r in range(8)}, 2)):
+        if len(T.rails(f, rows)) != want:
+            bad.append(f"{name}: 나란한 획을 {len(T.rails(f, rows))}개로 셈, {want}개여야 함")
+    text = lambda off: "　" * 9 + off + "‘,"
+    lean = [text(b) for b in ("", " ", "　", "　 ", "　　", "　　 ")]
+    if T.one_dot_report(f, lean)["wobbles"] or [w[0] for w in T.one_dot_report(f, lean[:2] + ["　" * 10 + ".‘,"] + lean[3:])["wobbles"]] != [2]:
+        bad.append("점줄에서 튀는 줄을 못 찾거나 고른 점줄을 나무람")
     # 부위 이탈: 선 위에 놓은 `|` 은 0, 옆으로 12도트 민 `|` 은 모두 8도트 밖
     f, _ = T.load_fonts()
     im = T.Image.new("L", (200, 72), 255)
@@ -709,7 +721,7 @@ def test_gate():
         if len(T.part_rules(p)) < 200:
             bad.append(f"{p}: SKILL.md 에서 꺼낼 규칙이 없음")
     for t, want in [("｀丶､", True), (",.ｨ'´", True), ("｀`～､", False), ("＞　 __ 　＜", False), ("_ -=ﾆ￣", False), ("V心", False), (": : : :", False),
-                    *((c, False) for c in ("ζ|0|ζ", "rf|0|ぅ", "廴|0|_ソ", "廴｝ 　 {__｝", "い㍉", "ﾉ(り", "jI斗--ミ", "jI斗弃ミ", "Y⌒Y", "_-_ｱ"))]:  # 문서가 권하는 무늬
+                    *((c, False) for c in ("ζ|0|ζ", "rf|0|ぅ", "廴|0|_ソ", "廴｝ 　 {__｝", "い㍉", "ﾉ(り", "jI斗--ミ", "jI斗弃ミ", "Y⌒Y", "_-_ｱ", "{り|"))]:  # 문서가 권하는 무늬
         n += 1
         if bool(T.unknown_pairs(t)) != want:
             bad.append(f"{t}: 없는 이음 판정이 {not want}")
@@ -941,7 +953,7 @@ def test_marks():
             bad.append(f"{name}: 던진 휜 글자를 {len(thrown(rows))}곳으로 봄 ({want}곳이어야 함)")
     if "[CURVE]" not in text(["　　　　　　　　　　／", "　　　　　　　　　 ／)", "　　　　　　　　／)", "　　　　　　 ／)", "　　　　　／)"]):
         bad.append("던진 휜 글자가 많아도 `[CURVE]`가 안 뜸")
-    if [T.seldom_in(t) for t in ("_,,..-‐''´", "_-￣", "_､ ''｀", "´^''=‐- -‐=''^｀")] != [["-‐''"], [], [], []]:
+    if [T.seldom_in(t) for t in ("_,,..-‐''´", "_-￣", "_､ ''｀", "´^''=‐- -‐=''^｀", "'ー-‐'")] != [["-‐''"], [], [], [], []]:
         bad.append("`-‐''`를 못 알아보거나 다른 조각까지 잡음")
     frame = lambda cols, rows: {"rows_count": rows, "spot": {"size": [400, 400], "points": [{"lid": [[100, 90], [140, 90]], "iris": [[110, 100]] * 3}, {"lid": [[210, 90], [250, 90]], "iris": [[220, 100]] * 3}]},
                                 "framing": {"turn": 0, "scale": 1, "dx": 0, "dy": 0, "cols": cols}}
@@ -955,6 +967,22 @@ def test_marks():
               ("도구가 넣은 l은 |로 셈", "'l'" not in text(["　　　l　　/　　　l　　＼　　l　　/　　＼"] * 20)),
               ("가닥에 ‘i,를 안 씀", "‘i," not in str(T.plan_strand(T.load_fonts()[0], [(100, 2), (180, 12)]))))
     return len(checks) + 12, bad + [name for name, ok in checks if not ok]
+
+
+def test_told_and_taken():
+    """규칙이 권하는 모양을 도구가 거절하지 않는가. 까닭을 대야 하는 모양에는 `°`가 붙어 있고, 붙은 것은 정말 거절되는가"""
+    warned = {"~''＜_", "-‐''", "_､-‐-冖冖─"}  # 쓰지 말라고 적어 둔 모양
+    n, bad = 0, []
+    text = re.sub(r"```.*?```", "", T.RULES_DOC.read_text(encoding="utf-8"), flags=re.S)
+    for tick, shape, mark in re.findall(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)(°?)", text):
+        shape = shape.strip(" ") if len(tick) > 1 else shape
+        if shape.isascii() or re.search(r"[가-힣→±]|\d–|[A-Za-z]{3}", shape) or shape in warned:
+            continue
+        n += 1
+        odd = T.seldom_in(shape) + [q for q in T.unknown_pairs(shape) if not set(q) <= set(T.BEADS)]
+        if bool(odd) != bool(mark):
+            bad.append(f"{shape}: 도구가 {'거절함' if odd else '받음'} {odd}, 규칙에는 °가 {'있음' if mark else '없음'}")
+    return n, bad if n > 400 else bad + [f"모양을 {n}개밖에 못 찾음"]
 
 
 def test_frill():
@@ -1388,6 +1416,10 @@ def test_eye_steps():
         tool("review", "eyes", "--by", "시험")
         expect("눈 돌려보내기", tool("review", "eyes", "--by", "시험", *[w for v in [ok[0].replace("=ok", "=fix")] + ok[1:] for w in ("--verdict", v)]), True, "E4 fix")
         expect("돌려보낸 눈으로 턱", put("jaw", jaw), False, "sent back")
+        twice = {**json.loads(cv.read_text(encoding="utf-8")), "eyes": None}
+        old = [{**r, "sha": "앞 모양"} for r in twice["reviews"]["eyes"]] * 2
+        expect("한 번 보고 고친 눈은 다시 보임", (not T.looked_at({**twice, "reviews": {"eyes": old[:1]}}, "eyes"), ""), True)
+        expect("두 번 보고 고친 눈은 턱을 엶", (T.looked_at({**twice, "reviews": {"eyes": old}}, "eyes"), ""), True)
         expect("눈 통과", tool("review", "eyes", "--by", "시험", *[w for v in ok for w in ("--verdict", v)]), True, "E4 ok")
         expect("가려진 턱선을 읽지 않고 턱", put("jaw", jaw), False, "J10", "face --jaw")
         expect("볼 아래에서 시작한 턱선", tool("face", "--jaw", "80,9 90,9.5 110,10 140,10.5 | 200,9 190,9.5 170,10 140,10.5"), False, "Go on upwards")
@@ -1484,6 +1516,8 @@ def test_hair_steps():
                                    ("앞머리 끝이 눈에서 멂", {11: {102: "|"}, 5: {110: "|", 140: "八"}}, "H7"), ("八 하나로 두 자리", {11: {102: "|"}}, "H7"), ("옆머리 끝이 빠짐", {10: {280: "|"}}, "H8"),
                                    ("앞머리 끝을 옆머리에서 셈", {11: {102: "|", 320: "八"}}, "H7"), ("옆머리 끝을 앞머리에서 셈", {10: {280: "|", 200: "人"}}, "H8"),
                                    ("흐린 선이 많은 머리", {r: {320 + 6 * (r % 3): "‘,", 350 + 6 * (r % 3): "‘,"} for r in range(1, 8)}, "H15"),
+                                   ("나란한 점줄", {r: {330 + 6 * (r % 2): "‘,", 352 + 6 * (r % 2): "‘,", 400: "|", 416: "|", 432: "|", 448: "|", 464: "|", 480: "|", 496: "|", 512: "|", 528: "|"} for r in range(1, 5)}, "side by side"),
+                                   ("뭉텅이 세로획", {r: {330 + 16 * i: "|" for i in range(8)} for r in range(1, 8)}, "H22"), ("나란한 사선 울타리", {r: {400 + 40 * i - 8 * r: "/" for i in range(4)} for r in range(1, 9)}, "H22"),
                                    ("`＞`로 꺾은 머릿선", {5: {126: "＞"}}, "H18"), ("반각 `<`로 꺾은 머릿선", {5: {126: "<"}}, "H18"),
                                    ("기운 선에 던진 `ノ`", {r: {400 - 18 * r: "／ノ" if r % 2 else "／"} for r in range(1, 8)}, "H19")]:
             expect(name, put("hair", head(change)), False, want)
@@ -1785,7 +1819,7 @@ def test_told_once():
         cv = steps_bench(td)[0]
         ask = lambda part, *more: subprocess.run([sys.executable, "-X", "utf8", str(TOOL), "rules", part, "--file", str(cv), *more], capture_output=True, encoding="utf-8").stdout
         marks = lambda out: " ".join(re.findall(r"read mark \d+ of \d+: (\w+)", out))
-        size = "`8–9` rows from crown to chin"
+        size = "draw what is there; leaving things out now reads as missing"
         first, unread = ask("jaw"), ask("mouth")
         ask("mouth", "--marks", marks(unread))
         second, full = ask("jaw"), ask("jaw", "--full")
@@ -2261,7 +2295,7 @@ def main():
                 ("파츠 찾기·영역 재기", pool.submit(test_lookup)), ("눈썹 각도", pool.submit(test_lash)), ("1도트 라인", pool.submit(test_one_dot)),
                 ("머리 가닥·획 이음", pool.submit(test_strand)), ("기울기", pool.submit(test_tilt)),
                 ("규칙 먼저·없는 이음", pool.submit(test_gate)), ("코·입 자리", pool.submit(test_face)), ("도트만 맞추기", pool.submit(test_align)), ("맞춤 점 줄이기", pool.submit(test_tidy)), ("머릿결과 끝단", pool.submit(test_strands)),
-                ("모서리·버릇·크기", pool.submit(test_marks)), ("프릴", pool.submit(test_frill)), ("감은 눈", pool.submit(test_shut_eyes)), ("구슬 줄", pool.submit(test_beads)), ("자리 잡기·부위별 그리기", pool.submit(test_place)), ("부위별 규칙표", pool.submit(test_rules_file)),
+                ("모서리·버릇·크기", pool.submit(test_marks)), ("프릴", pool.submit(test_frill)), ("권하는 모양과 거절", pool.submit(test_told_and_taken)), ("감은 눈", pool.submit(test_shut_eyes)), ("구슬 줄", pool.submit(test_beads)), ("자리 잡기·부위별 그리기", pool.submit(test_place)), ("부위별 규칙표", pool.submit(test_rules_file)),
                 ("건너뛸 수 없는 순서", pool.submit(test_steps)), ("눈 순서", pool.submit(test_eye_steps)), ("턱은 원본의 선 위에", pool.submit(test_jaw_follows_source)), ("머리 순서", pool.submit(test_hair_steps)), ("가슴선 순서", pool.submit(test_bust_steps)), ("읽음 표시", pool.submit(test_read_marks)), ("겹치는 대목은 한 번만", pool.submit(test_told_once)), ("손 순서", pool.submit(test_hand_steps)), ("선은 기울기부터", pool.submit(test_slopes)),
                 ("물건 표", pool.submit(test_things)), ("획의 방향 묻기", pool.submit(test_line_places)), ("긋지 않은 선", pool.submit(test_left_out)), ("본 안 그대로 저장", pool.submit(test_change)), ("손수정 알아채기", pool.submit(test_seal)), ("플러그인·훅", pool.submit(test_plugin)), ("안티그래비티 플러그인", pool.submit(test_antigravity)), ("Codex·ChatGPT 플러그인", pool.submit(test_codex)), ("워크플로", pool.submit(test_workflow)), ("공유하는 예시", pool.submit(test_share))]
         results = []

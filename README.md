@@ -115,7 +115,7 @@ python skills/aa-maker/scripts/aa_tool.py check --aa draft.txt --out preview.png
 
 - `skills/aa-maker/SKILL.md`: 그리는 순서와 도구 쓰는 법
 - `skills/aa-maker/references/rules-by-part.md`: 그리는 규칙. 규칙마다 한 번만 적혀 있고, `aa_tool.py rules <부위>`가 그 부위에 걸리는 것만 보여 줍니다
-- `skills/aa-maker/references/`의 나머지: 글자 폭과 맞춤 점, 작품에서 배운 것, 규칙마다 근거를 적은 장부
+- `skills/aa-maker/references/`의 나머지: 글자 폭과 맞춤 점, 작품에서 배운 것, 규칙마다 근거를 적은 장부, 스킬을 고치는 순서
 - `skills/aa-maker/resources/`: 부위별 번호 규칙과 고를 모양, 다이어리 조각, 글꼴
 - `skills/aa-maker/scripts/aa_tool.py`: 자리 잡기, 그리기, 검사, 그림 만들기 도구
 - `agents/aa-reviewer.md`, `agents-claude/aa-reviewer.md`: 그리지 않은 쪽에서 보는 검수자. 본문은 같고, 쓸 도구의 이름이 달라 Antigravity용과 Claude Code용을 나눔. Codex와 ChatGPT의 플러그인에는 검수자를 넣는 칸이 없어, 같은 글을 `skills/aa-maker/references/reviewer.md`에 두고 새 도우미가 읽게 함
