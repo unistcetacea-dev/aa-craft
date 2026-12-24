@@ -102,11 +102,12 @@
 
 <!-- part: jaw -->
 - **Read the jaw behind the hair first (`가린 턱선부터 잇기`)**: take the piece of jaw that shows, let it run on upwards behind the hair to beside the eye, as wide as this head is, and give it to `aa_tool.py face --file stage1.json --jaw 'x,row x,row ... | x,row ...'` (left cheek | right cheek, `h` after a hidden point). Look whether that is the jaw of this face, then draw what shows, and at most a mark where it goes under the hair. In `canvas zoom` judge the face on the lower right panel, where the hair stands in grey.
-- **Fit the chin to the finished eyes, by eye (`눈에 맞춰 턱끝 잡기`)**: judge eyes and chin together at `1x` and move the chin by a row or a few dots until the face reads right; when it moves, give the whole jaw line to `face --jaw` again at the new place. First guess, before that line is given: under the middle between the eyes, `0.47–0.62x` the outer eye span below the lower eye row (`4–5` rows at `~150d`). No number is fixed; when two places look plausible, show both.
-- **The cheek lies flatter in every row (`볼은 줄마다 더 눕는다`)**: a cheek is a curve, `|` `∧` `/` → `込､` `イ` → `＞ ＜` `)>｡` → tip. A straight run into the tip makes a diamond, however close to the source it lies. "Straight strokes between bend points" is for hair and cloth, not for skin.
-- **The sides**: left `込､`, `)>｡` or `:)>｡`; right `.ｲ` (`12d`), `ｲ` (`9d`) or `′`: `.ｲ` sets the angle of the jaw and drops a stem into the neck, and its dot is the one that may touch the face. With three jaw rows `)>｡ ... イ` between them and the tip.
-- **Close the tip in one crisp corner (`턱 끝 닫기`)**, no crumbs under it. The forms with their widths are those of `pick jaw`, `chin=`. `＞＜` or `.＞＜` on the last row: this **is** the chin tip, not the collar. One side of the jaw nearly level (candidate C44, form 8): mark only the corner where it turns and leave the rest open, never `＞＜` a row below.
-- Before choosing open `parts --sheet` (the four diary faces nearest to these eyes): source, those faces and yours beside each other.
+- **Fit the chin to the finished eyes, by eye (`눈에 맞춰 턱끝 잡기`)**: judge eyes and chin together at `1x` and move the chin by a row or a few dots until the face reads right; when it moves, give the whole jaw line to `face --jaw` again at the new place. First guess: under the middle between the eyes, `0.47–0.62x` the outer eye span below the lower eye row (`4–5` rows at `~150d`). No number is fixed.
+- **The cheek lies flatter in every row (`볼은 줄마다 더 눕는다`)**: `|` `∧` `/` → `込､ … ｲ` → `＼)>｡　 _／`, `)>｡ … イ` or `＞ ＜` → tip. `＼＼＞` is fine where it joins; both cheeks straight are a diamond. "Straight strokes between bend points" is for hair and cloth.
+- **Where jaw marks meet (`턱 글자 이음 자리`)**, start of the lower mark minus start of the upper, `±3d`. Left: `∧` → `＼` `+15`, `込､` `+6`; `込､` → `＼` `+24`, `＞` `+25`; `＼` → `)>｡` `+17`, `＞` `+18`; `)>｡` → `)>｡` `+22`, `＞` `+25`. Right: `/` → `ｲ` `-9`, `イ` `-14`, `／` `-17`; `ｲ` → `イ` `-21`, `／` `-23`, `＜` `-24`; `／` → `イ` `-17`, `く` `-12`, `＜` `-19`; `イ` → `＜` `-27`. `[JOIN]` names a miss and the mark that joins both rows. Change that mark alone and lay all earlier versions beside it at `1x`: fewer messages is no better jaw.
+- `.ｲ` sets the angle of the jaw and drops a stem into the neck; its dot is the one that may touch the face.
+- **Close the tip in one crisp corner (`턱 끝 닫기`)**, no crumbs under it: `pick jaw`, `chin=`. `＞＜` **is** the chin tip, not the collar. One side of the jaw nearly level (candidate C44): form 8, never `＞＜` a row below.
+- Before choosing open `parts --sheet` (the four nearest diary faces): source, those faces and yours side by side.
 <!-- /part -->
 <!-- part: jaw, mouth -->
 - **No heavy `ノ` in a smiling mouth beside a `ノ` cheek**: it doubles the cheek. **Side face**: nose bridge with `ﾉ` `ノ` `丿` `乂` `〈` (`<` looks masculine), then down to the chin with a single `､` as lip, or `沁` / `心` for the curve of the cheek. For a good jaw in profile the shape may leave the source a little.
@@ -249,7 +250,7 @@ hairpin 317        hairpin 195          ear and choker 317     two edges of a sl
   - `[JOINT]` says when a picture has fewer than nearly every diary work. **The number is no goal**: a corner where nothing meets is worse than none; look for a band drawn as one line. `[HABIT]` names a mark used far more than in the diary: usually one slope drawn the same way everywhere.
 <!-- /part -->
 <!-- part: jaw, body, bust, hands -->
-- **Three lines have to live (`반드시 살릴 선`)**: bare skin, the jaw and the bustline run from end to end in the shape the source gives them. Other lines, such as folds and far edges of cloth, may stop early, thin out or be left to the viewer's eye.
+- **Three lines have to live (`반드시 살릴 선`)**: bare skin, the jaw and the bustline run from end to end in the shape the source gives them. Folds and far edges of cloth may stop early, thin out or be left to the eye.
 <!-- /part -->
 <!-- part: hair, ear, body, ornament -->
 - **One rule for frills, braids, fur, chains and beads (`되풀이되는 것은 크기대로`)**: count on the source how many rows one wave, lobe or tuft takes. A thing that tapers passes through all three.

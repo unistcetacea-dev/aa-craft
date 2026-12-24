@@ -55,6 +55,7 @@ import heapq
 import itertools
 import json
 import math
+import os
 from pathlib import Path
 import random
 import re
@@ -3350,6 +3351,35 @@ def mark_sha(part: str, mark: str) -> str:
     return hashlib.sha256(f"{part} {mark}".encode("utf-8")).hexdigest()[:12]
 
 
+def new_word() -> str:
+    return "".join(random.SystemRandom().choice(c) for c in ("bdfgklmnprstvz", "aeiou", "bdfgklmnprstvz", "aeiou", "klmnrst"))
+
+
+def ask_to_open(state: dict, key: str, path: str) -> None:
+    """Write a random word under a picture. What somebody says about the picture is taken only together with that word: of 326 answers headed
+    "what you see", 212 had been given without opening it. The word is never printed, so it cannot come back in the same command either."""
+    word, im = os.environ.get("AA_SHEET_WORD") or new_word(), Image.open(path).convert("RGB")  # the variable is for tests/regress.py, which cannot look at a picture
+    size = max(20, im.width // 50)
+    out = Image.new("RGB", (max(im.width, 12 * size), im.height + 2 * size), "white")
+    out.paste(im, (0, 0))
+    ImageDraw.Draw(out).text((8, im.height + size // 2), f"word: {word}", fill=(0, 90, 220), font=load_fonts()[0].font_variant(size=size))
+    out.save(path)
+    state.setdefault("sheet_words", {})[key] = {"word": mark_sha(key, word), "at": str(path)}
+
+
+def must_open(state: dict, keys: list[str], given: str) -> None:
+    """Refuses while the word of one of these pictures has not come back."""
+    words, said = state.get("sheet_words", {}), re.findall("[a-z]+", given.lower())
+    for k in keys:
+        if k in words and any(mark_sha(k, w) == words[k]["word"] for w in said):
+            words[k]["seen"] = True
+    if shut := [words[k]["at"] for k in keys if k in words and not words[k].get("seen")]:
+        raise SystemExit(f"{REFUSED}the word under {' and '.join(shut)} is missing or wrong. Open the picture and look at it, then come back with {SEEN}")
+
+
+SEEN = "--seen '<the word that stands under the picture>'"
+
+
 def with_read_marks(text: str) -> tuple[str, list[str]]:
     """The text with a random word in every stretch of about READ_STRETCH signs, the last one at its very end."""
     lines, size = text.split("\n"), max(1, math.ceil(len(text) / READ_STRETCH))
@@ -3364,7 +3394,7 @@ def with_read_marks(text: str) -> tuple[str, list[str]]:
         if near:
             spots.append(random.SystemRandom().choice(near))
     spots.append(len(lines))
-    marks = ["".join(random.SystemRandom().choice(c) for c in ("bdfgklmnprstvz", "aeiou", "bdfgklmnprstvz", "aeiou", "klmnrst")) for _ in spots]
+    marks = [new_word() for _ in spots]
     out = []
     for i in range(len(lines) + 1):
         out += [f"[read mark {k} of {len(spots)}: {marks[k - 1]}]" for k, at in enumerate(spots, 1) if at == i] + lines[i:i + 1]
@@ -3403,6 +3433,8 @@ def cmd_rules(args):
         text += f"\n=== {args.part}: rules by number, and forms to choose from ===\n{rules_list(args.part)}\n"
         if args.sheet and steps()["parts"].get(args.part, {}).get("slots"):
             forms_sheet(load_fonts()[0], args.part, args.sheet)
+            if path:
+                ask_to_open(state, f"forms {args.part}", args.sheet)
     text += f"\n=== {args.part}: what the skill says ===\n{told(args.part, known)}"
     if args.part in LINE_PARTS:
         text += "\n\nHow a line is drawn, everywhere: `rules line`."
@@ -3746,9 +3778,12 @@ def cmd_face(args):
             state["face_shares"] = shares
         if args.jaw:
             state["jaw_line"] = read_jaw_line(state, args.jaw)
+            name = jaw_line_sheet(state, path)
+            ask_to_open(state, "jawline", name)
             save_state(path, state)
-            print(f"Open {jaw_line_sheet(state, path)}: unbroken = the jaw that shows, dashed = what you say runs on behind the hair. Does it go on from the part that shows in one soft bend, "
-                  "as wide as this head is, and do the tips of the hair lie in front of it? Tips that stick into the face are not the edge of the cheek. If not, give --jaw again")
+            print(f"Open {name}: unbroken = the jaw that shows, dashed = what you say runs on behind the hair. Does it go on from the part that shows in one soft bend, "
+                  "as wide as this head is, and do the tips of the hair lie in front of it? Tips that stick into the face are not the edge of the cheek. "
+                  f"Where is it farthest off the source? If it is off at all, give --jaw again. `pick jaw` takes {SEEN}")
         eyes, lines, shares = state.get("eyes"), assemble_canvas_rows(f_hk, f_msp, state)[0], state.get("face_shares")
         if args.keep.strip() and eyes:
             state["face_kept"] = {"marks": face_now(measure_face(f_hk, lines, parse_eyes(*eyes))), "why": args.keep.strip()}
@@ -4271,6 +4306,9 @@ def cmd_left(args):
     now = drawn_sha(state)
     if args.leave:
         shown = state.get("left_shown", {})
+        if "left" not in state.get("sheet_words", {}):
+            raise SystemExit(f"{REFUSED}run `left` without --leave first and open its picture")
+        must_open(state, ["left"], args.seen)
         for name, why in parse_reasons(args.leave, "--leave").items():
             if len(why) < 8:
                 raise SystemExit(f"{REFUSED}--leave '{name}=>...' needs a reason the user can check")
@@ -4285,19 +4323,21 @@ def cmd_left(args):
     todo = [q for q in every if not q["why"] and args.part in ("", q["part"])]
     shown = todo[:LEFT_SHOWN]
     state["left_shown"] = {"sha": now, "runs": [[list(p) for p in q["run"][::6]] for q in shown]}
+    if shown:
+        name = path_sheet(f_hk, f_msp, state, [q["run"] for q in shown], str(Path(args.file).with_suffix(".left.png")))
+        ask_to_open(state, "left", name)
     save_state(args.file, state)
     print(f"The drawing follows {share:.0%} of the line length in the source (four works of the artist with a known source: 60-78%). "
           f"{len(todo)} stretches of {LEFT_LEAST} dots and more are neither drawn nor explained{' near ' + args.part if args.part else ''}.")
     if not shown:
         return
-    name = path_sheet(f_hk, f_msp, state, [q["run"] for q in shown], str(Path(args.file).with_suffix(".left.png")))
     print(f"Open {name}: the source with these lines, and the AA with the same lines. For each decide whether a viewer needs it: an outline, a fold that shapes the cloth, "
           "the side of the body, a strand that shows where the hair flows. Draw those (the points go straight into `strand`), leave the rest with a reason:")
     for i, q in enumerate(shown, 1):
         print(f"  {i}: {len(q['run'])} dots, nearest part {q['part'] or 'none'}   strand \"{path_words(q['run'])}\"")
     if len(todo) > len(shown):
         print(f"  ... and {len(todo) - len(shown)} shorter ones, listed once these are settled")
-    print(f"  Left out on purpose: aa_tool.py left --file {args.file} --leave '3=>why' --leave '0..20:500..620=>background, not drawn'")
+    print(f"  Left out on purpose: aa_tool.py left --file {args.file} --leave '3=>why' --leave '0..20:500..620=>background, not drawn' {SEEN}")
 
 
 def line_answers(items: list[str], places: list[dict]) -> list[dict]:
@@ -4311,14 +4351,13 @@ def line_answers(items: list[str], places: list[dict]) -> list[dict]:
 
 
 def straight_cheeks(font, tokens: dict) -> str:
-    """Two equal slashes that run straight into the chin tip: a diamond. In none of 71 diary faces, where every row lies flatter than the one above."""
+    """Both cheeks as two equal slashes straight into the chin tip, the lowest `＞ ＜`: a diamond. One side alone is a fine cheek in two diary faces (the artist said so); its steps are the business of [JOIN]."""
     at = {r: placed_glyphs(font, items) for r, items in tokens.items()}
-    tip = min((r for r, g in at.items() if any(c in "＞＜" for c, _ in g)), default=max(at, default=0) + 1)
-    for side, slash, step in (("left", "＼", 17), ("right", "／", -18)):
-        two, one = ([x for c, x in at.get(tip - k, []) if c == slash] for k in (2, 1))
-        if any(abs(y - x - step) <= 5 for x in two for y in one):
-            return (f"the {side} cheek is `{slash}` under `{slash}` (R{tip - 2:02d}, R{tip - 1:02d}) and then the tip: a straight edge, not a cheek. "
-                    "Let every row lie flatter than the one above: ∧ or /, then 込､ or イ, then ＞ ＜ or )>｡")
+    tip = max((r for r, g in at.items() if any(c in "＞＜" for c, _ in g)), default=max(at, default=0) + 1)
+    rows = {c: [[x for g, x in at.get(tip - k, []) if g == c] for k in (2, 1)] for c in "＼／"}
+    if all(any(abs(y - x - step) <= 5 for x in rows[c][0] for y in rows[c][1]) for c, step in (("＼", 17), ("／", -18))):
+        return (f"both cheeks are two equal slashes (R{tip - 2:02d}, R{tip - 1:02d}) and then the tip: straight edges on both sides, a diamond. "
+                "`＼` `＼` `＞` is fine on the side where the source runs so; on the other let every row lie flatter than the one above: ∧ or /, then 込､ or イ, then ＞ ＜ or )>｡")
     return ""
 
 
@@ -4330,7 +4369,12 @@ JAW_STROKES = {  # the stroke the eye follows in each jaw mark, top to bottom or
     "∧": {"left": [(7, 1), (12, 13)], "right": [(7, 1), (2, 13)]}, "八": {"left": [(9, 0), (10, 8), (14, 14)], "right": [(4, 1), (4, 6), (0, 14)]}}
 JAW_MARK = re.compile("|".join(map(re.escape, sorted(JAW_STROKES, key=len, reverse=True))) + r"|[^ 　.:]")
 JAW_FLAT = 40  # dots one side of the jaw crosses in a row: the two tilted chins of eight sources 43 and 48, the others at most 34
-JAW_LEAN, JAW_OFF, JAW_ON = 12, 3.5, 1.5  # three diary faces over their sources: lean within 9 degrees; pieces that lie on the line lie within 1.2 dots
+JAW_LEAN, JAW_LEAN_JOINED, JAW_OFF, JAW_ON = 12, 20, 3.5, 1.5  # three diary faces over their sources: lean within 9 degrees; pieces that lie on the line lie within 1.2 dots. A mark that joins its neighbours may lean more: the artist kept a `)>｡` 15 degrees off
+JAW_JOINS = {  # upper mark, lower mark: usual start of the lower one minus start of the upper one, and from where to where the eye still runs on (309 diary works)
+    "left": {("＼", "＼"): (17, 16, 19), ("∧", "＼"): (15, 12, 19), ("∧", "込､"): (6, 4, 9), ("込､", "＼"): (24, 21, 26), ("込､", "＞"): (25, 20, 34), ("＼", ")>｡"): (17, 14, 20), (")>｡", ")>｡"): (22, 20, 25),
+             (")>｡", "＞"): (25, 22, 34), ("＼", "＞"): (18, 15, 26)},
+    "right": {("／", "／"): (-18, -20, -16), ("|", "/"): (-6, -8, -4), ("/", "/"): (-8, -10, -7), ("/", "ｲ"): (-9, -11, -7), ("/", "イ"): (-14, -20, -11), ("/", "／"): (-17, -20, -15), ("ｲ", "イ"): (-21, -27, -17),
+              ("ｲ", "／"): (-23, -26, -19), ("ｲ", "＜"): (-24, -36, -19), ("／", "イ"): (-17, -20, -14), ("／", "く"): (-12, -14, -9), ("／", "＜"): (-19, -26, -16), ("イ", "＜"): (-27, -37, -21)}}
 
 
 def jaw_flat_side(state: dict) -> str:
@@ -4385,12 +4429,39 @@ def jaw_follow(font, state: dict) -> list[dict]:
     return out
 
 
+def jaw_joins(font, state: dict) -> tuple[list[str], set]:
+    """Marks of one cheek that do not meet the one above or below, and (row, side) of those that meet every neighbour they have."""
+    if not (state.get("jaw_line") or state.get("eyes")):
+        return [], set()
+    eyes = parse_eyes(*state["eyes"]) if state.get("eyes") else None
+    tip = state["jaw_line"]["left"][-1][0] if state.get("jaw_line") else (eyes["le"][1] + eyes["re"][0]) / 2
+    rows = {r: [(x + str_width(font, t[:m.start()]), m.group()) for x, t in items for m in re.finditer(r"込､|\)>｡|[^ 　.:_｡､-]", t)] for r, items in part_tokens(state, "jaw").items()}
+    out, good = [], set()
+    for side, table in JAW_JOINS.items():
+        line = {}  # row: (mark that goes on downwards, mark that comes from above)
+        for r, marks in rows.items():
+            mine = [q for q in marks if (q[0] + str_width(font, q[1]) / 2 < tip) == (side == "left")]
+            if mine:
+                line[r] = (mine[-1], mine[0]) if side == "left" else (mine[0], mine[-1])
+        meets = {r: table.get((line[r][0][1], line[r + 1][1][1])) for r in line if r + 1 in line}
+        off = {r: line[r + 1][1][0] - line[r][0][0] for r, w in meets.items() if w and not w[1] <= line[r + 1][1][0] - line[r][0][0] <= w[2]}
+        good |= {(r, side) for r in line if (near := [q for q in (r - 1, r) if q in meets]) and all(meets[q] and q not in off for q in near)}
+        for r, d in off.items():  # name the miss, then what would stand there instead: at the lower mark, or at the upper one when the line ends below
+            q = next((q for q in (r + 1, r) if q - 1 in line and q + 1 in line), None)
+            above, below = (line[q - 1][0], line[q + 1][1]) if q else ((0, ""), (0, ""))
+            fits = [(m, max(above[0] + u[1], below[0] - w[2]), min(above[0] + u[2], below[0] - w[1])) for (p, m), u in table.items() if p == above[1] and (w := table.get((m, below[1])))]
+            fits = [f"`{m}` x={lo}" + (f"..{hi}" if hi > lo else "") for m, lo, hi in fits if lo <= hi]
+            out.append(f"R{r + 1:02d} `{line[r + 1][1][1]}` ({side}) stands {d:+d} dots from `{line[r][0][1]}` above it; the eye runs on at {meets[r][1]:+d} to {meets[r][2]:+d}"
+                       + (f". In R{q:02d} joins above and below: " + ", ".join(fits) if fits else ""))
+    return out, good
+
+
 def jaw_off_line(font, state: dict) -> str:
     """A cheek that joins well but does not run along the jaw of this face."""
-    marks, bad = jaw_follow(font, state), []
+    marks, bad, joined = jaw_follow(font, state), [], jaw_joins(font, state)[1]
     for m in marks:
         where = f"R{m['row']:02d} `{m['mark']}` ({m['side']})"
-        if abs(m["lean"]) > JAW_LEAN:
+        if abs(m["lean"]) > (JAW_LEAN_JOINED if (m["row"], m["side"]) in joined else JAW_LEAN):
             bad.append(f"{where} stands {abs(m['lean']):.0f} degrees {'steeper' if m['lean'] > 0 else 'flatter'} than the jaw there"
                        + (" (a chin tip is round: read it with 3 or 4 more points before you change the mark)" if m["mark"][0] in "＞＜" and m["lean"] < 0 else ""))
         elif abs(m["off"]) > JAW_OFF and any(o["side"] == m["side"] and abs(o["row"] - m["row"]) == 1 and abs(o["off"]) <= JAW_ON for o in marks):
@@ -5040,7 +5111,7 @@ def forms_sheet(font, part: str, out: str):
         for i, r in enumerate(rows):
             d.text((x + 6, y + 22 + i * LINE_HEIGHT), r, fill=(0, 0, 0), font=font)
     im.save(out)
-    print(f"Saved the pieces -> {out} (look at it before choosing)")
+    print(f"Saved the pieces -> {out} (open it before choosing: on a canvas `pick` takes {SEEN})")
 
 
 def seal_of(state: dict) -> str:
@@ -5068,7 +5139,7 @@ def cmd_adopt(args):
         raise SystemExit("--why needs a reason; the user sees it in the check list")
     state = json.loads(Path(args.file).read_text(encoding="utf-8"))
     state.setdefault("hand_edits", []).append(args.why.strip())
-    for k in ("done", "reviews", "looked", "review_looked", "rules_read", "rules_shown", "broken"):
+    for k in ("done", "reviews", "looked", "review_looked", "sheet_words", "rules_read", "rules_shown", "broken"):
         state.pop(k, None)
     assemble_canvas_rows(*load_fonts(), state)  # stops here when the hand-made rows hold a glyph that is not allowed
     save_state(args.file, state)
@@ -5085,6 +5156,9 @@ def cmd_pick(args):
         save_state(args.file, state)
         print("\n".join(f"  {name}: `{t}` {TONES[t]} · {state['pick_why']['tone'][name]}" for name, t in state["picks"]["tone"].items()))
         return
+    if f"forms {args.part}" not in state.get("sheet_words", {}):
+        raise SystemExit(f"{REFUSED}the pieces to choose from were not looked at. Run: aa_tool.py rules {args.part} --file {args.file} --sheet forms.png, open the picture, and come back with {SEEN}")
+    must_open(state, [f"forms {args.part}"] + ["jawline"] * (args.part == "jaw"), args.seen)
     picks, whys = state.setdefault("picks", {}).setdefault(args.part, {}), state.setdefault("pick_why", {}).setdefault(args.part, {})
     for item in args.choice:
         slot, _, value = item.partition("=")
@@ -5126,11 +5200,13 @@ def cmd_skip(args):
             pad = 30
             name = path_sheet(f_hk, f_msp, state, there, str(Path(args.file).with_suffix(f".skip.{args.part}.png")), (max(0, x0 - pad), max(0, r0 * LINE_HEIGHT - pad), x1 + pad, min(state["rows_count"] * LINE_HEIGHT, (r1 + 1) * LINE_HEIGHT + pad)))
             state.setdefault("looked", {})[f"skip {args.part}"] = args.at.strip()
+            ask_to_open(state, f"skip {args.part}", name)
             save_state(args.file, state)
             print(f"Not skipped yet. Open {name}: the source has {len(there)} line(s) there" + ("".join(f"\n  {i}: {path_words(q)}" for i, q in enumerate(there, 1))))
             print(f"Is one of them the outline of `{args.part}`? Then draw it" + (". A slender body has no swell and no underbust to build, yet the side of the body and the crease under the arm are still lines: draw them as `body`" if args.part == "bust" else "")
-                  + ". If it really is not there, run the same `skip` again")
+                  + f". If it really is not there, run the same `skip` again with {SEEN}")
             sys.exit(1)
+        must_open(state, [f"skip {args.part}"], args.seen)
     state.setdefault("skipped", {})[args.part] = args.why.strip()
     save_state(args.file, state)
     print(f"`{args.part}` counts as absent from this picture: {args.why.strip()}")
@@ -5243,7 +5319,7 @@ def cheek_steps(font, state: dict, part: str) -> str:
     along = ", ".join(f"R{m['row']:02d} `{m['mark']}` {abs(m['off']):.1f}d {'outside' if m['off'] > 0 else 'inside'}, {m['lean']:+.0f} degrees" for m in jaw_follow(font, state))
     if along:
         off.append(f"each mark along the line: {along} (+ = steeper; the artist keeps within about 2d and 9 degrees)")
-    note = jaw_flat_side(state)
+    note = "\n  ".join(([jaw_flat_side(state)] if jaw_flat_side(state) else []) + ["[JOIN] " + q for q in jaw_joins(font, state)[0]])
     return (note + "\n  " if note else "") + ("from the jaw line of the source: " + ", ".join(off) + "\n  the source itself comes in, row by row: " + "; ".join(flat) + " (a slash is 17d)\n  " if off else "") + "; ".join(f"{k} cheek " + ", ".join(f"R{p[0]:02d}->R{q[0]:02d} {abs(q[1] - p[1])}d" for p, q in zip(v, v[1:])) for k, v in side.items() if len(v) > 1)
 
 
@@ -5303,19 +5379,22 @@ def cmd_done(args):
         raise SystemExit(f"{REFUSED}{len(gaps)} long line(s) of the source inside the hair are neither drawn nor explained; hair of edges alone looks like lumps. See them: aa_tool.py left --file {args.file} --part hair")
     if left:
         raise SystemExit(f"{REFUSED}" + "; ".join(f"{r['id']} {w}" for r, w in left))
-    if not args.answer or state.get("looked", {}).get(args.part) != sha:
+    if not args.answer or state.get("looked", {}).get(args.part) != sha or f"done {args.part}" not in state.get("sheet_words", {}):
         out = part_sheet(f_hk, f_msp, state, args.part, args.file)
+        ask_to_open(state, f"done {args.part}", out)
+        if places:
+            ask_to_open(state, "lines", drawn := line_sheet(f_hk, f_msp, state, places[:LINE_PLACES], args.file))
         state.setdefault("looked", {})[args.part] = sha
         save_state(args.file, state)
         for note in lash_words(f_hk, state) + job_notes(f_hk, state) if args.part == "eyes" else strand_hints(f_hk, state, assemble_canvas_rows(f_hk, f_msp, state)[0]) if args.part == "hair" else []:
             print(note)
         if args.answer:
             print("Your answers were NOT taken: the part has changed since the last sheet, or none was drawn yet. Look at the new one and answer once more.")
-        print(f"Look at {out} (source under AA | AA | 1x), then answer:\n  {cheek_steps(f_hk, state, args.part)}")
+        print(f"Look at {out} (source under AA | AA | 1x), then answer, with {SEEN}:\n  {cheek_steps(f_hk, state, args.part)}")
         for r in ask:
             print(f"  --answer '{r['id']}=R<row> <shape> => what you see'   {r['say']}")
         if places:
-            print(f"Then open {line_sheet(f_hk, f_msp, state, places[:LINE_PLACES], args.file)}: strokes that go another way than the source line there"
+            print(f"Then open {drawn} (it has a word of its own, give both): strokes that go another way than the source line there"
                   + (f" ({LINE_PLACES} of {len(places)}, the widest; redraw some and the next ones come up)" if len(places) > LINE_PLACES else "")
                   + ". Follow the source line with your eye first, then redraw the stroke, or say why it stays:")
             for i, q in enumerate(places[:LINE_PLACES], 1):
@@ -5323,6 +5402,7 @@ def cmd_done(args):
                       + (f"the line goes {q['goes']:+d}d in this row, the stroke {q['drawn']:+d}d" if q["goes"] is not None else "no source line beside it")
                       + (", and a curved mark stands where nothing turns" if q["thrown"] else ""))
         return
+    must_open(state, [f"done {args.part}"] + ["lines"] * bool(places), args.seen)
     answers = parse_answers(args.answer, ask, shown_rows(f_hk, f_msp, state, args.part))
     missing = [r for r in ask if r["id"] not in answers]
     if missing:
@@ -5352,16 +5432,18 @@ def cmd_review(args):
         raise SystemExit(f"{REFUSED}`{args.part}` was already looked at {'once' if looks == 1 else f'{looks} times'}. Another round seldom changes the picture: correct what was found, `done`, and hand it over with the weak places named; "
                          "how it reads is the user's to judge. When the user asks for one more look: --again 'what they asked'")
     ask = [r for r in me["rules"] if r["kept"] == "answer"]
-    if not args.verdict or state.get("review_looked", {}).get(args.part) != sha:
+    if not args.verdict or state.get("review_looked", {}).get(args.part) != sha or f"review {args.part}" not in state.get("sheet_words", {}):
         out = part_sheet(f_hk, f_msp, state, args.part, args.file)
+        ask_to_open(state, f"review {args.part}", out)
         state.setdefault("review_looked", {})[args.part] = sha
         save_state(args.file, state)
         if args.verdict:
             print("Your verdicts were NOT taken: the part has changed since the last sheet, or none was drawn yet. Look at the new one and give them once more.")
-        print(f"Look at {out}. First, before any rule and before anything the drawer told you: is it the same thing as in the source, with the same tilt and outline, and does each line run on without a hole? A no is a `fix`. Then judge for yourself (not from the drawer's answers) and give a verdict on each:\n  {cheek_steps(f_hk, state, args.part)}")
+        print(f"Look at {out}. First, before any rule and before anything the drawer told you: is it the same thing as in the source, with the same tilt and outline, and does each line run on without a hole? A no is a `fix`. Then judge for yourself (not from the drawer's answers) and give a verdict on each, with {SEEN}:\n  {cheek_steps(f_hk, state, args.part)}")
         for r in ask:
             print(f"  --verdict '{r['id']}=ok R<row> <shape> => what you see'  or  '{r['id']}=fix R<row> <shape> => what to change'   {r['say']}")
         return
+    must_open(state, [f"review {args.part}"], args.seen)
     verdicts = [re.fullmatch(r"\s*(\w+)\s*=\s*(ok|fix)\s+(.+)", v, re.S) for v in args.verdict]
     if not all(verdicts):
         raise SystemExit(f"{REFUSED}a verdict reads 'ID=ok R<row> <shape> => what you see' or 'ID=fix R<row> <shape> => what to change'")
@@ -6295,9 +6377,11 @@ def cmd_eyetype(args):
                 types.pop(side, None)
         out = str(path.with_suffix(".eyetype.png"))
         type_sheet(f_hk, im, types["boxes"]).save(out)
+        ask_to_open(store, "eyetype", out)
         keep()
         print(f"Open {out}: the eyes alone, and how much of them is left at two, three and four rows. No ruler, no points, no glyph yet. Whose eyes are these, and what do they say?\n"
-              "First --mood: who is this, and what do the eyes show of the character? Then for each eye (--is-l the left one on the screen, --is-r the right one):")
+              "First --mood: who is this, and what do the eyes show of the character? Then for each eye (--is-l the left one on the screen, --is-r the right one), and "
+              f"{SEEN}:")
         for word, (ask, says) in EYE_LOOK.items():
             print(f"  {word:7}{' | '.join(says):44} {ask}")
         print(f"  {'job':7}{'1 | 2 | 3 | 4':44} what the lash row has to do. None is right or wrong, they are for different eyes (the glyphs come after your answer):")
@@ -6307,6 +6391,7 @@ def cmd_eyetype(args):
         return
     if not any(answers.values()):
         raise SystemExit("eyetype takes --box-l / --box-r (around each eye, brow and cheek left out), then --is-l / --is-r")
+    must_open(store, ["eyetype"], args.seen)
     for side, text in answers.items():
         if text and side not in types.get("boxes", {}):
             raise SystemExit(f"{REFUSED}the {side} eye was not looked at yet: --box-{side[0]} x0,y0,x1,y1")
@@ -7027,6 +7112,8 @@ def cmd_canvas(args):
         for sw in shifts[:20]:
             print(f"  [ALIGN-SHIFT] {sw}")
         print_one_dot(f_hk, lines, changed)
+        for hint in jaw_joins(f_hk, state)[0] if any(p.partition(":")[0] == "jaw" for p in parts) else []:
+            print("  [JOIN] " + hint)
         for hint in strand_hints(f_hk, state, lines) if any(p.partition(":")[0] == "hair" for p in parts) else []:
             print("  " + hint)
         if {p.partition(":")[0] for p in parts} & {"body", "ornament", "ear", "hands"}:
@@ -7574,6 +7661,7 @@ def main():
     p_typ.add_argument("--is-l", default="", help="Second call, the answers for the screen-left eye: 'open=.. lash=.. under=.. iris=.. shine=.. corner=.. rows=.. job=.. => what it says and why this job'")
     p_typ.add_argument("--is-r", default="")
     p_typ.add_argument("--mood", default="", help="Second call: who this is and what the eyes show of the character, one line for both eyes")
+    p_typ.add_argument("--seen", default="", help="The word under each picture this step made you open, several with blanks between")
     p_typ.set_defaults(func=cmd_eyetype)
 
     p_epl = sub.add_parser("eyeparts", help="Every place of both eyes one by one: what the source line does there and which single glyphs do the same")
@@ -7807,12 +7895,15 @@ def main():
             p_stp.add_argument("--again", default="", help="One more look at a part that had its look, only when the user asks for it: what they asked")
         if name == "report":
             p_stp.add_argument("--out", default="")
+        elif name != "steps":
+            p_stp.add_argument("--seen", default="", help="The word under each picture this step made you open, several with blanks between")
         p_stp.set_defaults(func=func)
 
     p_lft = sub.add_parser("left", help="Long lines of the source that no stroke follows: draw them, or say why they are left out")
     p_lft.add_argument("--file", required=True, help="Canvas .json")
     p_lft.add_argument("--part", default="", help="Only those nearest to this part, for example hair")
     p_lft.add_argument("--leave", action="append", default=[], help="'3=>why' for a number of the last list, or '0..20:500..620=>background, not drawn' for a whole place")
+    p_lft.add_argument("--seen", default="", help="The word under each picture this step made you open, several with blanks between")
     p_lft.set_defaults(func=cmd_left)
 
     p_thg = sub.add_parser("things", help="The three to six things the lines have to tell apart: asks, then stores the sheet")
