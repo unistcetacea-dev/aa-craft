@@ -8,7 +8,6 @@ export const meta = {
     { title: '머리', detail: '정수리, 앞머리, 옆머리, 긴 머리' },
     { title: '옷', detail: '목, 어깨, 팔다리, 옷, 손' },
     { title: '장식', detail: '귀와 장식' },
-    { title: '전체 확인', detail: '원본을 모르는 쪽이 먼저 읽고, 통째로 검수하고 고침' },
   ],
 }
 
@@ -21,7 +20,7 @@ if (!given.tool || !given.dir) return { stopped: 'args', needs: 'tool: full path
 const T = (given.python || 'python') + ' -X utf8 "' + given.tool + '"'
 const DIR = given.dir
 const CV = given.canvas || 'stage1.json'
-const ORDER = ['계획', '얼굴', '머리', '옷', '장식', '전체 확인'] // meta.phases와 같게: 본문에서는 meta를 읽을 수 없음
+const ORDER = ['계획', '얼굴', '머리', '옷', '장식'] // meta.phases와 같게: 본문에서는 meta를 읽을 수 없음
 for (const k of ['until', 'from']) if (given[k] && !ORDER.includes(given[k])) return { stopped: 'args', needs: k + ' is one of ' + ORDER.join(', ') }
 const doing = name => ORDER.indexOf(name) >= (given.from ? ORDER.indexOf(given.from) : 0) && ORDER.indexOf(name) <= (given.until ? ORDER.indexOf(given.until) : ORDER.length)
 
@@ -31,7 +30,7 @@ const COMMON = [
   'Folder: ' + DIR,
   (given.source ? '- ' + given.source + ': the original picture. ' : '- ') + 'framed/color.png and framed/lineart.png: the picture as it lies under the canvas, two pixels per dot. framed/grid.png: the same with dots and rows written on it.',
   '- ' + CV + ': the canvas, rows counted from R00. The eyes stand on it and passed their review; they do not move. Everything else is fitted to them.',
-  '- plan.md: what is in the picture, what lies in front of what, where parts meet, and the long lines. The thing sheet on the canvas (`things --file ' + CV + '`; `rules <part>` prints it at its end) says what a viewer has to tell apart and what names each thing. It comes before the small bends of the source.',
+  '- plan.md: what is in the picture, what lies in front of what, where parts meet, and the long lines. The thing sheet on the canvas (`things --file ' + CV + '` prints it) says what a viewer has to tell apart and what names each thing. It comes before the small bends of the source.',
   '- tmp/: put patches, sheets and other scratch files here (make it if missing).',
   '',
   'Tool, run from that folder: ' + T + ' <command>   (add --help to any command). `canvas zoom --file ' + CV + ' --rows r0,r1 --x x0,x1 --base color|lineart --out tmp/z.png` shows source under AA, AA alone and real size side by side; open the picture with Read. `canvas show` lists the rows, `steps --file ' + CV + '` says what is open. `left --file ' + CV + '` numbers the long lines of the source that no stroke follows yet, with their bend points.',
@@ -42,40 +41,23 @@ const COMMON = [
   '- Write files in this folder only. Everything outside it is read-only for you.',
   '- Do not look for older attempts at this picture or for somebody else\'s AA of it: every line comes from the source.',
   '- Do not load the aa-maker skill. What you need is printed by `rules line` (how any line is drawn) and `rules <part>`.',
-  '- Keep every command under about a minute. Do not run `canvas export` unless your job below says so.',
+  '- Keep every command under about a minute. Do not run `canvas export` unless your job below says so (a reviewer may, into tmp/).',
 ].join('\n')
 
 const DRAW = [
   'How to draw a part:',
   '1. Read plan.md. Look at framed/color.png without any grid first: what is it, how does it sit or hang? Then at the whole canvas so far.',
-  '2. For hair, ear, ornament, body, bust and hands first run `rules line --file ' + CV + '`: how a line is drawn, the same in every part. The helper before you read it, you did not. Then run `rules <part> --file ' + CV + '` (with `--sheet tmp/forms.png` where the part has forms) and read all of it; if the shell cuts it off, write it to tmp/ and Read it in pieces. Then hand in its read marks with `--marks`. Never filter the print or search it for the marks alone.',
+  '2. For hair, ear, ornament, body, bust and hands first run `rules line --full --file ' + CV + '`: how a line is drawn, the same in every part. The helper before you read it, you did not. Then run `rules <part> --full --file ' + CV + '` (`--full`, because helpers before you have already been shown what several parts share; with `--sheet tmp/forms.png` where the part has forms) and read all of it; if the shell cuts it off, write it to tmp/ and Read it in pieces. Then hand in its read marks with `--marks`. Never filter the print or search it for the marks alone.',
   '3. List the long lines of the part before any glyph: for each one its two ends and its bends on the source, in dots and rows. Give them to `strand "x,row x,row ..." --part <part>`: it says for every stretch how many dots the line crosses in a row and which groups have that step. A group keeps to its own step; at any other slope it makes stairs, however close each piece lies to the source.',
   '4. Then choose the mark for each stretch from those that draw this slope, by eye and by what stands beside it. No list is a ranking. One mark for as long as the slope stays the same. Look at the plan of `strand` with `canvas zoom --try` before you take it over.',
   '5. A form that neither `rules` nor `strand` nor `parts` shows: look for how the diary pieces draw such a thing, do not invent one.',
   '6. Every part but the ear has numbered steps: `pick` where the part has forms, then `canvas zoom --try` with a patch or variants, choose at real size, then `canvas set --part`, then `done` twice (the second time with your answers).',
-  '7. Clear every [STAIRS], [1DOT], [SLIDE], [BLIP] and [JOIN] of your part, and look at every [SOURCE], or know why one stays.',
+  '7. Clear every [STAIRS], [1DOT], [SLIDE] and [JOIN] of your part, and look at every [SOURCE], or know why one stays.',
   '8. Ask what is missing: `left --file ' + CV + ' --part <part>`. Draw every line a viewer needs (an outline, the crease under an arm, the side of a body, a fold that shapes the cloth, strands inside the hair) and give a reason for the others with `--leave "<number>=><why>"`; background goes as a whole place, `--leave "0..20:500..620=><why>"`.',
   '9. At the end look at the WHOLE picture at real size next to the source, not only at your part: does each thing read as what it is? Do your lines end where the neighbouring part will take over? Fix what does not.',
   '10. Copy the canvas file to tmp/after_<name>.json with the name given in your job.',
   'When the tool refuses something, do what it asks; use --break, --early or --new only with an honest reason.',
 ].join('\n')
-
-// 작가가 직접 말한 기준. 새 말이 나오면 여기에 한 줄 더한다. 그리는 쪽은 읽고, 검수하는 쪽은 하나씩 답한다
-const STANDARDS = [
-  { id: 'slope', say: 'A long line has one slope and keeps the marks of that slope. A flat group repeated at another slope (_-￣ where the line goes 28 dots a row), or a flat piece glued to a slash (_／, ￣￣-_), is a staircase, and so is a line that stands up and leans in turns (| / | /).' },
-  { id: 'strands', say: 'Hair is strands, not lumps: inside every mass run a few strands that start and end in different rows. Two edges around a blank read as cloth.' },
-  { id: 'body_lines', say: 'The side of the body, the crease under the arm and the line of the chest are drawn when the source shows them, however faint they are there.' },
-  { id: 'line_first', say: 'Every stroke draws a line of the source and goes where that line goes. A mark that lies on the source line but crosses its direction is wrong.' },
-  { id: 'curved', say: 'Curved marks such as ) ( ノ only where the line really turns, never thrown beside a straight slanted run.' },
-  { id: 'angles', say: 'No ＞ or ＜ (nor < >) as a hair line, and none as the outer corner of hair, a bow, a petal or a sleeve. They belong to the chin tip; wide curves such as _､＜⌒ are fine. Where an outline juts out, ／ stands right above ＼ so that the two meet, or it turns with |, 〈 〉, ), } or 八.' },
-  { id: 'barbed', say: "~''＜_ only where nothing else fits, and no -‐''." },
-  { id: 'no_join', say: 'Halfwidth ﾉ goes on into ／, not into /. 八 and / do join.' },
-  { id: 'size', say: 'What repeats goes by its size: braids, curls, frills, fur, chains. Large (two rows and more for one lobe): its outline like any other line, each lobe as long and wide as it is there, no pattern. Shrinking: the same with even lobes. One row and less: one closed unit repeated at one constant step.' },
-  { id: 'alive', say: 'Bare skin, the jaw and the bustline are lines that have to live: they run from end to end in the shape the source gives them.' },
-  { id: 'mouth', say: 'On two-row eyes the mouth is two light corners and nothing between: ‘　’ is the soft, slightly open mouth. ´　｀ looks sulky. An undecided mouth is the prettier one.' },
-  { id: 'things', say: 'Each thing has a definite form and can be told apart by eye at real size; two things that touch or run side by side do not use the same mark in the same lean.' },
-]
-const STANDARD = 'What the artist said about this work (it stands above every other rule and above the source):\n' + STANDARDS.map(s => '- ' + s.id + ': ' + s.say).join('\n')
 
 const DRAWN = {
   type: 'object',
@@ -101,26 +83,14 @@ const REVIEWED = {
           part: { type: 'string', description: 'jaw, mouth, hair, body, bust, hands, ear, ornament or eyes' },
           where: { type: 'string', description: 'row and x' },
           fault: { type: 'string', description: 'what is wrong as seen at real size or against the source' },
-          change: { type: 'string', description: 'what to do about it' },
+          change: { type: 'string', description: 'what the source line does there; name no glyph' },
         },
         required: ['part', 'where', 'fault', 'change'],
       },
     },
-    notes: { type: 'string', description: 'Suggestions that need no change, and what works well' },
-    standards: {
-      type: 'array',
-      description: 'One entry for each thing the artist said: ' + STANDARDS.map(s => s.id).join(', '),
-      items: {
-        type: 'object',
-        properties: {
-          id: { type: 'string', enum: STANDARDS.map(s => s.id) },
-          broken: { type: 'array', items: { type: 'string' }, description: 'every place that breaks it, with part, row and x; empty when kept' },
-        },
-        required: ['id', 'broken'],
-      },
-    },
+    notes: { type: 'string', description: 'Suggestions that need no change' },
   },
-  required: ['passed', 'fixes', 'notes', 'standards'],
+  required: ['passed', 'fixes', 'notes'],
 }
 
 async function run(prompt, opts) {
@@ -134,7 +104,7 @@ const notes = [...(given.notes || [])]
 const told = () => notes.length ? '\n\nHanded over by the helpers before you:\n' + notes.map(n => '- ' + n).join('\n') : ''
 
 async function draw(phaseName, label, job) {
-  const r = await run([COMMON, STANDARD, DRAW, 'YOUR JOB: ' + job].join('\n\n') + told(), { phase: phaseName, label, schema: DRAWN })
+  const r = await run([COMMON, DRAW, 'YOUR JOB: ' + job].join('\n\n') + told(), { phase: phaseName, label, schema: DRAWN })
   if (r) {
     notes.push(label + ': ' + r.handoff + (r.left_out.length ? ' | left out: ' + r.left_out.join('; ') : '') + (r.doubts.length ? ' | not sure about: ' + r.doubts.join('; ') : ''))
     log(label + (r.finished ? ' 끝' : ' 못 끝냄') + (r.doubts.length ? ', 자신 없는 곳 ' + r.doubts.length + '군데' : ''))
@@ -145,16 +115,10 @@ async function draw(phaseName, label, job) {
 async function review(phaseName, label, job) {
   const r = await run([
     COMMON,
-    STANDARD,
-    'Answer each of these in `standards`: go through all rows of canvas show for them, not only the places that catch the eye.',
     'YOUR JOB: you are the reviewer and drew nothing of this. ' + job,
-    'Judge at real size first, then on the source: name the thing you see, then compare it with the thing in the picture. A finding is a place where something reads wrong, is missing, floats, breaks off, crosses what lies in front of it, or breaks a rule. Give the place, what is wrong and what to do. Lying on the source line is not enough: a leg that runs in stairs or a braid whose lobes do not show is a finding. When the helper who drew it named a place as weak, judge that place and say so. Do not choose between tastes: what is only a matter of taste goes into the notes. Do not change any drawing.',
+    'A finding is a place where something reads wrong, is missing, floats, breaks off, crosses what lies in front of it, or breaks a rule. Give the place, what is wrong and what the source line does there. Do not say which of two versions is prettier.',
   ].join('\n\n') + told(), { phase: phaseName, label, schema: REVIEWED, agentType: 'aa-craft:aa-reviewer' })
   if (r) {
-    const seen = new Set(r.standards.map(s => s.id))
-    const missing = STANDARDS.filter(s => !seen.has(s.id))
-    if (missing.length) log(label + ': 작가 기준에 답하지 않음 ' + missing.map(s => s.id).join(', '))
-    for (const s of r.standards) for (const where of s.broken) r.fixes.push({ part: 'as named', where, fault: 'breaks what the artist said (' + s.id + ')', change: STANDARDS.find(q => q.id === s.id).say })
     log(label + (r.passed && !r.fixes.length ? ': 통과' : ': 고칠 곳 ' + r.fixes.length + '군데'))
   }
   return r
@@ -164,10 +128,10 @@ async function fix(phaseName, label, parts, fixes, copyName) {
   return draw(phaseName, label, 'correct what a reviewer found. Read the rules of the parts you touch (' + parts + ') first. Check every finding on the source before changing anything: where the reviewer is wrong, leave the place and say so in `doubts`. Change nothing else that is good. Parts with numbered steps need `done` again after a change. Copy name: ' + copyName + '.\n\nFindings:\n' + fixes.map((f, i) => (i + 1) + '. [' + f.part + '] ' + f.where + ': ' + f.fault + ' -> ' + f.change).join('\n'))
 }
 
-const spent = {}, reviews = {}, open = []
+const spent = {}, reviews = {}
 let last = budget.spent(), plan = null, big = given.big || []
 const mark = name => { const s = budget.spent(); spent[name] = s - last; last = s }
-const stop = (at, why) => ({ stopped: at, why, notes, big, reviews, open, spent })
+const stop = (at, why) => ({ stopped: at, why, notes, big, reviews, spent })
 
 if (doing('계획')) {
   phase('계획')
@@ -195,9 +159,9 @@ if (doing('계획')) {
 
 if (doing('얼굴')) {
   phase('얼굴')
-  const face = await draw('얼굴', '얼굴 그리기', 'the jaw, then nose and mouth. Parts `jaw` and `mouth`, in this order, each with its own `rules`. Jaw and face outline matter most after the eyes; they may leave the source a little when that keeps the same person. Copy name: face.')
+  const face = await draw('얼굴', '얼굴 그리기', 'the jaw, then nose and mouth. Parts `jaw` and `mouth`, in this order, each with its own `rules`. Copy name: face.')
   if (!face || !face.finished) return stop('얼굴', 'not finished')
-  reviews.face = await review('얼굴', '얼굴 검수', 'Review the jaw and the nose and mouth together with the eyes. Is it the same person as in the picture? Read `rules jaw` and `rules mouth`, then record your verdicts on the jaw with `review jaw --file ' + CV + ' --by aa-reviewer`; on the mouth with `review mouth` in the same way; `face --file ' + CV + '` shows its place.')
+  reviews.face = await review('얼굴', '얼굴 검수', 'Review the jaw and the nose and mouth together with the eyes. Read `rules jaw` and `rules mouth`, then record your verdicts on the jaw with `review jaw --file ' + CV + ' --by aa-reviewer`; on the mouth with `review mouth` in the same way; `face --file ' + CV + '` shows its place.')
   if (reviews.face && reviews.face.fixes.length) await fix('얼굴', '얼굴 고치기', 'jaw, mouth', reviews.face.fixes, 'face2')
   mark('얼굴')
 }
@@ -215,6 +179,8 @@ if (doing('옷')) {
   phase('옷')
   const body = await draw('옷', '옷 그리기', 'neck, shoulders, arms, legs and clothes: part `body`, one long line after the other, each from end to end. If the plan names a visible bustline, part `bust` as well, with its steps; visible hands as part `hands`. Ears, hair ornaments, bows and jewellery belong to the next helper. Where the hair hangs in front of the clothes, the clothes stop at the hair. Copy name: body.')
   if (!body) return stop('옷', 'no answer')
+  reviews.body = await review('옷', '옷 검수', 'Review the body with the clothes, and the bustline and the hands where they are drawn. Read `rules line` and the `rules` of these parts, then record your verdicts with `review body --file ' + CV + ' --by aa-reviewer`, and with `review bust` and `review hands` in the same way. Look hardest at the long lines of limbs and clothes. Ornaments are not drawn yet, so their absence is no fault.')
+  if (reviews.body && reviews.body.fixes.length) await fix('옷', '옷 고치기', 'body, bust, hands', reviews.body.fixes, 'body2')
   mark('옷')
 }
 
@@ -224,31 +190,13 @@ if (doing('장식')) {
   for (const [i, thing] of big.entries()) await draw('장식', '큰 장식: ' + thing, 'only this one thing: ' + thing + ' (part `ornament`, with a layer name of its own). It is large and shapes the outline of the whole picture, so its long edges come first, each from end to end, then where it rests on the hair or the body, then what lies on it. All other ornaments belong to the next helper. ' + YIELD + ' Copy name: big' + (i + 1) + '.')
   const orn = await draw('장식', '장식 그리기', 'ears (part `ear`) and all ornaments' + (big.length ? ' except what already stands (' + big.join(', ') + ')' : '') + ': hair ornaments, bows, pins, jewellery, tassels (parts `ornament:<name>`). ' + YIELD + ' Copy name: ornament.')
   if (!orn) return stop('장식', 'no answer')
+  reviews.ornament = await review('장식', '장식 검수', 'Review the ears and all ornaments, and how they sit on the hair and the clothes, since different helpers drew them. Read `rules line` and `rules ornament`, then record your verdicts with `review ornament --file ' + CV + ' --by aa-reviewer`.')
+  if (reviews.ornament && reviews.ornament.fixes.length) await fix('장식', '장식 고치기', 'ear, ornament', reviews.ornament.fixes, 'ornament2')
   mark('장식')
 }
 
-if (doing('전체 확인')) {
-  phase('전체 확인')
-  const WHOLE = 'Run `canvas export --file ' + CV + ' --out-aa result.txt --out-white result.png` and open result.png at real size. Review the whole picture: first say what each area reads as without the source, then go through the source thing by thing. Look hardest at the long lines of limbs and clothes, which nobody has reviewed yet, at the places where two parts meet, since different helpers drew them, and at whether the parts look drawn by one hand. Run `check --aa result.txt`, `steps --file ' + CV + '` and `report --file ' + CV + '`, and record a review (`review <part> --file ' + CV + ' --by aa-reviewer`) for every part that says NOT REVIEWED. At most the ten findings that matter most.'
-  const blind = await run([
-    'You look at a finished text picture as a stranger. Work only in ' + DIR + ' and open nothing there but the picture that the command below names: not the source, the plan, the sheet or any note.',
-    'Run from that folder: ' + T + ' things --file ' + CV + ' --blind --by stranger   and open the picture it names with Read. Say for every number what it reads as, where it ends, and which two read as one thing; "cannot tell" is an answer. Hand it in with --seen as the print says. Only after that open framed/color.png and give the verdicts with --verdict. An ordinary outline that reads well is ok.',
-    'Return which things need work and why.',
-  ].join('\n\n'), { phase: '전체 확인', label: '모르는 눈으로 읽기', schema: { type: 'object', properties: { unclear: { type: 'array', items: { type: 'string' }, description: 'thing: what it read as, what is missing' } }, required: ['unclear'] } })
-  if (blind) log('모르는 눈으로 읽기: ' + (blind.unclear.length ? '구분이 안 되는 것 ' + blind.unclear.length + '개' : '모두 읽힘'))
-  let whole = await review('전체 확인', '전체 검수', WHOLE + (blind && blind.unclear.length ? ' A stranger who did not know the source could not read these; judge them first:\n- ' + blind.unclear.join('\n- ') : ''))
-  if (whole && whole.fixes.length) {
-    const before = whole.fixes
-    await fix('전체 확인', '전체 고치기', 'every part named in the findings', before, 'whole')
-    whole = await review('전체 확인', '마지막 검수', WHOLE + ' This is the last look: one round of corrections has been made. Findings before it were:\n' + before.map(f => '- [' + f.part + '] ' + f.where + ': ' + f.fault).join('\n'))
-    if (whole && whole.fixes.length) { open.push(...whole.fixes); log('남은 지적 ' + open.length + '군데는 고치지 않고 그대로 보고합니다') }
-  }
-  reviews.whole = whole
-  mark('전체 확인')
-}
-
 return {
-  plan: plan && plan.summary, skipped: plan && plan.skipped, big, notes, reviews, open, spent,
+  plan: plan && plan.summary, skipped: plan && plan.skipped, big, notes, reviews, spent,
   next: given.until && given.until !== ORDER[ORDER.length - 1] ? 'Show the user the picture so far. To go on: from = the phase after ' + given.until + ', with these notes and big.'
-    : 'Look at the picture yourself, run `canvas export`, and hand the user the AA with its check list, the open findings and what the helpers were not sure about.',
+    : 'Look at the picture yourself, run `canvas export`, and hand the user the AA with its check list and what the helpers were not sure about.',
 }

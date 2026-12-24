@@ -112,7 +112,7 @@ def test_docs_work():
         bad.append("작업 순서가 SKILL.md 앞부분에 없음")
     for m in re.finditer(r"<!-- part: ([a-z, ]+) -->", shown):
         n += 1
-        if set(re.split(r", *", m[1])) - {*T.PARTS, "all", "things", "line"}:
+        if set(re.split(r", *", m[1])) - {*T.PARTS, "all", "every", "things", "line"}:
             bad.append(f"없는 부위 표시: {m[0]}")
     n += 1
     if len(re.findall(r"<!-- part: [a-z, ]+ -->", shown)) != shown.count("<!-- /part -->"):
@@ -128,6 +128,10 @@ def test_docs_work():
             bad.append(f"{p}: `{must[p]}` 가 안 나옴")
         if len(s) > 29000 or len(s.encode()) > 37000:  # 셸 출력은 Claude Code에서 30,000자, Codex에서 10,000토큰(네 바이트를 한 토큰으로 셈)에서 잘린다
             bad.append(f"{p}: 규칙이 {len(s)}자, {len(s.encode())}바이트라 잘릴 수 있음")
+    n += 2
+    read = len(skill) + sum(map(len, said.values()))
+    if len(skill) > 24000 or read > 126000:  # R89: 글은 저절로 늘어난다(선 긋기 문장을 되돌리며 125000에서 올림). 새 규칙은 옛 글을 고치거나 빼서 자리를 만든다
+        bad.append(f"읽을 글이 다시 늘어남: SKILL.md {len(skill)}자, 규칙까지 {read}자")
     f, _ = T.load_fonts()
     for name, t in text.items():  # `24d` = `. 　 ` 처럼 적은 왼쪽 여백
         for w, s in re.findall(r"`(\d+)d` = `([ 　.]+)`", t):
@@ -735,10 +739,10 @@ def test_gate():
             if ok != want or saved != want:
                 bad.append(f"{name}: {'막힘' if want else '저장됨'}")
         n += 9  # 어휘 문서에만 적힌 부위 규칙도 같이 나와야 함 (가시관 띠를 놓친 까닭)
-        for part, must in (("eyes", "What line each lash piece draws"), ("line", "Which Group For Which Slope"), ("line", "Where the next stroke goes"), ("hair", "A braid goes by its size"), ("body", "Fur (`털`)"), ("ornament", "Thin Tapering"), ("ornament", "Small Props"), ("hands", "Fingers & Hands"), ("hair", "Hair Tips")):
+        for part, must in (("eyes", "What line each lash piece draws"), ("line", "Which Group For Which Slope"), ("line", "Where The Next Stroke Goes"), ("hair", "A braid goes by its size"), ("body", "Fur (`털`)"), ("ornament", "Thin Tapering"), ("ornament", "Small Props"), ("hands", "Fingers & Hands"), ("hair", "Hair Tips")):
             if must not in T.part_rules(part):
                 bad.append(f"rules {part}에 '{must}' 없음")
-        for doc in T.RULE_DOCS:
+        for doc in (T.RULES_DOC,):
             n, text = n + 1, doc.read_text(encoding="utf-8")
             if len(re.findall(r"^<!-- part: ", text, re.M)) != len(re.findall(r"^<!-- /part -->", text, re.M)):
                 bad.append(f"{doc.name}: 부위 표시가 닫히지 않음")
@@ -789,6 +793,27 @@ def test_face():
     # 원본 얼굴에서 잰 비율을 주면 다이어리 보통값 대신 그 자리를 짚고, 몇 도트 어긋났는지 말한다
     face = {"chin": {"row": 16, "y": 296, "closed": True}, "eye_y": 213, "mid": 340.5, "span": 161, "nose": {"y": 231}}
     mark = lambda y: [{"x0": 328, "x1": 330, "y": y, "t": "‘"}, {"x0": 352, "x1": 354, "y": y, "t": "’"}]  # noqa: E731
+    # 두 눈 사이로 들어온 아랫눈썹 `´´`를 코로 읽지 않는다
+    n += 1
+    got = T.measure_face(f, ["", "", "", "", "　　　　　　　　　´´　,", "", "　　　　　　　　　　‘ ’", "　　　　　　　　　＼__　 ＜"], {"row": 3, "le": (50, 108), "re": (150, 210), "span": 160})
+    if not got["nose"] or got["nose"]["t"] != ",":
+        bad.append(f"아랫눈썹 옆의 코: {got['nose']}")
+    # 코는 `,`나 `'`, 애매할 때만 `;`. 기운 `､`는 들창코로 보일 수 있다 (R87). 낮은 코 자리에 `､`를 권하지도 않는다
+    for tick, want in (("､", True), (",", False), (";", False), ("'", False)):
+        n += 1
+        if any("turned-up" in t for t in T.face_faults({**face, "nose": {"y": 231, "t": tick}, "mouth": mark(256)}, (.24, .52))) != want:
+            bad.append(f"코 {tick}: 잘못 지적하거나 놓침")
+    n += 1
+    if any(t.startswith("nose") for t in T.face_faults({**face, "nose": {"y": 238, "t": ","}, "mouth": mark(256)}, (.24, .52))):
+        bad.append("6도트 낮은 코 `,`를 지적함")
+    n += 1
+    if [T.row_at(18 * 13 + d, True)[-2] for d in (3, 8, 10, 15)] != ["'", "'", ",", ","]:  # `;`는 높이로 고르는 글자가 아니다
+        bad.append("코의 높이마다 권하는 글자가 다름")
+    # 작가의 턱끝은 닫힌 턱으로 읽고, 누운 띠는 턱선으로 받지 않는다 (R88)
+    for row, closed, band in (("＼__　 ＜", True, False), ("＞　 __ 　＜", True, False), ("＞　_　 -=ﾆ⌒", True, True), ("＼___-=ﾆ￣", False, True), ("＞-=ﾆ￣", False, True), ("＞　-く", True, False), ("＞　 -＜", True, False), ("＞.　_／", True, False)):
+        n += 1
+        if (bool(T.CHIN_CLOSED.search(row)), bool(T.JAW_BAND.search(row))) != (closed, band):
+            bad.append(f"턱끝 {row}: 닫힘이나 띠를 잘못 읽음")
     # 닫힌 선 입은 작은 얼굴(두줄눈)에서만 지적하고, 세 줄이 넘는 큰 눈에서는 그대로 둔다
     for name, wide, want in [("작은 얼굴의 닫힌 입", 46, True), ("큰 얼굴의 닫힌 입", 82, False)]:
         n += 1
@@ -1189,7 +1214,7 @@ def test_steps():
         first = {"4": [[104, "＼"], [222, "／"]], "5": [[124, "｀丶､"], [206, "／"]], "6": [[148, "｀丶＞"], [190, "／"]]}
         habit = ["--new", "｀丶､=>턱선을 잇는다", "--new", "｀丶＞=>턱끝"]
         expect("읽지 않고 고르기", tool("pick", "jaw", "chin=4", "left=1", "right=1"), False, "not read")
-        expect("순위가 아니라고 알리는 목록", tool("rules", "jaw"), True, "추천 순위가 아니다", "＞＜   30점")
+        expect("순위가 아니라고 알리는 목록", tool("rules", "jaw"), True, "추천 순위가 아니다", "＞＜")
         expect("고르지 않고 그리기", put("jaw", good), False, "choose the forms first")
         expect("목록에 없는 번호", tool("pick", "jaw", "chin=9"), False)
         expect("까닭 없이 번호만 고르기", tool("pick", "jaw", "chin=1"), False, "no ranking")
@@ -1203,20 +1228,19 @@ def test_steps():
         tool("rules", "mouth")
         mouth = {"4": [[156, "､"], [185, ","]]}
         expect("턱을 끝내기 전에 입", put("mouth", mouth), False, "comes after `jaw`")
-        a8, a9 = "J8=R6 ＞　 __ 　＜ => 눈 사이 바로 아래, 눈 폭의 절반쯤 내려온 자리", "J9=R5 )>｡ => 두 볼이 줄마다 고르게 들어와 턱끝에 닿음"
-        expect("그림을 보기 전에 답하기", tool("done", "jaw", "--answer", a8, "--answer", a9), True, "Look at")
-        expect("하나만 답하기", tool("done", "jaw", "--answer", a8), False, "J9")
-        expect("없는 줄을 대는 답", tool("done", "jaw", "--answer", a8.replace("R6", "R5"), "--answer", a9), False, "does not hold")
-        expect("다 답하기", tool("done", "jaw", "--answer", a8, "--answer", a9), True, "finished")
+        a9 = "J9=R5 )>｡ => 두 볼이 줄마다 고르게 들어와 턱끝에 닿음"
+        expect("그림을 보기 전에 답하기", tool("done", "jaw", "--answer", a9), True, "Look at")
+        expect("없는 줄을 대는 답", tool("done", "jaw", "--answer", a9.replace("R5", "R6")), False, "does not hold")
+        expect("다 답하기", tool("done", "jaw", "--answer", a9), True, "finished")
         expect("그다음 입", put("mouth", mouth), True)
         expect("검수 전 확인표", tool("report"), False, "미완성", "검수가 없음", "고른 까닭: 시험용으로 고른 모양")
-        v8, v9 = "J8=ok R6 ＞　 __ 　＜ => 눈 아래 알맞은 높이로 보임", "J9=ok R5 イ => 끊긴 곳 없이 이어져 보임"
+        v9 = "J9=ok R5 イ => 끊긴 곳 없이 이어져 보임"
         expect("검수할 차례 알림", tool("steps"), True, "NOT REVIEWED", "Next: review jaw")
-        expect("그림을 보기 전에 검수", tool("review", "jaw", "--by", "시험", "--verdict", v8, "--verdict", v9), True, "Look at", "NO SOURCE")
+        expect("그림을 보기 전에 검수", tool("review", "jaw", "--by", "시험", "--verdict", v9), True, "Look at", "NO SOURCE")
         said = Path(td) / "said.txt"
-        said.write_text(f"{v8}\n{v9}\n", encoding="utf-8")
+        said.write_text(f"{v9}\n", encoding="utf-8")
         kept = cv.read_bytes()
-        expect("파일로 주는 검수", tool("review", "jaw", "--by", "시험", "--from", str(said)), True, "J8 ok, J9 ok")
+        expect("파일로 주는 검수", tool("review", "jaw", "--by", "시험", "--from", str(said)), True, "J9 ok")
         cv.write_bytes(kept)
         T.Image.new("RGB", (600, 504), "white").save(Path(td) / "선화.png")
         cv.write_text(json.dumps({**json.loads(kept), "lineart": "다른 곳/선화.png", "review_looked": {}, "seal": None}, ensure_ascii=False).replace('"seal": null', '"봉인 없음": 1'), encoding="utf-8")
@@ -1225,11 +1249,25 @@ def test_steps():
         cv.write_bytes(kept)
         some = tool("strand", "100,1 100,4", "100,1 900,3", "--out-patch", str(Path(td) / "가닥.json"))
         expect("한 가닥만 못 이음", (some.returncode == 1 and (Path(td) / "가닥.json").exists(), some.stdout + some.stderr), True, "NO PLAN", "without the 1")
-        expect("없는 줄을 대는 검수", tool("review", "jaw", "--by", "시험", "--verdict", v8, "--verdict", v9.replace("R5", "R6")), False, "does not hold")
-        expect("고치라는 검수", tool("review", "jaw", "--by", "시험", "--verdict", v8, "--verdict", "J9=fix R5 イ => 오른볼이 꺾여 보이니 왼쪽으로"), True)
+        expect("없는 줄을 대는 검수", tool("review", "jaw", "--by", "시험", "--verdict", v9.replace("R5", "R6")), False, "does not hold")
+        expect("고치라는 검수", tool("review", "jaw", "--by", "시험", "--verdict", "J9=fix R5 イ => 오른볼이 꺾여 보이니 왼쪽으로"), True)
         expect("고치라는데 다음으로", put("mouth", mouth), False, "sent back by the reviewer")
         expect("고치라는 확인표", tool("report"), False, "검수자가 고치라고 함", "오른볼이 꺾여")
-        expect("다시 검수", tool("review", "jaw", "--by", "시험", "--verdict", v8, "--verdict", v9), True)
+        # 한 부위는 한 번 보이고 한 번 고친다 (C45): 두 번째 검수는 사용자가 바랄 때만
+        expect("두 번째 검수", tool("review", "jaw", "--by", "시험"), False, "already looked at once", "--again")
+        sent = cv.read_bytes()
+        put("jaw", {**good, "5": [[121, ")>｡"], [211, "イ"]]})
+        tool("done", "jaw")
+        b9 = "J9=R5 )>｡ => 두 볼이 줄마다 고르게 들어와 턱끝에 닿음"
+        expect("고친 뒤 끝내기", tool("done", "jaw", "--answer", b9), True, "finished")
+        expect("고친 뒤에는 검수를 다시 부르지 않음", tool("steps"), True, "jaw: finished, corrected after its review")
+        now = tool("report").stdout
+        out[0] += 1
+        if not all(w in now for w in ("검수 뒤에 고친 부위: 턱", "그 뒤에 고쳤고 다시 보지 않음")) or "턱: 그리지 않은 사람의 검수가 없음" in now:
+            out[1].append("검수 뒤에 고친 부위를 확인표가 바로 말하지 않음")
+        cv.write_bytes(sent)
+        tool("review", "jaw", "--by", "시험", "--again", "사용자가 한 번 더 보자고 함")
+        expect("사용자가 바란 두 번째 검수", tool("review", "jaw", "--by", "시험", "--again", "사용자가 한 번 더 보자고 함", "--verdict", v9), True)
         expect("가슴선을 끝내기 전에 손", (tool("rules", "hands"), put("hands", {"9": [[60, "／"]]}))[1], False, "comes after `bust`")
         kept = cv.read_bytes()
         expect("없는 부위 건너뛰기", tool("skip", "bust", "--why", "어깨에서 잘린 그림"), True)
@@ -1239,12 +1277,12 @@ def test_steps():
         expect("옷과 장식을 묻는 확인표", tool("report"), False, "몸과 옷: 아직 안 그림", "장식: 아직 안 그림", "코와 입: 그렸지만 확인을 안 끝냄")
         for p in ("body", "ornament"):
             tool("skip", p, "--why", "얼굴만 있는 그림")
-        m1, m2 = "R4 ､ => 입 양끝이 두 눈 사이 가운데에 가볍게 찍혀 보임", "R4 , => 턱까지가 코까지보다 길고 자리가 가운데임"
-        expect("입을 보여 주고 묻기", tool("done", "mouth"), True, "Look at", "M1", "M2")
-        expect("입에 답하기", tool("done", "mouth", "--answer", f"M1={m1}", "--answer", f"M2={m2}"), True, "finished")
+        m2 = "R4 , => 턱까지가 코까지보다 길고 자리가 가운데임"
+        expect("입을 보여 주고 묻기", tool("done", "mouth"), True, "Look at", "M2")
+        expect("입에 답하기", tool("done", "mouth", "--answer", f"M2={m2}"), True, "finished")
         expect("입 검수 전 확인표", tool("report"), False, "코와 입: 그리지 않은 사람의 검수가 없음")
         tool("review", "mouth", "--by", "시험")
-        expect("입 검수", tool("review", "mouth", "--by", "시험", "--verdict", f"M1=ok {m1}", "--verdict", f"M2=ok {m2}"), True, "M1 ok, M2 ok")
+        expect("입 검수", tool("review", "mouth", "--by", "시험", "--verdict", f"M2=ok {m2}"), True, "M2 ok")
         expect("다 거친 확인표", tool("report"), True, "확인표: 통과 (턱, 코와 입만)", "어깨에서 잘린 그림", "다시 그린 뒤 검수 통과")
         kept = cv.read_bytes()
         put("mouth", {"4": [[163, "､"], [192, ","]]})
@@ -1341,7 +1379,7 @@ def test_eye_steps():
         jaw = {"10": [[126, "＞＜"]]}
         expect("눈을 끝내기 전에 턱", put("jaw", jaw), False, "comes after `eyes`")
         expect("그림을 보게 함", tool("done", "eyes"), True, "Look at", "iris floor")
-        say = [f"E{i}=R5 jI斗劣ミ => 꺼풀 위에 놓이고 크게 벌어진 데가 없음" for i in (4, 5, 6, 7)]
+        say = [f"E{i}=R5 jI斗劣ミ => 꺼풀 위에 놓이고 크게 벌어진 데가 없음" for i in (4, 5)]
         expect("눈 끝내기", tool("done", "eyes", *[w for v in say for w in ("--answer", v)]), True, "finished")
         expect("검수받기 전에 턱", put("jaw", jaw), False, "nobody else has looked")
         run("canvas", "export", "--file", str(cv), "--out-aa", str(Path(td) / "눈.txt"))
@@ -1464,10 +1502,6 @@ def test_hair_steps():
         rule = next(r for r in T.steps()["parts"]["hair"]["rules"] if r["id"] == "H21")
         if [bool(T.rule_fault(f, {"rows_count": 12, "eyes": ["95,143,5", "200,246,5"], "row_items": {str(r): v for r, v in k.items()}, "owner": {str(r): [[x, s, "hair"] for x, s in v] for r, v in k.items()}}, "hair", rule)) for k in ({7: [[107, "＼＿彡"]]}, point)] != [True, False]:
             out[1].append("H21이 `＿彡`를 막지 못하거나 뾰족한 끝을 막음")
-        braid = {r: [[x - 8 * (r // 3), "//|"[r % 3]] for x in (400, 500)] for r in range(24)}  # 마디마다 꺾이는 두 가장자리
-        rule = next(r for r in T.steps()["parts"]["hair"]["rules"] if r["id"] == "H17")
-        if [bool(T.rule_fault(f, {"rows_count": 24, "row_items": {str(r): v for r, v in braid.items()}, "owner": {str(r): [[x, s, p] for x, s in v] for r, v in braid.items()}}, "hair", rule)) for p in ("hair", "hair:braid")] != [True, False]:
-            out[1].append("H17이 땋은 머리 층의 마디까지 세거나, 다른 머리의 한 줄짜리 글자를 놓침")
         faces = json.loads((T.SKILL_DIR / "resources" / "diary_faces.json").read_text(encoding="utf-8"))["faces"]
         off = sum(len(b) > 1 or any(s == "left" and "彡" in c for _, _, c, s in b) for b in (T.blunt_cheeks(f, {"le": q["le"], "re": q["re"], "row": 20}, {r["dr"] + 20: [c[:2] for c in r["cl"]] for r in q["rows"]}) for q in faces))
         if off > 3:
@@ -1589,7 +1623,7 @@ def test_change():
     for kind, pieces in T.ARCHES.items():
         for piece, width in pieces:
             n += 1
-            if T.str_width(f, piece) != width or f"`{piece}`" not in (SKILL / "SKILL.md").read_text(encoding="utf-8"):
+            if T.str_width(f, piece) != width or f"`{piece}`" not in T.RULES_DOC.read_text(encoding="utf-8"):
                 bad.append(f"{kind} {piece}: 폭 {T.str_width(f, piece)} (적힌 값 {width}) 또는 스킬 본문에 없음")
     for lap, up in ((26, False), (12, True), (-1, False)):
         n += 2
@@ -1661,7 +1695,7 @@ def test_slopes():
         step = {**T.STROKE_NEXT, **T.STROKE_PLAN, **T.flow_steps(f)}[tok, tok][0]
         if not min(data[tok][:2]) - 2 <= step <= max(data[tok][:2]) + 2:
             bad.append(f"{tok}: 선 긋기는 {step:+}, 다이어리는 {data[tok][:2]}")
-    table = (SKILL / "references" / "vocabulary-and-parts.md").read_text(encoding="utf-8").split("### 1.3 ")[1].split("### 1.4 ")[0]
+    table = T.RULES_DOC.read_text(encoding="utf-8").split("### Which Group For Which Slope")[1].split("### Where The Next Stroke Goes")[0]
     for lo, hi, left, right in re.findall(r"^\| `(\d+)–(\d+)` \| (.+?) \| (.+?) \|$", table.replace("\\|", "¦"), re.M):
         for side, cell in ((-1, left), (1, right)):
             for tok in [a or b for a, b in re.findall(r"`` (.+?) ``|`([^`]+)`", cell)]:
@@ -1670,7 +1704,7 @@ def test_slopes():
                 n += 1
                 near, far = sorted(side * d for d in data.get(tok, (0, 0))[:2])
                 if tok not in data or far < int(lo) or near > int(hi):
-                    bad.append(f"문서 1.3의 {tok}: {lo}~{hi}도트 줄에 있으나 다이어리는 {near}~{far}")
+                    bad.append(f"기울기 표의 {tok}: {lo}~{hi}도트 줄에 있으나 다이어리는 {near}~{far}")
 
     def chain(tok, step, rows=4, x=300):
         return T.assemble_canvas_rows(f, m, {"rows_count": rows, "row_items": {str(r): [[x + r * step, tok]] for r in range(rows)}})[0]
@@ -1704,7 +1738,8 @@ def test_slopes():
                 r, x = r + 1, x + step
         return T.assemble_canvas_rows(f, m, {"rows_count": r, "row_items": items})[0]
     for name, blocks, want in (("섰다 누웠다 두 번", (("|", 6, 0), ("/", 3, -8), ("|", 3, 0), ("/", 5, -8)), 1), ("한 번 꺾음", (("/", 5, -8), ("|", 6, 0)), 0),
-                               ("누웠다 서고 다시 누움", (("/", 3, -8), ("|", 4, 0), ("/", 3, -8)), 0), ("끝까지 √", (("√", 10, -4),), 0)):
+                               ("누웠다 서고 다시 누움", (("/", 3, -8), ("|", 4, 0), ("/", 3, -8)), 0),
+                               ("한 줄짜리가 낀 다섯 덩이", (("V/", 3, 6), ("|", 3, 0), ("‘,", 1, 6), ("|", 4, 0), ("‘,", 2, 6)), 1), ("짙은 선이 한 번 서고 다시 기욺", (("V/", 4, 6), ("|", 4, 0), ("V/", 5, 6)), 0), ("끝까지 √", (("√", 10, -4),), 0)):
         n += 1
         got = T.tread_report(f, mixed(*blocks))
         if len(got) != want:
@@ -1716,14 +1751,14 @@ def test_slopes():
             bad.append(f"한 줄에 {step:+}도트 가는 선의 계획: {' '.join(t for _, _, t in plan)}")
     with tempfile.TemporaryDirectory() as td:
         cv, tool, put, expect, more = steps_bench(td, {"skipped": dict.fromkeys(("jaw", "eyes", "hair"), "시험용")})
-        expect("몸의 규칙에도 번호가 있음", tool("rules", "body"), True, "L1 [", "L4 [", "제 걸음")
+        expect("몸의 규칙에도 번호가 있음", tool("rules", "body"), True, "L1 [", "L5 [", "제 걸음")
         shin = {str(r): [[x, t]] for r, (x, t) in enumerate([(200, "|")] * 3 + [(191, "/"), (183, "/"), (175, "/")] + [(176, "|")] * 3 + [(167, "/"), (159, "/"), (151, "/")])}
         expect("섰다 누웠다 하는 정강이", put("body", shin), False, "L5", "reads as stairs")
         stairs = {str(r): [[300 - 21 * i, "_／"]] for i, r in enumerate(range(2, 7))}
         expect("몸에 놓은 계단", put("body", stairs), False, "L1", "_／", "goes -21 dots a row", "_ -￣")
         expect("제 걸음으로 그은 몸", put("body", {str(r): [[300 - 16 * i, "_-￣"]] for i, r in enumerate(range(2, 7))}), True)
         lapel = {str(r): [[x, t]] for r, (x, t) in enumerate([(200, "＼"), (217, "￣＼"), (250, "￣＼"), (283, "￣＼")])}
-        expect("한 선에 세 번 꺾인 ￣＼", put("body", lapel), False, "L1", "goes flat and steep 3 times", "Two blocks")
+        expect("한 선에 세 번 꺾인 ￣＼", put("body", lapel), False, "L1", "goes flat and steep 3 times", "Look at the source line again")
         expect("까닭을 대고 놓은 계단", put("body", stairs, "--break", "L1=>정말 계단인 물건"), True)
         expect("기울기부터 말하는 선 긋기", tool("strand", "300,2 90,7", "--part", "body"), True, "-42 dots a row over 5 rows", "_ -=ﾆ￣ (band)")
         expect("짙은 바깥선", tool("strand", "100,2 148,10", "--part", "body", "--dark"), True, "V/@")
@@ -1742,6 +1777,23 @@ def test_slopes():
         if off > .1 * len(works):
             bad.append(f"{name}: 작가 작품 {len(works)}점 가운데 {off}점을 섰다 누웠다 한다고 함")
     return n + more[0], bad + more[1]
+
+
+def test_told_once():
+    """여러 부위에 걸리는 대목은 캔버스마다 한 번만 찍고, 표시를 돌려주지 않았거나 다시 읽을 때와 --full에는 다 찍는가"""
+    with tempfile.TemporaryDirectory() as td:
+        cv = steps_bench(td)[0]
+        ask = lambda part, *more: subprocess.run([sys.executable, "-X", "utf8", str(TOOL), "rules", part, "--file", str(cv), *more], capture_output=True, encoding="utf-8").stdout
+        marks = lambda out: " ".join(re.findall(r"read mark \d+ of \d+: (\w+)", out))
+        size = "`8–9` rows from crown to chin"
+        first, unread = ask("jaw"), ask("mouth")
+        ask("mouth", "--marks", marks(unread))
+        second, full = ask("jaw"), ask("jaw", "--full")
+        ask("jaw", "--marks", marks(full))
+        again = ask("jaw")
+        checks = (("처음에는 다", size in first and "**Blanks**" in first), ("고르게 긋는 규칙은 부위마다 다시", all("Even steps" in t for t in (first, unread, second, again))), ("표시를 안 돌려주면 안 읽은 것", size in unread), ("두 번째 부위는 제목만", size not in second and "read with `mouth`" in second and "**Blanks**" not in second),
+                  ("제 규칙은 그대로", "lies flatter in every row" in second), ("--full은 다", size in full and "**Blanks**" in full), ("같은 부위를 다시 물으면 다", size in again))
+    return len(checks), [name for name, ok in checks if not ok]
 
 
 def test_read_marks():
@@ -1790,7 +1842,7 @@ def test_hand_steps():
            "6": [[135, "￣￣＼__〉"]], "7": [[106, ",.-‐''￣￣"], [166, "＼_〉"]], "8": [[56, "__,,.. -‐''"]]}
     with tempfile.TemporaryDirectory() as td:
         cv, tool, put, expect, out = steps_bench(td, {"skipped": {p: "시험용" for p in ("eyes", "jaw", "mouth", "hair", "ornament", "body", "bust")}})
-        expect("손 규칙 띄우기", tool("rules", "hands"), True, "F1 [", "F8 [", "Touching fingers share one solid line")
+        expect("손 규칙 띄우기", tool("rules", "hands"), True, "F1 [", "F7 [", "Touching fingers share one solid line")
         expect("손끝을 고르지 않은 손", put("hands", new), False, "choose the forms first")
         expect("손끝 고르기", tool("pick", "hands", "tip=1=>손가락이 오른쪽 아래로 뻗음"), True, "＼__〉")
         expect("흐리게 시작하는 손가락 사이", put("hands", old), False, "F1", "R05", "R06")
@@ -1807,8 +1859,9 @@ def test_hand_steps():
             T.ImageDraw.Draw(im).text((0, r * 18 + 1), line, fill=0, font=f)
         im.save(Path(td) / "선화.png")
         cv.write_text(json.dumps(with_art, ensure_ascii=False), encoding="utf-8")
-        expect("끝내기 전에 원본과의 거리", tool("done", "hands"), True, "100% within 3 dots", "F6=", "F7=", "F8=")
-        say = {"F6": "R5 ￣￣￣＼ => 손가락 사이에 선이 하나씩이고 손등 쪽은 열려 있음", "F7": "R6 ￣￣＼__〉 => 폭과 기울기가 원본 선 위에 있음", "F8": "R7 ＼_〉 => 네 손가락이 겹쳐 내려온 손으로 보임"}
+        expect("끝내기 전에 원본과의 거리", tool("done", "hands"), True, "100% within 3 dots", "F6=", "F7=")
+        say = {"F6": "R5 ￣￣￣＼ => 손가락 사이에 선이 하나씩이고 손등 쪽은 열려 있음", "F7": "R6 ￣￣＼__〉 => 폭과 기울기가 원본 선 위에 있음"}
+        expect("하나만 답하기", tool("done", "hands", "--answer", f"F6={say['F6']}"), False, "F7")
         expect("손 끝내기", tool("done", "hands", *(w for i, v in say.items() for w in ("--answer", f"{i}={v}"))), True, "finished")
         tool("review", "hands", "--by", "시험")
         expect("손 검수", tool("review", "hands", "--by", "시험", *(w for i, v in say.items() for w in ("--verdict", f"{i}=ok {v}"))), True, "F6 ok")
@@ -1928,9 +1981,10 @@ def test_workflow():
         titles = re.findall(r"^    \{ title: '([^']+)'", text, re.M)
         said = "\n".join(a["prompt"] for a in whole["seen"])
         for what, ok in (("끝까지 감", "stopped" not in whole["r"]), ("단계를 차례로", whole["phases"] == titles), ("단계 이름", {a["phase"] for a in whole["seen"]} <= set(titles)), ("도우미 수", 8 <= len(whole["seen"]) <= 16),
+                         ("부위마다 검수 한 번, 다 그린 뒤에는 없음", [a["phase"] for a in whole["seen"] if a["agentType"]] == titles[1:]),
                          ("값이 빠진 글", not re.search(r"undefined|\[object|NaN", said)), ("없는 명령", not {c for c in re.findall(r"`([a-z-]+) --file", said)} - known), ("얼굴에서 멈춤", face["phases"] == titles[:2]),
                          ("없는 부위", not {q for q in re.findall(r"part `([a-z]+)`", said)} - set(T.PARTS)), ("이어서 함", rest["phases"] == titles[2:] and "앞에서 넘겨받은 말" in rest["seen"][0]["prompt"]),
-                         ("빈손으로 부르면 멈춤", empty["r"].get("stopped") == "args" and not empty["seen"]), ("검수자", {a["agentType"] for a in whole["seen"]} == {"", "aa-craft:aa-reviewer"}), ("그리는 쪽은 선부터", said.count("strand \"x,row") >= 5)):
+                         ("빈손으로 부르면 멈춤", empty["r"].get("stopped") == "args" and not empty["seen"]), ("검수자", {a["agentType"] for a in whole["seen"]} == {"", "aa-craft:aa-reviewer"}), ("그리는 쪽은 선부터", said.count("strand \"x,row") >= 5), ("새 도우미는 겹치는 대목까지 다 읽음", said.count("rules <part> --full") >= 5 and said.count("rules line --full") >= 5)):
             n += 1
             if not ok:
                 bad.append(f"{path.name}: {what} {whole['r'].get('stopped', '')} {whole['phases']} {len(whole['seen'])}")
@@ -2152,7 +2206,7 @@ def test_works(update, pool):
 
 
 def test_things():
-    """물건 표 없이는 옷과 장식을 못 그리고, 이름을 모르고 먼저 본 뒤에야 판정할 수 있는가"""
+    """물건 표 없이는 옷과 장식을 못 그리고, 다 그린 뒤에 낯선 눈을 따로 부르지 않는가"""
     with tempfile.TemporaryDirectory() as td:
         cv, tool, put, expect, out = steps_bench(td, {"image": "color.png", "skipped": {p: "시험용" for p in ("eyes", "jaw", "hair")}})
         tool("rules", "body"), tool("rules", "ornament")
@@ -2179,23 +2233,15 @@ def test_things():
         expect("바른 표", give(), True, "belt", "parts -> strong")
         expect("규칙 끝에 표가 붙음", tool("rules", "body"), True)
         expect("표를 쓰고 옷", put("body", {"3": [[30, "|"]], "4": [[30, "|"]]}), True)
+        # 예전 캔버스에는 낯선 눈의 기록이 남아 있을 수 있음 (X21): 확인표가 그것을 묻지도 옮기지도 않음
+        old = json.loads(cv.read_text(encoding="utf-8"))
         report = tool("report").stdout
-        expect("안 본 그림", tool("things", "--seen", "1=a coat"), False, "look first")
-        expect("보기와 말하기를 한 번에", tool("things", "--blind", "--by", "시험", "--seen", "1=a coat"), False, "nothing was saved")
-        blind = tool("things", "--blind", "--by", "시험")
-        expect("이름을 가린 그림", blind, True, "3 numbers")
-        for name, ok in (("검수 전 확인표", "이름을 모르는 사람이 본 적이 없음" in report), ("이름이 새지 않음", not any(w in blind.stdout for w in ("coat", "scarf", "belt"))), ("그림이 나옴", (Path(td) / "c.things.png").exists())):
+        for name, ok in (("표가 확인표에", "물건 표" in report and "- coat: 세기" in report), ("낯선 눈을 묻지 않음", "모르는 사람" not in report and "이름을 모르고" not in report), ("캔버스에 자취 없음", "things_seen" not in old)):
             out[0] += 1
             if not ok:
                 out[1].append(name)
-        expect("보기 전에 판정", tool("things", "--verdict", "coat=ok => reads well"), False, "first say")
-        expect("하나를 빼먹음", tool("things", "--seen", "1=a coat", "--seen", "2=a scarf"), False, "number 3")
-        expect("다 말한 뒤에 이름이 보임", tool("things", "--seen", "1=a coat", "--seen", "2=a scarf", "--seen", "3=cannot tell"), True, "What was meant", "belt")
-        expect("판정", tool("things", "--verdict", "coat=ok => reads well", "--verdict", "scarf=ok => pointed end", "--verdict", "belt=fix => nobody sees it"), True, "belt fix")
-        expect("고칠 것이 확인표에", (tool("report").stdout != "", tool("report").stdout), True, "구분이 안 되는 것 belt", "이름을 모르고 본 것: cannot tell")
-        put("body", {"5": [[30, "|"]]})
-        expect("그림이 바뀐 뒤", (True, tool("report").stdout), True, "본 뒤에 그림이 바뀌었")
-        expect("표를 바꾼 뒤 판정", (give().returncode == 0 and tool("things", "--verdict", "coat=ok => reads well").returncode == 0, ""), False)
+        expect("다시 보면 표가 나옴", tool("things"), True, "hardest to tell apart")
+        expect("다 그린 뒤의 낯선 눈은 없음", tool("things", "--blind"), False, "unrecognized arguments")
     with tempfile.TemporaryDirectory() as td:
         cv, tool, put, expect, more = steps_bench(td, {"image": "color.png", "skipped": {p: "시험용" for p in ("eyes", "jaw", "hair")}})
         tool("rules", "body")
@@ -2216,7 +2262,7 @@ def main():
                 ("머리 가닥·획 이음", pool.submit(test_strand)), ("기울기", pool.submit(test_tilt)),
                 ("규칙 먼저·없는 이음", pool.submit(test_gate)), ("코·입 자리", pool.submit(test_face)), ("도트만 맞추기", pool.submit(test_align)), ("맞춤 점 줄이기", pool.submit(test_tidy)), ("머릿결과 끝단", pool.submit(test_strands)),
                 ("모서리·버릇·크기", pool.submit(test_marks)), ("프릴", pool.submit(test_frill)), ("감은 눈", pool.submit(test_shut_eyes)), ("구슬 줄", pool.submit(test_beads)), ("자리 잡기·부위별 그리기", pool.submit(test_place)), ("부위별 규칙표", pool.submit(test_rules_file)),
-                ("건너뛸 수 없는 순서", pool.submit(test_steps)), ("눈 순서", pool.submit(test_eye_steps)), ("턱은 원본의 선 위에", pool.submit(test_jaw_follows_source)), ("머리 순서", pool.submit(test_hair_steps)), ("가슴선 순서", pool.submit(test_bust_steps)), ("읽음 표시", pool.submit(test_read_marks)), ("손 순서", pool.submit(test_hand_steps)), ("선은 기울기부터", pool.submit(test_slopes)),
+                ("건너뛸 수 없는 순서", pool.submit(test_steps)), ("눈 순서", pool.submit(test_eye_steps)), ("턱은 원본의 선 위에", pool.submit(test_jaw_follows_source)), ("머리 순서", pool.submit(test_hair_steps)), ("가슴선 순서", pool.submit(test_bust_steps)), ("읽음 표시", pool.submit(test_read_marks)), ("겹치는 대목은 한 번만", pool.submit(test_told_once)), ("손 순서", pool.submit(test_hand_steps)), ("선은 기울기부터", pool.submit(test_slopes)),
                 ("물건 표", pool.submit(test_things)), ("획의 방향 묻기", pool.submit(test_line_places)), ("긋지 않은 선", pool.submit(test_left_out)), ("본 안 그대로 저장", pool.submit(test_change)), ("손수정 알아채기", pool.submit(test_seal)), ("플러그인·훅", pool.submit(test_plugin)), ("안티그래비티 플러그인", pool.submit(test_antigravity)), ("Codex·ChatGPT 플러그인", pool.submit(test_codex)), ("워크플로", pool.submit(test_workflow)), ("공유하는 예시", pool.submit(test_share))]
         results = []
         for name, call in [("작가 작품 이음새", lambda: test_works(a.update, pool))] + [(k, j.result) for k, j in jobs]:

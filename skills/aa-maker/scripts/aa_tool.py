@@ -69,8 +69,7 @@ BUNDLED_FONT = SKILL_DIR / "resources" / "HeadKasen-Web.ttf"
 FACE_DATA = SKILL_DIR / "resources" / "diary_faces.json"
 PAIR_DATA = SKILL_DIR / "resources" / "diary_pairs.json"
 MARK_DATA = SKILL_DIR / "resources" / "diary_marks.json"
-SKILL_DOC = SKILL_DIR / "SKILL.md"
-RULE_DOCS = (SKILL_DOC, SKILL_DIR / "references" / "vocabulary-and-parts.md")  # both hold marked rules per part
+RULES_DOC = SKILL_DIR / "references" / "rules-by-part.md"  # each rule once, marked with every part it holds for
 WINDOWS_MSGOTHIC = Path(r"C:\Windows\Fonts\msgothic.ttc")
 
 FONT_SIZE = 16
@@ -685,7 +684,7 @@ def analyze_form_quality(font: ImageFont.FreeTypeFont, lines: list[str]) -> list
     if len(lines) >= 28 and aspect < 0.72:
         warnings.append(
             f"Canvas aspect W/H = {aspect:.2f} ({len(lines)}L x {max_w}d) is too narrow/squeezed! "
-            "Show more of the picture to the sides or crop at the waist; the size of the eyes stays (SKILL.md 2.1)."
+            "Show more of the picture to the sides or crop at the waist; the size of the eyes stays (`rules eyes`)."
         )
 
     for idx, ln in enumerate(lines):
@@ -1017,7 +1016,7 @@ def knees_report(font: ImageFont.FreeTypeFont, lines: list[str]) -> list[tuple[i
 
 def knee_words(r: int, x: int, n: int, run: list[str]) -> str:
     return (f"R{r:02d}-R{r + len(run) - 1:02d} from x={x} {' '.join(run)} goes flat and steep {n} times: `￣＼` is the one place where a flat line bends down, no slope of its own. "
-            "Two blocks instead: `＼` under `＼` where the source line is steep, one stretch of `｀`～､、`, `￣ﾆ=- _` or `￣-_` where it is shallow")
+            "Look at the source line again: where it is steep and where shallow (`strand` shows the step of each stretch)")
 
 
 def upright(tok: str) -> str:
@@ -1048,7 +1047,7 @@ def laps_report(font: ImageFont.FreeTypeFont, lines: list[str]) -> list[tuple[in
     return out
 
 
-TREAD_LEAN = {"|": 0, "√": -4, "/": -8, "／": -18, "‘,": 6, "‘i,": 8, "`､": 11, "＼": 17}
+TREAD_LEAN = {"|": 0, "√": -4, "/": -8, "／": -18, "‘,": 6, "V/": 6, "/∧": 8, "‘i,": 8, "`､": 11, "＼": 17}
 TREAD_ROWS = 8
 
 
@@ -1076,12 +1075,20 @@ def tread_of(run: list[tuple[int, int, str]]) -> list[tuple[int, int, int, str]]
         a, b, c = (q - p for p, q in zip(lean, lean[1:]))
         if a * b < 0 and b * c < 0:
             return [(four[0][1], four[3][1] + four[3][3] - 1, four[0][2], " ".join(f"{t}x{n}" for t, _, _, n in four))]
+    turns = []  # five blocks in turns, `V/ | ‘, | ‘,`, are stairs also when one of them is a single row (9 of 300 diary works, one place each)
+    for t, r, x, n in blocks:
+        side = None if t not in TREAD_LEAN else (TREAD_LEAN[t] > 0) - (TREAD_LEAN[t] < 0)
+        if side is None or side and any(s == -side for s, *_ in turns):
+            turns = []
+        if side is None:
+            continue
+        if turns and bool(turns[-1][0]) == bool(side):
+            turns[-1][3] += n
+        else:
+            turns.append([side, r, x, n, t])
+        if len(turns) == 5:
+            return [(turns[0][1], r + n - 1, turns[0][2], " ".join(f"{g}x{m}" for *_, m, g in turns))]
     return []
-
-
-def in_braid(state: dict, r: int, x: int) -> bool:
-    """A stroke of the layer `hair:braid`: its edges turn at every pinch, so a glyph that stands for one row is the shape there."""
-    return any(abs(at - x) <= 2 and re.search(r":.*(braid|땋은)", p, re.I) for at, _, p in state.get("owner", {}).get(str(r), []))
 
 
 def tread_words(r0: int, r1: int, x: int, blocks: str) -> str:
@@ -1091,15 +1098,13 @@ def tread_words(r0: int, r1: int, x: int, blocks: str) -> str:
 
 def steady_report(font: ImageFont.FreeTypeFont, lines: list[str]) -> dict:
     """
-    The two habits that make a line look crumpled.
-    `slides` = (row, x, better x) where an upright stroke stands 2+ dots beside the one above it, out of `uprights` such pairs
-    (the artist's diary: usually 0-7 in 100). `blips` = (row, x, glyph, glyph above) where a line of 5+ rows changes its glyph
-    for one row only, out of `strokes` (usually 1-5 in 100). `lean` = (first row, last row, X at the top, X at the foot) of each
-    run of uprights that slides. `uprights` and `strokes` hold (row, x).
+    The habit that makes a line look crumpled.
+    `slides` = (row, x, better x) where an upright stroke stands 2+ dots beside the one above it, out of `uprights` such pairs,
+    held as (row, x) (the artist's diary: usually 0-7 in 100). `lean` = (first row, last row, X at the top, X at the foot) of
+    each run of uprights that slides.
     """
-    out = {"slides": [], "uprights": [], "blips": [], "strokes": [], "lean": []}
+    out = {"slides": [], "uprights": [], "lean": []}
     for run in stroke_chains(font, lines):
-        out["strokes"] += [(r, x) for r, x, _ in run]
         ink = [x + sum(stroke_ends(font, t)) / 2 for _, x, t in run]
         start = slid = None
         for i in range(1, len(run) + 1):
@@ -1114,10 +1119,6 @@ def steady_report(font: ImageFont.FreeTypeFont, lines: list[str]) -> dict:
                 if slid:
                     out["lean"].append((run[start][0], run[i - 1][0], round(ink[start]), round(ink[i - 1])))
                 start = slid = None
-        if len(run) >= 5:
-            for (_, _, a), (r, x, b), (_, _, c) in zip(run, run[1:], run[2:]):
-                if upright(b) not in (upright(a), upright(c)):
-                    out["blips"].append((r, x, b, a))
     return {k: sorted(v) for k, v in out.items()}
 
 
@@ -1725,7 +1726,7 @@ def mark_hints(lines: list[str]) -> list[str]:
         out.append(f"[JOINT] {rep['joint']:.1f} corner and joint marks in 100 (artist's diary: middle {low['50']}, under {low['5']} in one work of twenty). "
                    "Lines alone look like a wire frame: see `rules ornament` for where straps, collars, hems and ornaments meet. Add one only where two things really meet")
     for t, c, share, most in rep["habits"]:
-        out.append(f"[HABIT] {t!r} stands {c} times, {share:.0f} in 100 marks; 99 of 100 diary works stay under {most:.0f}. Look at each line again and draw its slope another way")
+        out.append(f"[HABIT] {t!r} stands {c} times, {share:.0f} in 100 marks; 99 of 100 diary works stay under {most:.0f}. Look at each of these lines again on the source")
     curves = thrown_curves([placed_glyphs(load_fonts()[0], [(0, ln)]) for ln in lines])
     if len(curves) > CURVES_MOST:
         out.append(f"[CURVE] {', '.join(f'R{r:02d} {c} x={x}' for r, x, c in curves)}: a curved mark beside a straight slanted stroke, where no line turns. "
@@ -1766,9 +1767,8 @@ def print_one_dot(font: ImageFont.FreeTypeFont, lines: list[str], rows=None):
         print(f"Long strokes (4+ rows): {len(runs)}, longest {max(runs, default=0)} rows (artist's diary: usually 9-16, longest 6-10)")
         print(f"Faint strokes: {faint_share(lines):.0%} of slanted and upright strokes (artist's diary: usually 1-5%)")
         print(f"Joints between strokes: {joints['within1']:.0f}% of {joints['joints']} within 1 dot of the diary's place (artist 61%)")
-        ups, turns = 100 * len(steady["slides"]) / max(1, len(steady["uprights"])), 100 * len(steady["blips"]) / max(1, len(steady["strokes"]))
+        ups = 100 * len(steady["slides"]) / max(1, len(steady["uprights"]))
         print(f"Upright strokes that slide 2+ dots under the one above: {len(steady['slides'])} of {len(steady['uprights'])}, {ups:.0f}% (artist's diary: usually 0-7%)")
-        print(f"Glyphs that change for one row only: {len(steady['blips'])}, {turns:.0f} in 100 strokes (artist's diary: usually 1-5)")
         text = "\n".join(lines)
         dots = re.findall(r"(?:^|(?<=[ 　]))([.:])[|l]", text, re.M)
         print(f"Forks and closed ends (八 人 乂 彡): {len(LOCK_TIP.findall(text))} (artist's diary: usually 8-17, under 3 in 3% of works)")
@@ -1797,13 +1797,8 @@ def print_one_dot(font: ImageFont.FreeTypeFont, lines: list[str], rows=None):
                   + f", so it looks like a step: keep the pieces and slide one until they overlap by about {LAP_USUAL}")
     for r0, r1, x0, x1 in steady["lean"]:
         if rows is None or any(r0 <= r <= r1 for r in rows):
-            fix = "put them in one column" if abs(x1 - x0) <= 3 else f"draw the lean in two blocks, `/ / / | |`, not in turns: strand \"{x0},{r0} {x1},{r1 + 1}\""
+            fix = "put them in one column" if abs(x1 - x0) <= 3 else f"draw the lean in two blocks, `{'＼ | | |' if x1 > x0 else '/ / / | |'}`, not in turns: strand \"{x0},{r0} {x1},{r1 + 1}\""
             print(f"  [SLIDE] R{r0:02d}-R{r1:02d} `|` drifts sideways, x={x0} to {x1}: {fix}")
-    blips = [b for b in steady["blips"] if rows is None or any(abs(b[0] - r) <= 1 for r in rows)]
-    for r, x, b, a in blips[:12]:
-        print(f"  [BLIP] R{r:02d} {b!r} x={x} stands alone in its line, {a!r} is above it: keep one glyph for several rows, or turn there for good")
-    if len(blips) > 12:
-        print(f"  [BLIP] ... and {len(blips) - 12} more")
     for r, x, a, b, better in joints["off"]:
         if rows is None or r in rows or r - 1 in rows:
             print(f"  [JOIN] R{r:02d} {b!r} x={x} under {a!r}: the diary puts it at x={better} ({better - x:+d}d). Hint: skip if they are not one line")
@@ -3222,17 +3217,38 @@ RULES_HOURS = 2  # after this long the rules are read again: a long session forg
 READ_STRETCH = 3000  # signs of printed rules that one read mark stands for
 
 
+def passages(part: str) -> list[tuple[str, bool]]:
+    """(text, whether other parts share it) of the passages marked `<!-- part: a, b -->` ... `<!-- /part -->` for this part."""
+    found = [([p.strip() for p in m.group(1).split(",")], m.group(2).strip("\n")) for m in re.finditer(r"<!-- part: ([a-z, ]+) -->\n(.*?)<!-- /part -->", RULES_DOC.read_text(encoding="utf-8"), re.S)]
+    return [(text, len(parts) > 1 or parts == ["all"]) for parts, text in found if part in parts]
+
+
 def part_rules(part: str) -> str:
-    """The passages of the rule documents marked `<!-- part: a, b -->` ... `<!-- /part -->` for this part."""
+    return "\n".join(text for text, _ in passages(part))
+
+
+def passage_sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
+def said_before(state: dict, part: str) -> dict[str, str]:
+    """{passage: part it was read with} for what need not be printed again. A part whose rules were read already is asked for a second time after a summary: then everything is."""
+    if part in state.get("rules_read", {}):
+        return {}
+    return {sha: p for sha, (p, at) in state.get("passages_read", {}).items() if time.time() - at <= RULES_HOURS * 3600}
+
+
+def told(part: str, known: dict[str, str]) -> str:
+    """The passages of a part, those read before by their titles only."""
     out = []
-    for m in re.finditer(r"<!-- part: ([a-z, ]+) -->\n(.*?)<!-- /part -->", "\n".join(d.read_text(encoding="utf-8") for d in RULE_DOCS), re.S):
-        if part in [p.strip() for p in m.group(1).split(",")]:
-            out.append(m.group(2).strip("\n"))
+    for text, _ in passages(part):
+        p = known.get(passage_sha(text))
+        out.append(text if p is None else f"- (read with `{p}`, holds here too: {' / '.join(re.findall(r'^- [*][*](.+?)[*][*]', text, re.M))})")
     return "\n".join(out)
 
 
 def rules_stamp(part: str) -> dict:
-    return {"sha": hashlib.sha256((part_rules("all") + part_rules(part) + rules_list(part)).encode("utf-8")).hexdigest()[:12], "at": int(time.time())}
+    return {"sha": hashlib.sha256((part_rules("every") + part_rules("all") + part_rules(part) + rules_list(part)).encode("utf-8")).hexdigest()[:12], "at": int(time.time())}
 
 
 def rules_problem(state: dict, part: str) -> str:
@@ -3304,25 +3320,30 @@ def cmd_rules(args):
                              f"  Print them again and read all of it; when the output is cut, write it into a file and open that in pieces. Run: {again}")
         del state["rules_shown"][args.part]
         state.setdefault("rules_read", {})[args.part] = now
+        state.setdefault("passages_read", {}).update({sha: [args.part, now["at"]] for sha in shown.get("full", [])})
         save_state(path, state)
         print(f"=== {path.name}: " + (f"the shared line rules count as read for {', '.join(LINE_PARTS)}" if args.part == "line" else f"`{args.part}` may be drawn") + f" for the next {RULES_HOURS} hours ===")
         return
-    text = "" if args.part == "line" else f"=== every part ===\n{part_rules('all')}\n"
+    state = load_state(path) if path else {}
+    known = {} if args.full else said_before(state, args.part)
+    text = f"=== every part ===\n{part_rules('every')}\n" + ("" if args.part == "line" else told("all", known) + "\n")
     if rules_list(args.part):
         text += f"\n=== {args.part}: rules by number, and forms to choose from ===\n{rules_list(args.part)}\n"
         if args.sheet and steps()["parts"].get(args.part, {}).get("slots"):
             forms_sheet(load_fonts()[0], args.part, args.sheet)
-    text += f"\n=== {args.part}: what the skill says ===\n{part_rules(args.part)}"
+    text += f"\n=== {args.part}: what the skill says ===\n{told(args.part, known)}"
     if args.part in LINE_PARTS:
         text += "\n\nHow a line is drawn (slope, turns, joins, weight, front and behind) is the same for every part and is not repeated here: `rules line`."
+    if known:
+        text += "\n\nPassages named in brackets stand further up in this conversation. Not to be seen there, because the conversation was summarized or you are a fresh helper? `--full` prints them again."
     if path:
-        state = load_state(path)
         if state.get("things") and args.part not in (*FACE_PARTS, "line"):
             text += f"\n\n=== what this picture has to show (`things`) ===\n{things_text(state)}"
         if args.part == "eyes" and eye_types(state):
             text += "\n\n=== what these two eyes are (`eyetype`) ===\n" + "\n".join("\n".join([f"{SIDE_NAMES[side]}: {type_words(t)}"] + (shut_lines(t) if "bend" in t else [])) for side, t in eye_types(state).items())
         text, marks = with_read_marks(text)
-        state.setdefault("rules_shown", {})[args.part] = {"sha": rules_stamp(args.part)["sha"], "marks": [mark_sha(args.part, m) for m in marks]}
+        state.setdefault("rules_shown", {})[args.part] = {"sha": rules_stamp(args.part)["sha"], "marks": [mark_sha(args.part, m) for m in marks],
+                                                              "full": [sha for text_, shared in passages("all") * (args.part != "line") + passages(args.part) if shared and (sha := passage_sha(text_)) not in known]}
         save_state(path, state)
         text += (f"\n=== {path.name}: `{args.part}` is not open yet. {len(marks)} read marks stand in the text above. Read it, then hand them in: "
                  f"aa_tool.py rules {args.part} --file {args.file} --marks '<mark 1> <mark 2> ...' ===")
@@ -3359,11 +3380,9 @@ def unknown_pairs(text: str) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-# Shapes the artist wants only where nothing else fits: shape -> (every way to write it, what to take instead)
-SELDOM = {"~''＜_": (re.compile(r"[~～]''[＜<]_"), "one diary work of 309 has it. Where a line falls right by 24-34 dots in one row keep `＼` where it is steep and take "
-                                                 "one stretch of `｀`～､、` or `￣ﾆ=- _` where it is shallow"),
-          "-‐''": (re.compile(r"[-‐]‐['\"]"), "none of 309 diary works has it. A line that rises to the right is `_-￣` (29 dots), `_ -=ﾆ￣` (52), `､丶｀` (31), "
-                                                "`_､ ''｀` (31), or `__,,.､vヽ`` (53) where it bulges down")}
+# Shapes the artist wants only where nothing else fits: shape -> (every way to write it, why). No shape to take instead: such advice came back as the next fault (X19)
+SELDOM = {"~''＜_": (re.compile(r"[~～]''[＜<]_"), "one diary work of 309 has it. Look at the source line there and run `strand` for its slope"),
+          "-‐''": (re.compile(r"[-‐]‐['\"]"), "none of 309 diary works has it. Look at the source line there and run `strand` for its slope")}
 
 
 # Joints that are steps in height: they come with their conditions at the moment somebody wants to draw one (candidate C35)
@@ -3447,8 +3466,9 @@ def print_new_shapes(lines: list[str], reasons: dict[str, str]):
 FACE_NOSE, FACE_MOUTH = (0.21, 0.29, 0.38), (0.53, 0.57, 0.64)
 FACE_WIDTH, FACE_SIDE = (0.11, 0.20, 0.25), 0.04  # mouth width and largest usual side shift, in outer eye spans
 SMALL_MARKS = set("'’‘′｀`´,，､、丶ヽ;ｰー-‐_＇r┐┌")
-CHIN_CRUMBS = re.compile(r"_,\.|､_,|｀`?～")  # SKILL.md 2.2, first mistake
-CHIN_CLOSED = re.compile(r"＞[ 　.]*-?[く＜]|＞[ 　.]*_{1,2}[ 　.]*＜|\)>｡?[ 　.]*＜|＞[ 　.]*_／")
+CHIN_CRUMBS = re.compile(r"_,\.|､_,|｀`?～")
+JAW_BAND = re.compile(r"-=ﾆ|ﾆ=-|[_＿][ 　]?-[ 　]?￣|￣[ 　]?-[ 　]?[_＿]")  # level strokes: near a slanting line, never along it
+CHIN_CLOSED = re.compile(r"＞[ 　.]*-?[く＜]|[＞＼][ 　.]*[_＿]{1,3}[ 　.]*＜|＞[ 　.]*_*[ 　.]*-=ﾆ⌒|\)>｡?[ 　.]*＜|＞[ 　.]*_／")
 
 
 def ink_box(font, tok: str) -> tuple[int, int, int, int]:
@@ -3487,7 +3507,7 @@ def measure_face(font, lines: list[str], eyes: dict) -> dict:
     for r in range(low + 1, chin["row"] if chin else min(len(lines), low + 6)):
         for a, b, y, t in face_marks(font, lines[r]):
             inside = eyes["le"][1] <= (a + b) / 2 <= eyes["re"][0] if r == low + 1 else abs((a + b) / 2 - mid) <= 0.3 * span
-            if set(t) <= SMALL_MARKS and inside:
+            if set(t) <= SMALL_MARKS and inside and not (r == low + 1 and re.fullmatch("[´`｀]{2,}", t)):  # a lower lash is no nose
                 marks.append({"row": r, "x0": a, "x1": b, "y": r * LINE_HEIGHT + y, "t": t})
     top = min((k["row"] for k in marks), default=None)
     nose = [k for k in marks if k["row"] == top]
@@ -3506,14 +3526,16 @@ def face_axis(f: dict, y: float) -> float:
     return f["mid"] + (f["chin"]["x"] - f["mid"]) * min(1, max(0, (y - top) / (f["chin"]["y"] - top)))
 
 
-def row_at(y: float) -> str:
+def row_at(y: float, nose: bool = False) -> str:
     r, off = divmod(round(y), LINE_HEIGHT)
+    if nose:
+        return f"R{r:02d}, {off} dots down ({chr(39) if off <= 8 else ','})"
     marks = "‘ ’ or ' '" if off <= 5 else ("､ ' (one low, one high)" if off <= 9 else "､ , or ， ，")
     return f"R{r:02d}, {off} dots down ({marks})"
 
 
 FACE_BIG_EYE = 70  # one eye this wide has three rows or more: 9 of 10 two-row diary eyes stay under 67 dots, three-row ones are about 80
-FACE_REACH = 5  # dots a nose or mouth may sit from its place before the tool speaks up
+FACE_REACH, NOSE_REACH = 5, 8  # dots a mouth or a nose may sit from its place before the tool speaks up; for the nose the mark comes first (R87)
 
 
 def face_place(f: dict, shares=None) -> tuple[float, float]:
@@ -3530,15 +3552,18 @@ def face_faults(f: dict, shares=None) -> list[str]:
     out, h, (nose_y, mouth_y) = [], f["chin"]["y"] - f["eye_y"], face_place(f, shares)
 
     def off(name, y, want):
-        if abs(y - want) > FACE_REACH:
+        if abs(y - want) > (NOSE_REACH if name == "nose" else FACE_REACH):
             low = y > want
+            high_marks, low_marks = ("'", ",") if name == "nose" else ("' ‘ ’ ｀ ´", ", ､ ，")
             out.append(f"{name} {abs(y - want):.0f} dots too {'low' if low else 'high'} ({(y - f['eye_y']) / h:.2f} of the way from the eyes to the chin, its place is {(want - f['eye_y']) / h:.2f}): "
-                       + ("take marks that sit high in the row (' ‘ ’ ｀ ´) or the row above" if low else "take marks that sit low in the row (, ､ ，) or the row below"))
+                       + (f"take a mark that sits high in the row ({high_marks}) or the row above" if low else f"take a mark that sits low in the row ({low_marks}) or the row below"))
 
     if not f["chin"]["closed"]:
-        out.append(f"R{f['chin']['row']:02d}: the chin is not closed with one of the forms of SKILL.md 2.2")
+        out.append(f"R{f['chin']['row']:02d}: the chin is not closed with one of the forms of `rules jaw`")
     if f["nose"]:
         off("nose", f["nose"]["y"], nose_y)
+        if f["nose"].get("t") in ("､", "丶", "ヽ"):
+            out.append(f"nose {f['nose']['t']!r} slants and can read as a turned-up nose: take `,` or `'`, both plain marks (`;` only blurs a nose that stays undecided); a few dots off its place is the smaller fault")
     if f["mouth"]:
         m = f["mouth"]
         x0, x1, y = min(k["x0"] for k in m), max(k["x1"] for k in m), sum(k["y"] for k in m) / len(m)
@@ -3568,7 +3593,7 @@ def print_face(font, lines: list[str], eyes: dict, shares=None, kept=None):
     nose_y, mouth_y = face_place(f, shares)
     half = FACE_WIDTH[1] * f["span"] / 2
     at = face_axis(f, mouth_y)
-    print(f"[FACE] middle of the {'tilted face at the mouth' if f['tilt'] else 'eyes'} x={at:.0f} | nose about {row_at(nose_y)} | mouth about {row_at(mouth_y)}, "
+    print(f"[FACE] middle of the {'tilted face at the mouth' if f['tilt'] else 'eyes'} x={at:.0f} | nose about {row_at(nose_y, True)} | mouth about {row_at(mouth_y)}, "
           f"corners near x={at - half:.0f} and {at + half:.0f}, nothing between them | " + ("proportions of the source face" if shares else "the diary's usual proportions: measure the source with `face --src` for its own"))
     ok = kept and kept["marks"] == face_now(f)
     for w in face_faults(f, shares):
@@ -4243,8 +4268,8 @@ def jaw_flat_side(state: dict) -> str:
         for r in range(int(pts[-1][1]) - 2, int(pts[-1][1]) + 1):
             xs = [p[0] for p in way if r * LINE_HEIGHT <= p[1] <= (r + 1) * LINE_HEIGHT]
             if xs and max(xs) - min(xs) >= JAW_FLAT:
-                return (f"[CHIN] the {side} side of this jaw crosses {max(xs) - min(xs):.0f} dots in R{r:02d}, nearly level: the face is tilted. Tip and level side belong into one row with an open bottom "
-                        "(`＞　 __　　-=ﾆ⌒`, `＞.　_／`); an even `＞＜` a row below them hangs on the neck like an x")
+                return (f"[CHIN] the {side} side of this jaw crosses {max(xs) - min(xs):.0f} dots in R{r:02d}, nearly level: the face is tilted. Tip and turn belong into one row, the rest stays open "
+                        "(`＼__　＜`, `＞.　_／`), and no band of `-=ﾆ￣` along the level side; an even `＞＜` a row below them hangs on the neck like an x")
     return ""
 
 
@@ -4349,6 +4374,9 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
         return next((f"R{q:02d} has `＞` {tip - q} rows above the chin tip" for q, s in rows.items() if "＞" in s and tip - q > 1), "")
     if check == "diamond":
         return straight_cheeks(font, tokens)
+    if check == "band":
+        return next((f"R{r:02d} {s.strip(' 　.')!r}: every stroke of a band is level, so it lies beside the jaw without its slope and reads as cloth. Close with a corner and leave the rest open (`＼__　＜`)"
+                     for r, s in rows.items() if JAW_BAND.search(s)), "")
     if check == "follow":
         return jaw_off_line(font, state)
     if check == "narrowing":
@@ -4391,7 +4419,7 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
         def length(r, x, n=1):
             return max((length(r + 1, z, n + 1) for z in faint.get(r + 1, ()) if abs(z - x - 6) <= 3), default=n)
         return next((f"`‘,` runs over {length(r, x)} rows from R{r:02d} x={x}" for r in faint for x in sorted(faint[r]) if length(r, x) > 10), "")
-    if check in ("one_dot", "long_lines", "slides", "blips", "slope", "treads"):
+    if check in ("one_dot", "long_lines", "slides", "slope", "treads"):
         lines = assemble_canvas_rows(font, load_fonts()[1], state)[0]
 
         def mine(r, x):
@@ -4407,13 +4435,11 @@ def rule_fault(font, state: dict, part: str, rule: dict) -> str:
         if check == "one_dot":
             hits = [w for w in one_dot_report(font, lines)["wobbles"] if mine(w[0], w[1])]
             return "; ".join(f"R{r:02d} x={x} should be x={to}" for r, x, to in hits) if len(hits) > rule.get("allow", 0) else ""
-        if check in ("slides", "blips"):
+        if check == "slides":
             rep = steady_report(font, lines)
-            hits, of = [h for h in rep[check] if mine(h[0], h[1]) and not (check == "blips" and in_braid(state, h[0], h[1]))], sum(mine(r, x) for r, x in rep["uprights" if check == "slides" else "strokes"])
+            hits, of = [h for h in rep["slides"] if mine(h[0], h[1])], sum(mine(r, x) for r, x in rep["uprights"])
             spots = "; ".join(f"R{h[0]:02d} x={h[1]}" for h in hits[:8]) + (" ..." if len(hits) > 8 else "")
-            if check == "slides":
-                return f"{len(hits)} of {of} upright strokes stand 2+ dots beside the one above: {spots}" if len(hits) > max(2, .15 * of) else ""
-            return f"{len(hits)} of {of} strokes change for one row only: {spots}" if of >= 40 and len(hits) > .08 * of else ""
+            return f"{len(hits)} of {of} upright strokes stand 2+ dots beside the one above: {spots}" if len(hits) > max(2, .15 * of) else ""
         runs = sum(sum(mine(r0 + i, x) for i, x in enumerate(xs)) >= 4 for r0, xs in stroke_runs(font, lines))
         return f"only {runs} stroke(s) run over 4 rows or more" if len(rows) > 10 and runs < 3 else ""
     if check == "floor":
@@ -4782,99 +4808,34 @@ def things_text(state: dict) -> str:
     return "\n".join(out + [f"- left out: {sheet['leave_out'] or 'nothing named'}", f"- hardest to tell apart: {sheet['hardest']}"])
 
 
-def things_sheet(state: dict, path: str) -> str:
-    """The AA at real size and, beside it, the same with a number at each thing: no names, no source."""
-    f_hk, f_msp = load_fonts()
-    lines = assemble_canvas_rows(f_hk, f_msp, state)[0]
-    w, h = max(str_width(f_hk, ln) for ln in lines) + 20, len(lines) * LINE_HEIGHT + 20
-    im = Image.new("RGB", (2 * w, h), "white")
-    d = ImageDraw.Draw(im)
-    for left in (10, w + 10):
-        for r, ln in enumerate(lines):
-            d.text((left, 10 + r * LINE_HEIGHT), ln, fill=(0, 0, 0), font=f_hk)
-    for i, t in enumerate(state["things"]["things"] + state["things"]["narrow"], 1):
-        x, y = w + 10 + t["at"][1], 10 + t["at"][0] * LINE_HEIGHT + LINE_HEIGHT // 2
-        d.ellipse((x - 10, y - 10, x + 10, y + 10), fill=(255, 255, 255), outline=(200, 0, 0), width=2)
-        d.text((x - (4 if i < 10 else 8), y - 8), str(i), fill=(200, 0, 0), font=f_hk)
-    out = str(Path(path).with_suffix(".things.png"))
-    im.save(out)
-    return out
-
-
 def drawn_sha(state: dict) -> str:
     return hashlib.sha256(json.dumps([state.get("row_items"), state.get("things")], ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:12]
 
 
 def cmd_things(args):
-    """What the lines have to show, decided before clothes and ornaments are drawn; later a stranger says what they read as."""
+    """What the lines have to show, decided before clothes and ornaments are drawn."""
     state = load_state(args.file)
     if args.set:
         state["things"] = read_things(json.loads(Path(args.set).read_text(encoding="utf-8")), state["rows_count"])
-        state.pop("things_seen", None)
         save_state(args.file, state)
         print(things_text(state))
-        return
-    if not state.get("things"):
-        if args.blind or args.seen or args.verdict:
-            raise SystemExit(f"{REFUSED}this canvas has no thing sheet")
+    elif state.get("things"):
+        print(things_text(state))
+    else:
         print(f"{part_rules('things')}\n\nAs a UTF-8 file, for: aa_tool.py things --file {args.file} --set sheet.json\n{THINGS_FORM}")
-        return
-    names, sha, seen = [t["name"] for t in state["things"]["things"] + state["things"]["narrow"]], drawn_sha(state), state.get("things_seen", {})
-    if args.blind and (args.seen or args.verdict):  # the words used to be dropped without a word
-        raise SystemExit(f"{REFUSED}--blind draws the picture to look at; nothing was saved. Run it alone, look, then hand in --seen in a second call")
-    if args.blind:
-        out = things_sheet(state, args.file)
-        state["things_seen"] = {"sha": sha, "by": args.by}
-        save_state(args.file, state)
-        print(f"Look at {out}: left the AA at real size, right the same with {len(names)} numbers. Do not open the source or the sheet yet. For every number say what it reads as and where it ends, "
-              "and say when two numbers read as one thing. \"Cannot tell\" is an answer.\n"
-              f"  aa_tool.py things --file {args.file} " + " ".join(f"--seen '{i}=...'" for i in range(1, len(names) + 1)))
-        return
-    if args.seen or args.verdict:
-        if seen.get("sha") != sha:
-            raise SystemExit(f"{REFUSED}look first: aa_tool.py things --file {args.file} --blind --by <who>" + (" (the AA has changed since)" if seen else ""))
-    if args.seen:
-        got = {k.strip(): v.strip() for k, _, v in (q.partition("=") for q in args.seen)}
-        missing = [str(i) for i in range(1, len(names) + 1) if len(got.get(str(i), "")) < 4]
-        if missing:
-            raise SystemExit(f"{REFUSED}say what number {', '.join(missing)} reads as; 'cannot tell' counts")
-        seen["seen"] = {n: got[str(i)] for i, n in enumerate(names, 1)}
-        save_state(args.file, state)
-        print("What was meant:\n" + things_text(state) + f"\nNow open the source and judge each: --verdict '<name>=ok => why' or '<name>=fix => what is missing', for {', '.join(names)}.\n"
-              "A quiet thing that nobody noticed is ok. An ordinary line that reads well is ok: ask for more strokes only where two things run together.")
-        return
-    if args.verdict:
-        if not seen.get("seen"):
-            raise SystemExit(f"{REFUSED}first say what the numbers read as (--seen), then judge")
-        got = [re.fullmatch(r"\s*([^=\s]+)\s*=\s*(ok|fix)\s*=>\s*(.{6,})", v, re.S) for v in args.verdict]
-        if not all(got) or {m[1] for m in got} != set(names):
-            raise SystemExit(f"{REFUSED}one verdict '<name>=ok|fix => what you see' for each of {', '.join(names)}")
-        seen["verdicts"] = {m[1]: {"ok": m[2] == "ok", "note": m[3].strip()} for m in got}
-        save_state(args.file, state)
-        print("things: " + ", ".join(f"{m[1]} {m[2]}" for m in got))
-        return
-    print(things_text(state))
 
 
-def things_report(state: dict) -> tuple[list[str], str]:
-    """The sheet in the check list, in Korean, and what is still open about it."""
-    sheet, seen = state.get("things"), state.get("things_seen", {})
+def things_report(state: dict) -> list[str]:
+    """The sheet in the check list, in Korean."""
+    sheet = state.get("things")
     if not sheet:
-        return [], ""
-    now = seen if seen.get("sha") == drawn_sha(state) else {}
+        return []
     out = ["\n## 물건 표 (그리기 전에 정한 것)"]
     for t in sheet["things"] + sheet["narrow"]:
         weight = t.get("weight", "plain") if "names_it" in t else THING_JOB[t["job"]]
         inside = next((v for k, v in THING_INSIDE.items() if str(t.get("inside", "")).startswith(k)), "")
-        v = now.get("verdicts", {}).get(t["name"])
-        out.append(f"- {t['name']}: 세기 {THING_WEIGHT[weight]}" + (f", 안쪽 {inside}" if inside else "") + (f" · {t.get('names_it') or t.get('between')}")
-                   + (f"\n  - 이름을 모르고 본 것: {now['seen'][t['name']]}" if now.get("seen") else "") + (f"\n  - 검수 {'통과' if v['ok'] else '고칠 것'}: {v['note']}" if v else ""))
-    if not any(p in {o[2].partition(":")[0] for v in state.get("owner", {}).values() for o in v} for p in THINGS_FOR):
-        return out, ""
-    if not now.get("verdicts"):
-        return out, "물건 표: 이름을 모르는 사람이 본 적이 없음" if not seen else "물건 표: 본 뒤에 그림이 바뀌었거나 검수가 덜 끝남"
-    left = [n for n, v in now["verdicts"].items() if not v["ok"]]
-    return out, "물건 표: 구분이 안 되는 것 " + ", ".join(left) if left else ""
+        out.append(f"- {t['name']}: 세기 {THING_WEIGHT[weight]}" + (f", 안쪽 {inside}" if inside else "") + f" · {t.get('names_it') or t.get('between')}")
+    return out
 
 
 def eye_tokens(state: dict) -> list:
@@ -4889,6 +4850,11 @@ def eye_tokens(state: dict) -> list:
 def last_review(state: dict, part: str) -> dict:
     """The newest review of the part as it stands now; older ones stay on the canvas."""
     return next((r for r in reversed(state.get("reviews", {}).get(part, [])) if r["sha"] == part_sha(state, part)), {})
+
+
+def looked_at(state: dict, part: str) -> bool:
+    """Somebody else has seen the part. One look is enough even if it was corrected afterwards; the eyes have to pass as they stand now."""
+    return bool(last_review(state, part) or (part not in steps()["seen_first"] and state.get("reviews", {}).get(part)))
 
 
 def part_open(state: dict, part: str) -> str:
@@ -4935,7 +4901,7 @@ def step_gate(state: dict, parts: list[str], early: str, path: str):
             if p == "tone" and len(state.get("picks", {}).get(p, {})) < 2:
                 raise SystemExit(f"{REFUSED}list the objects first, those that stay blank too, and give each one tone. Run: aa_tool.py pick tone --file {path} 'hood=::::=>why' 'face=blank=>why' ...")
             if open_slots:
-                raise SystemExit(f"{REFUSED}choose the forms first. Run: aa_tool.py pick {p} --file {path} " + " ".join(f"'{s}=N=>why'" for s in open_slots))
+                raise SystemExit(f"{REFUSED}choose the forms first. Run: aa_tool.py pick {p} --file {path} " + " ".join(f"'{s}=N=>what the source line does there'" for s in open_slots))
 
 
 def step_check(font, state: dict, parts: list[str], broken: dict[str, str]):
@@ -4962,15 +4928,14 @@ def rules_list(part: str) -> str:
     if part in steps()["seen_first"]:
         out.append("이 부위는 `done` 뒤에 사용자나 그리지 않은 사람의 `review`까지 통과해야 다음 부위를 그릴 수 있다")
     if me["slots"]:
-        out.append("\n번호와 놓인 순서는 추천 순위가 아니다. 원본의 그 자리 선을 먼저 보고, 맞는 모양을 고르고, 다른 것이 왜 아닌지 까닭에 적는다.\n"
-                   "`N점`은 그 모양이 나온 다이어리 작품 수(309점 가운데, 다른 자리에 쓴 것도 셈). 흔하다고 맞는 것은 아니다")
+        out.append("\n번호와 놓인 순서는 추천 순위가 아니다. 원본의 그 자리 선을 먼저 보고 고른 뒤, 그 선이 거기서 어떻게 가는지 몇 마디로 적는다")
     if me.get("jobs"):
         out.append("\n윗줄 글자에 맡기는 일 네 가지. 맞고 틀림이 아니라 쓰임이 다르다. 어느 것이 되는지는 줄이 눈의 어디를 자르느냐에 달려 있어, 그림을 위아래로 옮기면 바뀐다")
         out += [line for j in me["jobs"] for line in job_lines(j)]
     for slot, forms in me["slots"].items():
-        out.append(f"\n{me['slot_names'][slot]} ('{slot}=번호=>까닭')")
+        out.append(f"\n{me['slot_names'][slot]} ('{slot}=번호=>원본 선이 어떻게 가는지')")
         for i, f in enumerate(forms, 1):
-            out.append(f"  {i}. {f['show']}" + (f"   {f['works']}점" if "works" in f else "") + (f"   ({f['note']})" if f.get("note") else ""))
+            out.append(f"  {i}. {f['show']}" + (f"   ({f['note']})" if f.get("note") else ""))
             for p in f["pieces"]:
                 out += [f"     다이어리 {p['work']}번"] + ["       " + q for q in p["rows"]]
     return "\n".join(out)
@@ -5043,15 +5008,15 @@ def cmd_pick(args):
             raise SystemExit(f"{args.part} has the slots {', '.join(me['slots'])}")
         shape, given, reason = value.partition("=>")
         if shape.isdigit() and 1 <= int(shape) <= len(me["slots"][slot]):
-            if len(reason.strip()) < 8:  # half of all numbers picked before this were a 1
-                raise SystemExit(f"{REFUSED}'{slot}={shape}=>why': the numbers are no ranking. Say what the source line does there and why the other forms do not fit")
+            if len(reason.strip()) < 5:  # half of all numbers picked before this were a 1
+                raise SystemExit(f"{REFUSED}'{slot}={shape}=>...': the numbers are no ranking. Say in a few words what the source line does there")
             picks[slot] = int(shape)
             whys[slot] = reason.strip()
         elif given and shape and not shape.isdigit() and len(reason.strip()) >= 4:
             whys.pop(slot, None)
             picks[slot] = {"none": reason.strip()} if shape == "none" else {"new": shape, "why": reason.strip()}
         else:
-            raise SystemExit(f"{slot} takes 1..{len(me['slots'][slot])} with a reason ('N=>why'), 'none=>reason' when the picture does not show it, or 'shape=>reason' for a shape outside the list")
+            raise SystemExit(f"{slot} takes 1..{len(me['slots'][slot])} with what the source line does there ('N=>...'), 'none=>reason' when the picture does not show it, or 'shape=>reason' for a shape outside the list")
     save_state(args.file, state)
     for slot in me["slots"]:
         c = picks.get(slot)
@@ -5097,7 +5062,7 @@ def shown_rows(f_hk, f_msp, state: dict, part: str) -> dict[int, str]:
 
 
 def parse_answers(items: list[str], rules: list[dict], rows: dict[int, str]) -> dict:
-    """'J8=R17 ＞　 __ 　＜ => what was seen'. The shape must really stand in that row of the part."""
+    """'J9=R17 ＞　 __ 　＜ => what was seen'. The shape must really stand in that row of the part."""
     out, known, wrong = {}, {r["id"]: r for r in rules}, []
     for item in items:
         m = re.fullmatch(r"\s*(\w+)\s*=\s*R(\d+)\s+(.+?)\s*=>\s*(.+?)\s*", item, re.S)
@@ -5167,7 +5132,7 @@ def cheek_steps(font, state: dict, part: str) -> str:
         return hand_measure(font, state)
     if part == "eyes":
         gone = missing_eye_parts(font, state)
-        return (f"not drawn: {', '.join(gone)}. Leave out only what the picture or the size asks for (SKILL.md 2.1)\n  " if gone else "") + "; ".join(f"{side} eye: lash {q['lid']:.1f}d from the lid (left end {q['ends'][0]:+.0f}, right end {q['ends'][1]:+.0f}, + = too low), iris floor {q['floor']:+.0f}d, iris middle {q['side']:+.0f}d"
+        return (f"not drawn: {', '.join(gone)}. Leave out only what the picture or the size asks for\n  " if gone else "") + "; ".join(f"{side} eye: lash {q['lid']:.1f}d from the lid (left end {q['ends'][0]:+.0f}, right end {q['ends'][1]:+.0f}, + = too low), iris floor {q['floor']:+.0f}d, iris middle {q['side']:+.0f}d"
                          for side, q in zip(("left", "right"), eye_measures(font, state)) if q) + "".join(f"\n  {n}" for n in lash_words(font, state) if not n.startswith("[EYE GLYPH]"))
     if part != "jaw" or not state.get("eyes"):
         return ""
@@ -5298,6 +5263,10 @@ def cmd_review(args):
     why, sha = part_open(state, args.part), part_sha(state, args.part)
     if args.part in state.get("skipped", {}) or why not in ("", "sent back by the reviewer"):
         raise SystemExit(f"{REFUSED}`{args.part}` cannot be reviewed: {why or 'it was skipped'}")
+    looks = len(state.get("reviews", {}).get(args.part, []))
+    if looks >= (2 if args.part in steps()["seen_first"] else 1) and not args.again:
+        raise SystemExit(f"{REFUSED}`{args.part}` was already looked at {'once' if looks == 1 else f'{looks} times'}. Another round seldom changes the picture: correct what was found, `done`, and hand it over with the weak places named; "
+                         "how it reads is the user's to judge. When the user asks for one more look: --again 'what they asked'")
     ask = [r for r in me["rules"] if r["kept"] == "answer"]
     if not args.verdict or state.get("review_looked", {}).get(args.part) != sha:
         out = part_sheet(f_hk, f_msp, state, args.part, args.file)
@@ -5316,7 +5285,7 @@ def cmd_review(args):
     if set(seen) != {r["id"] for r in ask}:
         raise SystemExit(f"{REFUSED}no verdict for {', '.join(r['id'] for r in ask if r['id'] not in seen)}")
     got = {m[1]: {"ok": m[2] == "ok", "row": seen[m[1]]["row"], "shape": seen[m[1]]["shape"], "note": seen[m[1]]["how"]} for m in verdicts}
-    state.setdefault("reviews", {}).setdefault(args.part, []).append({"sha": sha, "by": args.by, "verdicts": got})
+    state.setdefault("reviews", {}).setdefault(args.part, []).append({"sha": sha, "by": args.by, "verdicts": got, **({"again": args.again} if args.again else {})})
     save_state(args.file, state)
     print(f"`{args.part}`: " + ", ".join(f"{i} {'ok' if v['ok'] else 'fix'}" for i, v in got.items()))
 
@@ -5327,7 +5296,7 @@ def tone_begun(state: dict) -> bool:
 
 def check_report(font, state: dict) -> tuple[str, list[str]]:
     """The check list that travels with the AA, in Korean for the user, and what keeps it from being complete."""
-    out, open_ = [], []
+    out, open_, later = [], [], []
     begun = [p for p in steps()["parts"] if p != "tone" or tone_begun(state)]
     for p in begun:
         me = steps()["parts"][p]
@@ -5361,17 +5330,19 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
                 line = f"R{form['row']:02d} {form['shape']}" + (f" (목록에 없는 모양: {form['why']})" if form["why"] else "") + (f" · 고른 까닭: {form['chosen']}" if form.get("chosen") else "")
             else:
                 a, v = done["answers"][i], seen.get("verdicts", {}).get(i)
-                line = f"R{a['row']:02d} {a['shape']} · {a['how']} · " + ("검수 전" if not v else f"검수 {'통과' if v['ok'] else '고칠 것'}: {v['note']}")
+                line = f"R{a['row']:02d} {a['shape']} · {a['how']} · " + (("검수 뒤에 고침" if looked_at(state, p) else "검수 전") if not v else f"검수 {'통과' if v['ok'] else '고칠 것'}: {v['note']}")
             out.append(f"- {i} {r['say']}\n  - {line}")
             if i == "H11" and (seen_lines := done.get("lines")):
                 out += [f"  - 원본 선과 방향이 다른 획 {seen_lines['all']}곳" + (f", 많이 다른 {len(seen_lines['kept'])}곳만 물음" if seen_lines["all"] > len(seen_lines["kept"]) else "")
                         if seen_lines["measured"] else "  - 원본 선화가 없어 획의 방향을 견주지 못함"]
                 out += [f"    - R{q['row']:02d} {q['ch']} · 원본: {q['line']} · 남긴 까닭: {q['why']}" for q in seen_lines["kept"]]
-        if not seen:
+        if not looked_at(state, p):
             open_.append(f"{name}: 그리지 않은 사람의 검수가 없음")
+        elif not seen:
+            later.append(name)
         for old in state.get("reviews", {}).get(p, []):
             if old is not seen:
-                out += [f"- 앞선 검수({old['by']})에서 고치라고 한 것: {i} {v['note']}" + (" → 다시 그린 뒤 검수 통과" if seen and seen["verdicts"].get(i, {}).get("ok") else " → 아직 다시 검수받지 않음")
+                out += [f"- 앞선 검수({old['by']})에서 고치라고 한 것: {i} {v['note']}" + (" → 다시 그린 뒤 검수 통과" if seen and seen["verdicts"].get(i, {}).get("ok") else " → 그 뒤에 고쳤고 다시 보지 않음" if looked_at(state, p) else " → 아직 다시 검수받지 않음")
                         for i, v in old["verdicts"].items() if not v["ok"]]
         if seen:
             out.append(f"- 검수한 이: {seen['by']}")
@@ -5406,9 +5377,7 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
         out.append(f"\n- 두 눈이 그림 폭의 {share:.0%}: 다이어리보다 그림이 커서 휑해 보일 수 있음")
     if state.get("approved"):
         out.append(f"\n- 선화 승인을 받고 명암을 시작함: {state['approved']}")
-    told, untold = things_report(state)
-    out += told
-    open_ += [untold] if untold else []
+    out += things_report(state)
     for p, e in state.get("early", {}).items():
         out.append(f"\n- 순서를 앞당김: {p}를 {e['before']}보다 먼저 그림. {e['why']}")
     drawn = [part_text(font, {r: sorted((x, t) for x, t, _ in items)})[r] for r, items in state.get("owner", {}).items() if items]
@@ -5429,6 +5398,8 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
         out.append("\n- 그리지 않은 부위: 귀. 원본에 있는데 빠뜨린 것이 아닌지 보세요")
     out.append(f"\n이 표는 {names}만 봅니다. 규칙과 검수를 지켰다는 뜻이지 그림이 예쁘다는 뜻이 아닙니다. 1배 그림을 직접 보세요.")
     head = f"# 확인표: 통과 ({names}만)" if not open_ else "# 확인표: 미완성\n" + "\n".join(f"- {o}" for o in open_)
+    if later:
+        head += f"\n\n검수 뒤에 고친 부위: {', '.join(later)}. 고친 모습은 그린 쪽만 보았으니 먼저 보세요."
     return head + "\n" + "\n".join(out) + "\n", open_
 
 
@@ -5447,12 +5418,11 @@ def cmd_steps(args):
         if p == "tone" and not tone_begun(state):
             continue
         why, later = part_open(state, p), [q for q, need in steps()["needs"].items() if p in need]
-        note = f"skipped, {state['skipped'][p]}" if p in state.get("skipped", {}) else why or ("finished and reviewed" if last_review(state, p) else "finished, NOT REVIEWED")
+        note = f"skipped, {state['skipped'][p]}" if p in state.get("skipped", {}) else why or ("finished and reviewed" if last_review(state, p) else "finished, corrected after its review (one look is enough)" if looked_at(state, p) else "finished, NOT REVIEWED")
         print(f"{p}: {note}" + (f" | keeps back {', '.join(later)}" if why and later else ""))
-        todo = todo or ("" if p in state.get("skipped", {}) or (not why and last_review(state, p)) else p)
+        todo = todo or ("" if p in state.get("skipped", {}) or (not why and looked_at(state, p)) else p)
     if state.get("image"):
-        print("thing sheet: " + ("written" + ("" if state.get("things_seen", {}).get("verdicts") and state["things_seen"]["sha"] == drawn_sha(state) else ", NOT LOOKED AT by a stranger (`things --blind`, at the end)")
-                                if state.get("things") else "not written (`things`; best before the hair; keeps back body, ornament)"))
+        print("thing sheet: " + ("written" if state.get("things") else "not written (`things`; best before the hair; keeps back body, ornament)"))
     if state.get("image") and state.get("row_items"):
         print("lines left out: `left` " + ("was looked at" + ("" if state["left_shown"]["sha"] == drawn_sha(state) else " before the last change") if state.get("left_shown") else "NOT LOOKED AT; `done hair` and the check list ask for it"))
     drawn, blank = other_parts(state)
@@ -6939,7 +6909,7 @@ def cmd_canvas(args):
             if "jaw" in parts:
                 crumbs = [t for t in fresh if CHIN_CRUMBS.search(t) and t not in [o for _, o in old_norm]]
                 if crumbs:
-                    raise SystemExit(f"REFUSED, nothing saved: R{r_int:02d} {crumbs}: dots and underscores under the chin make it lumpy (SKILL.md 2.2)")
+                    raise SystemExit(f"REFUSED, nothing saved: R{r_int:02d} {crumbs}: dots and underscores under the chin make it lumpy")
             # Validate every token upfront!
             for x, tok in new_norm:
                 if not is_cp932_and_crossfont_safe(f_hk, f_msp, tok):
@@ -7722,12 +7692,13 @@ def main():
     p_rul.add_argument("part", choices=(*PARTS, "line", "things"), help="`line`: what all lines share, read once before the first of " + ", ".join(LINE_PARTS))
     p_rul.add_argument("--file", default="", help="Canvas the part will be drawn on")
     p_rul.add_argument("--marks", default="", help="Second call: the read marks that stood inside the printed text, 'tulan bemor ...'; opens the part")
+    p_rul.add_argument("--full", action="store_true", help="Print everything, also what was read with another part of this canvas (after a summary)")
     p_rul.add_argument("--sheet", default="", help="PNG of the diary pieces to choose from")
     p_rul.set_defaults(func=cmd_rules)
 
     stepped = list(steps()["parts"])
     for name, func, text in (("steps", cmd_steps, "Which part comes next and what is still open"), ("report", cmd_report, "The check list that goes with the finished AA"),
-                             ("pick", cmd_pick, "Choose the forms of a part before drawing it, each with the reason: 'chin=4=>why this and not the others'"),
+                             ("pick", cmd_pick, "Choose the forms of a part before drawing it, each with what the source line does there: 'chin=4=>...'"),
                              ("skip", cmd_skip, "The picture has no such part (cropped, covered); needs a reason"),
                              ("done", cmd_done, "Close a part: first call draws a sheet and asks, second call takes the answers"),
                              ("review", cmd_review, "Verdict of someone who did not draw the part")):
@@ -7735,19 +7706,20 @@ def main():
         if name not in ("steps", "report"):
             p_stp.add_argument("part", choices=[p for p in stepped if name != "pick" or p == "tone" or steps()["parts"][p]["slots"]])
         if name == "pick":
-            p_stp.add_argument("choice", nargs="+", help="'slot=number=>why this and not the others', 'slot=none=>reason' or 'slot=shape=>reason'")
+            p_stp.add_argument("choice", nargs="+", help="'slot=number=>what the source line does there', 'slot=none=>reason' or 'slot=shape=>reason'")
         p_stp.add_argument("--file", required=True, help="Canvas .json")
         if name == "skip":
             p_stp.add_argument("--why", required=True)
             p_stp.add_argument("--at", default="", help="Bust, hands, hair: where it would be, 'r0..r1:x0..x1'; the first call shows the source lines there")
         if name == "done":
-            p_stp.add_argument("--answer", action="append", default=[], help="'J8=R17 ＞　 __ 　＜ => what you see'")
+            p_stp.add_argument("--answer", action="append", default=[], help="'J9=R17 ＞　 __ 　＜ => what you see'")
             p_stp.add_argument("--line", action="append", default=[], help="Hair, for each numbered place: '2=<which source line, and where it goes> => <why the stroke stays>'")
             p_stp.add_argument("--from", dest="from_file", help="The same, one per line in a UTF-8 text file: use it when a shape holds a quote or a backtick")
         if name == "review":
             p_stp.add_argument("--by", required=True, help="Who looked: 'aa-reviewer', 'another chat', a person")
-            p_stp.add_argument("--verdict", action="append", default=[], help="'J8=ok R17 <shape> => what you see' or 'J8=fix R17 <shape> => what to change'; without it, draws the picture and asks")
+            p_stp.add_argument("--verdict", action="append", default=[], help="'J9=ok R17 <shape> => what you see' or 'J9=fix R17 <shape> => what to change'; without it, draws the picture and asks")
             p_stp.add_argument("--from", dest="from_file", help="The same, one per line in a UTF-8 text file: use it when a shape holds a quote or a backtick")
+            p_stp.add_argument("--again", default="", help="One more look at a part that had its look, only when the user asks for it: what they asked")
         if name == "report":
             p_stp.add_argument("--out", default="")
         p_stp.set_defaults(func=func)
@@ -7758,13 +7730,9 @@ def main():
     p_lft.add_argument("--leave", action="append", default=[], help="'3=>why' for a number of the last list, or '0..20:500..620=>background, not drawn' for a whole place")
     p_lft.set_defaults(func=cmd_left)
 
-    p_thg = sub.add_parser("things", help="The three to six things the lines have to tell apart: asks, stores the sheet, and later lets a stranger say what the drawing reads as")
+    p_thg = sub.add_parser("things", help="The three to six things the lines have to tell apart: asks, then stores the sheet")
     p_thg.add_argument("--file", required=True, help="Canvas .json")
     p_thg.add_argument("--set", default="", help="JSON file with the filled sheet")
-    p_thg.add_argument("--blind", action="store_true", help="Draw the AA with numbers and no names, for someone who has not seen source or sheet")
-    p_thg.add_argument("--by", default="", help="Who looks (with --blind)")
-    p_thg.add_argument("--seen", action="append", default=[], help="'1=what it reads as', once per number")
-    p_thg.add_argument("--verdict", action="append", default=[], help="'<name>=ok => why' or '<name>=fix => what is missing', once per thing, after --seen")
     p_thg.set_defaults(func=cmd_things)
 
     p_gap = sub.add_parser("gaps", help="List every space between the lines with its width and the colour of the source there: the points for `fill --at`")
