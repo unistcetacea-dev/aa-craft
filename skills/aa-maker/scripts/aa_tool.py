@@ -3173,6 +3173,7 @@ def assemble_canvas_rows(f_hk, f_msp, state: dict) -> tuple[list[str], list[str]
     clean_map = state.get("clean_zones", {})
     pin_map = state.get("locked_pins", {})
     soft = state.get("soft_dots", False)  # canvases from before 2026-12-22 keep their `.`
+    toned = not state.get("pure_lineart_stage", True)
 
     lines = []
     shift_warnings = []
@@ -3215,6 +3216,7 @@ def assemble_canvas_rows(f_hk, f_msp, state: dict) -> tuple[list[str], list[str]
             for idx, (raw_tx, orig_tok) in enumerate(items):
                 tx = int(round(raw_tx))
                 is_left = (idx == 0)
+                gives_way = toned and any(re.fullmatch(r"[.:;'iｉﾆニ二 　]+", t) for _, t in items[max(0, idx - 1):idx + 1])
                 ndp = {}
 
                 for (prev_x, prev_tok), (cost_so_far, s_so_far, sh_so_far) in dp.items():
@@ -3284,7 +3286,9 @@ def assemble_canvas_rows(f_hk, f_msp, state: dict) -> tuple[list[str], list[str]
                             prev_best = ndp.get(nkey)
                             if prev_best is None or ncost < prev_best[0]:
                                 nshifts = sh_so_far
-                                if tx < prev_x:
+                                if tx < prev_x and gives_way and prev_x - tx == 1 and not pinned[idx]:  # `fill` let this stroke give way by one dot, and said so
+                                    pass
+                                elif tx < prev_x:
                                     nshifts = sh_so_far + [
                                         f"R{r:02d}: OVERLAP at {v_tok!r} target={tx} < cur_x={prev_x} ({tx - prev_x:+d}d)!"
                                     ]
@@ -3394,11 +3398,12 @@ def rules_problem(state: dict, part: str) -> str:
 
 def rules_shut(state: dict, part: str, file: str) -> str:
     """Why this part may not be drawn yet and what to run; the chapter that all lines share comes before the part."""
-    for p in (("line",) if part in LINE_PARTS else ()) + (part,):
-        why = rules_problem(state, p)
-        if why:
-            return f"{'' if p == part else 'how lines are drawn (`rules line`, once for all these parts) comes first: '}{why}.\n  Run: aa_tool.py rules {p} --file {file}"
-    return ""
+    shut = [(p, why) for p in (("line",) if part in LINE_PARTS else ()) + (part,) if (why := rules_problem(state, p))]
+    if not shut:
+        return ""
+    p, why = shut[0]
+    return (f"{'' if p == part else 'how lines are drawn (`rules line`, once for all these parts) comes first: '}{why}.\n  Run: aa_tool.py rules {p} --file {file}"
+            + "".join(f"\n  Then `{q}`, {again}: aa_tool.py rules {q} --file {file}" for q, again in shut[1:]))
 
 
 def mark_sha(part: str, mark: str) -> str:
@@ -4420,6 +4425,9 @@ def left_out(f_hk, f_msp, state: dict) -> tuple[list[dict], float]:
     im = Image.new("L", (w, h), 255)
     for r, ln in enumerate(lines):
         ImageDraw.Draw(im).text((0, r * LINE_HEIGHT + 1), ln, fill=0, font=f_hk)
+        for a, b, _, p in pieces_stand(f_hk, state.get("owner", {}).get(str(r), []), ln):
+            if p.partition(":")[0] == "tone":  # a fill beside a source line does not draw it
+                ImageDraw.Draw(im).rectangle((a, r * LINE_HEIGHT, b - 1, (r + 1) * LINE_HEIGHT - 1), fill=255)
     dist = build_2d_distance_map(im, 180)
     marks = [(x + str_width(f_hk, t) / 2, int(r) * LINE_HEIGHT + 9, o.partition(":")[0]) for r, items in state.get("owner", {}).items() for x, t, o in items]
     out, followed, total, of_hair = [], 0, sum(map(len, paths)), hair_judge(f_hk, state)
@@ -4922,6 +4930,71 @@ def token_places(font, items: list, line: str) -> list[tuple[int, int, str]]:
     return out
 
 
+def pieces_stand(font, items: list, line: str) -> list[tuple[int, int, str, str]]:
+    """Where the owned pieces of a row really stand in `line`: from dot, to dot, the piece, its part."""
+    items, out, i = sorted(items, key=lambda o: o[0]), [], 0
+    for a, b, t in token_places(font, [[x, t] for x, t, _ in items], line):
+        while items[i][1] != t:
+            i += 1
+        out.append((a, b, t, items[i][2]))
+        i += 1
+    return out
+
+
+def strokes_slid(font, owner: dict, was: list[str], state: dict, now: list[str], least: int = 2) -> list[tuple[int, str, int, int, str]]:
+    """Strokes that stand in both drawings, `least` dots or more apart: (row, stroke, then, now, part). `owner` and `was` are the drawing before.
+    Measured on the drawn rows: a stroke 1 dot left of its mark before and 1 dot right of it now has moved by 2, though nobody touched it."""
+    out = []
+    for r in sorted(owner, key=int):
+        if int(r) >= min(len(was), len(now)) or was[int(r)] == now[int(r)]:
+            continue
+        a, b = ([(q, o) for q, _, o, p in pieces_stand(font, items.get(r, []), lines[int(r)]) if p.partition(":")[0] != "tone"] for items, lines in ((owner, was), (state.get("owner", {}), now)))
+        own = {(x, t): owner_of({"owner": owner}, int(r), x, t) for x, t, _ in owner[r]}
+        for x, t in a:
+            near = min((y for y, u in b if u.replace("l", "|") == t.replace("l", "|")), key=lambda y: abs(y - x), default=None)
+            if near is not None and least <= abs(near - x) <= 6:
+                out.append((int(r), t, x, near, next((p for (k, u), p in own.items() if u == t and abs(k - x) <= 3), "")))
+    return out
+
+
+def since_then(font, state: dict, lines: list[str], least: int = 2) -> list[tuple[int, str, int, int, str]]:
+    """How far the strokes stand from their place in the drawing the user approved."""
+    return strokes_slid(font, state.get("approved_ink", {}), state["approved_lines"], state, lines, least) if state.get("approved_lines") else []
+
+
+def slid_note(font, hits: list, when: str) -> str:
+    if not hits:
+        return ""
+    zones = ",".join(f"{r}:{max(0, min(min(q[2], q[3]) for q in hits if q[0] == r) - 2)}..{max(max(q[2], q[3]) + str_width(font, q[1]) for q in hits if q[0] == r) + 2}" for r in sorted({q[0] for q in hits}))
+    return (f"[SLID] strokes that stand 2 dots or more beside their place {when}: " + "; ".join(f"R{r:02d} {t} {x} -> {y} ({p})" for r, t, x, y, p in hits[:8]) + (" ..." if len(hits) > 8 else "")
+            + f". What was added to the row pushes them, if you did not move them yourself: give that another dot, or hold them with `canvas lock --zones '{zones}' --from-aa <the text exported before>`")
+
+
+def sunk_lines(font, state: dict) -> list[tuple[int, int, str]]:
+    """Dotted lines that have a dense tone on both sides in five rows or more: (first row, last row, what to say).
+    Diary: of 100 dotted lines between dense tones one goes on that long, of 85 lines of `V/` `/∧` `/,` seven do."""
+    at, out = {}, []
+    dense = lambda t, p: p.partition(":")[0] == "tone" and tone_kind(t) in ("::::", "i:", "ﾆ")
+    for r, items in state.get("owner", {}).items():
+        row = sorted(items, key=lambda o: o[0])
+        for i, (x, t, p) in enumerate(row):
+            if DOTTED.fullmatch(t):
+                a, b = row[i - 1] if i else None, row[i + 1] if i + 1 < len(row) else None
+                at.setdefault(int(r), []).append((x, t, bool(a and b and dense(*a[1:]) and dense(*b[1:]) and x - a[0] - str_width(font, a[1]) <= 8 and b[0] - x - str_width(font, t) <= 8)))
+    for r in sorted(at):
+        for q in at[r]:
+            if any(1 <= q[0] - y <= 12 for y, _, _ in at.get(r - 1, [])):
+                continue
+            run = [q]
+            while (nxt := next((o for o in at.get(r + len(run), []) if 1 <= o[0] - run[-1][0] <= 12), None)):
+                run.append(nxt)
+            if (n := sum(o[2] for o in run)) >= 5:
+                last = r + len(run) - 1
+                out.append((r, last, f"[SUNK] R{r:02d}..R{last:02d}, the dotted line from x={q[0]} to x={run[-1][0]}: it has a dense tone on both sides in {n} rows and goes under there. "
+                                     "The artist takes a solid pair for so long a line: `/∧` or `V/`, its peak on the source line. Compare at 1x"))
+    return out
+
+
 def tone_layers(state: dict) -> dict[int, list[tuple[int, str, str]]]:
     """Per row: where each piece of tone starts, what it is, and the object it belongs to (`tone:hood` -> 'hood')."""
     return {int(r): sorted((x, t, p.partition(":")[2]) for x, t, p in items if p.partition(":")[0] == "tone")
@@ -5048,6 +5121,11 @@ def tone_fill(width: int, tone: str) -> str:
     return ""
 
 
+def clots(text: str) -> bool:
+    """The leftover dots of `.: .:` stand in a lump at the right end (`.: .: .:.:.`), which looks like a stain at real size."""
+    return bool(re.search(r"\.: ", text) and re.search(r"[.:]{4,}", text))
+
+
 def reaches(width: int, tone: str) -> bool:
     """The tone runs from stroke to stroke without a blank on both sides or a clot of leftover dots.
     Diary, `.: .:` between two strokes: 65 of 94 gaps are 11n or 11n+6 dots wide, so the stroke was put where the tone fits."""
@@ -5093,9 +5171,10 @@ def cmd_fill(args):
             if left == 0:
                 odd.append(f"R{r:02d} x={x}: no line on its left, taken from the edge of the picture; right only if the object is cut off there")
             if text and left and not reaches(right - left, tone):  # a neighbour can give way by one dot, but an upright on the right stays in its column, and the face stays put
-                for d in (1, -1):
+                even = [d for d in (1, -1) if reaches(right - left + d, tone)] or [d for d in (-1, 1) if clots(text) and not clots(tone_fill(right - left + d, tone))]
+                for d in even:
                     swap = beside.endswith("|" if d > 0 else "l") and not face[0]
-                    if reaches(right - left + d, tone) and tone_fill(right - left + d, tone) and (swap or not face[1] and beyond[:1] not in ("", *"|lｌ[]")):
+                    if tone_fill(right - left + d, tone) and (swap or not face[1] and beyond[:1] not in ("", *"|lｌ[]")):
                         text, at, gave = tone_fill(right - left + d, tone), left - d if swap else left, 0 if swap else d
                         aside.append(f"R{r:02d} x={right if not swap else left}")
                         break
@@ -5727,6 +5806,8 @@ def cmd_done(args):
         if args.part == "tone" and (lost := since_approval(state).get("gone")):
             print("[LOST] strokes of the approved line-art that are gone: " + "; ".join(f"R{r:02d} {t} x={x} ({p})" for r, x, t, p in lost)
                   + ". A change of tone alone is no edge: does a line still close the thing there? Where the tone took its row, the edge may stand one row further (`￣￣` under a band)")
+        for note in filter(None, [slid_note(f_hk, since_then(f_hk, state, assemble_canvas_rows(f_hk, f_msp, state)[0]), "in the approved line-art"), *(w for _, _, w in sunk_lines(f_hk, state))]) if args.part == "tone" else []:
+            print(note)
         for note in lash_words(f_hk, state) + job_notes(f_hk, state) if args.part == "eyes" else strand_hints(f_hk, state, assemble_canvas_rows(f_hk, f_msp, state)[0]) + boxed_eyes(f_hk, state) if args.part == "hair" else []:
             print(note)
         if args.answer:
@@ -5801,7 +5882,7 @@ def cmd_review(args):
 
 
 def since_approval(state: dict) -> dict:
-    """What became of the strokes the user approved: gone, new, and how far the others moved. Empty while there is no tone."""
+    """What became of the strokes the user approved: gone, new, and how far the marks of the others moved (where they really stand: `since_then`). Empty while there is no tone."""
     then = state.get("approved_ink")
     if not then:
         return {}
@@ -5914,7 +5995,8 @@ def check_report(font, state: dict) -> tuple[str, list[str]]:
             out.append("\n## 승인받은 선화에서 달라진 선")
             for name, key in (("없어진 획", "gone"), ("새로 그은 획", "new")):
                 out.append(f"- {name}: " + (", ".join(f"R{r:02d} {t}" for r, _, t, _ in was[key]) or "없음"))
-            out.append(f"- 자리를 옮긴 획: {len(was['moves'])}개" + (f", 많게는 {max(was['moves'])}도트" if was["moves"] else ""))
+            moved = [abs(y - x) for _, _, x, y, _ in since_then(font, state, assemble_canvas_rows(font, load_fonts()[1], state)[0], 1)] if state.get("approved_lines") else was["moves"]
+            out.append(f"- 자리를 옮긴 획: {len(moved)}개" + (f", 많게는 {max(moved)}도트" if moved else ""))
     out += things_report(state)
     for p, e in state.get("early", {}).items():
         out.append(f"\n- 순서를 앞당김: {p}를 {e['before']}보다 먼저 그림. {e['why']}")
@@ -5972,7 +6054,7 @@ def cmd_steps(args):
     if todo and not part_open(state, todo):
         print(f"Next: review {todo}, by someone who did not draw it")
     elif todo:
-        print("Next: " + ("eyetype -> eyespot -> frame --spot -> eyeparts -> rules eyes -> canvas set --part eyes -> face" if todo == "eyes" else "rules tone -> pick tone -> fill -> canvas set --part tone:<object>" if todo == "tone" else ("rules line -> " if todo in LINE_PARTS and rules_problem(state, "line") else "") + (f"rules {todo} --sheet -> pick {todo}" if steps()["parts"][todo]["slots"] else f"rules {todo}") + f" -> canvas set --part {todo}") + f" -> done {todo} -> review {todo}")
+        print("Next: " + ("eyetype -> eyespot -> frame --spot -> eyeparts -> rules eyes -> canvas set --part eyes -> face" if todo == "eyes" else "rules tone -> pick tone -> fill -> canvas set --part tone:<object>" if todo == "tone" else ("rules line -> " if todo in LINE_PARTS and rules_problem(state, "line") else "") + (f"rules {todo} --sheet -> pick {todo}" if steps()["parts"][todo]["slots"] else f"rules {todo}") + f" -> canvas set --part {todo}") + f" -> done {todo}" + (f" -> review {todo}" if looks_at(todo) else ""))
 
 
 def cmd_report(args):
@@ -7470,7 +7552,9 @@ def cmd_canvas(args):
                 raise SystemExit("--new takes 'cluster=>reason'")
             reasons[shape] = why.strip()
             given_now.add(shape)
-        before_lines, _ = assemble_canvas_rows(f_hk, f_msp, state)
+        before_lines, before_owner = assemble_canvas_rows(f_hk, f_msp, state)[0], json.loads(json.dumps(state.get("owner", {})))
+        if args.approved.strip():
+            state.setdefault("approved_lines", before_lines)
         updated_rows, replaced = [], []
         if state["locked_zones"] and "locked_pins" not in state:
             record_lock_pins(f_hk, state, before_lines)  # canvases locked before pins existed
@@ -7584,6 +7668,10 @@ def cmd_canvas(args):
         for sw in shifts[:20]:
             print(f"  [ALIGN-SHIFT] {sw}")
         print_one_dot(f_hk, lines, changed)
+        slid = strokes_slid(f_hk, before_owner, before_lines, state, lines)
+        for note in filter(None, [slid_note(f_hk, [q for q in slid if any([x, t] in state["row_items"].get(str(q[0]), []) for x, t, _ in before_owner[str(q[0])] if t == q[1] and abs(x - q[2]) <= 2)], "before this save"),
+                                  *(w for a, b, w in sunk_lines(f_hk, state) if any(a <= r <= b for r in changed))]):
+            print("  " + note)
         known = state["new_shapes"]
         for r in changed:  # pieces saved one by one can meet in a join the artist never made
             for c in clusters_of(lines[r]):

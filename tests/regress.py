@@ -1904,6 +1904,66 @@ def test_change():
     return n + more[0], bad + more[1]
 
 
+def test_tone_notices():
+    """톤을 넣다가 드러난 다섯 가지 (2026-12-25): 밀린 획, 톤까지 센 길이, 톤 검수를 부르는 안내, 뭉친 나머지 점, 1도트 겹침의 되풀이. 그리고 톤 사이에 묻힌 긴 점선"""
+    f, g = T.load_fonts()
+    out = [0, []]
+
+    def same(name, got, want):
+        out[0] += 1
+        if got != want:
+            out[1].append(f"{name}: {got!r}")
+
+    def canvas(rows, **more):  # 줄 -> [자리, 글자, 부위]
+        own = {str(r): [list(o) for o in v] for r, v in rows.items()}
+        return {"rows_count": max(map(int, own)) + 1, "owner": own, "row_items": {r: [o[:2] for o in v] for r, v in own.items()}, "clean_zones": {}, "locked_zones": {}, "pure_lineart_stage": True} | more
+
+    draw = lambda st: T.assemble_canvas_rows(f, g, st)[0]
+    # 1. 한 획을 더하자 손대지 않은 두 획이 2도트 밀림 (표시한 자리의 1도트 왼쪽에서 1도트 오른쪽으로)
+    row = [[38, "／", "hair"], [88, "／", "hair"], [115, "/", "hair"]]
+    was, now = canvas({0: row}), canvas({0: [*row, [148, "／", "hair"]]})
+    same("밀린 획", [q[:4] for q in T.strokes_slid(f, was["owner"], draw(was), now, draw(now))], [(0, "／", 87, 89), (0, "/", 114, 116)])
+    same("그대로인 줄", T.strokes_slid(f, was["owner"], draw(was), was, draw(was), 1), [])
+    same("승인한 줄이 없는 옛 캔버스", T.since_then(f, now | {"approved_ink": was["owner"]}, draw(now)), [])
+    same("승인한 그림과 견줌", len(T.since_then(f, now | {"approved_ink": was["owner"], "approved_lines": draw(was)}, draw(now))), 2)
+    # 5. `fill`이 일부러 비키게 한 1도트는 톤 단계에서 말하지 않는다. 2도트, 선끼리, 고정한 획은 말한다
+    for name, rows, more, want in (("톤에 비킨 1도트", [[40, "|", "body"], [44, "::::::", "tone:coat"], [61, "/", "body"]], {"pure_lineart_stage": False}, 0), ("선화 단계", [[40, "|", "body"], [44, "::::::", "tone:coat"], [61, "/", "body"]], {}, 1),
+                                   ("2도트", [[36, "/", "body"], [44, ":::::::", "tone:coat"], [62, "/", "body"]], {"pure_lineart_stage": False}, 1), ("선과 선", [[40, "￣￣", "body"], [71, "/", "body"]], {"pure_lineart_stage": False}, 1),
+                                   ("고정한 획", [[36, "/", "body"], [44, "::::::", "tone:coat"], [61, "/", "jaw"]], {"pure_lineart_stage": False, "locked_pins": {"0": [[36, "/", 36, "/"], [61, "/", 61, "/"]]}}, 1)):
+        same(f"겹침 알림, {name}", len(T.assemble_canvas_rows(f, g, canvas({0: rows}, **more))[1]), want)
+    # 4. 나머지 점이 오른쪽 끝에 뭉치는 폭
+    same("뭉친 끝", [w for w in range(12, 80) if T.clots(T.tone_fill(w, ".: .:"))], [w for w in range(12, 80) if re.search(r"\.: .*[.:]{4,}$", T.tone_fill(w, ".: .:"))])
+    same("뭉친 끝의 보기", [T.clots(T.tone_fill(w, ".: .:")) for w in (36, 37, 44)], [False, True, False])
+    # 6. 촘촘한 톤 사이의 긴 점선
+    band = lambda mark, n, r0=0: {r: [[40 + 6 * r, ":::::", "tone:coat"], [56 + 6 * r, mark, "body"], [56 + 6 * r + T.str_width(f, mark) + 1, ":::::", "tone:coat"]] for r in range(r0, n)}
+    for name, rows, want in (("여섯 줄의 점선", band("‘,", 6), 1), ("네 줄은 작가도 씀", band("‘,", 4), 0), ("진한 획", band("/∧", 6), 0), ("가운데 줄만 옆이 빔", band("‘,", 6) | {2: [[68, "‘,", "body"]]}, 1)):
+        same(name, len(T.sunk_lines(f, canvas(rows))), want)
+    # 7. 읽은 지 오래된 규칙은 한 번에 다 말한다
+    told = T.rules_shut({}, "body", "c.json")
+    same("규칙 둘을 한 번에", ("rules line --file" in told, "rules body --file" in told, T.rules_shut({}, "tone", "c.json").count("Run:")), (True, True, 1))
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        # 2. 톤은 원본의 선을 따라 그린 길이가 아니다
+        art = T.Image.new("RGB", (600, 14 * T.LINE_HEIGHT * 2), "white")
+        T.ImageDraw.Draw(art).line((200, 72, 200, 396), fill="black", width=4)
+        art.save(d / "lineart.png")
+        rows = {str(r): [[60, "|", "body"], [140, "|", "body"]] for r in range(2, 11)}
+        cv, tool, put, expect, more = steps_bench(td, {"lineart": "lineart.png", "skipped": {p: "시험용" for p in ("eyes", "jaw", "mouth", "hair", "ornament", "body", "bust", "hands")},
+                                                       "owner": rows, "row_items": {r: [o[:2] for o in v] for r, v in rows.items()}})
+        T.CANVAS_DIR = d
+        toned = json.loads(cv.read_text(encoding="utf-8"))
+        for r in rows:
+            toned["owner"][r].append([64, ":" * 25, "tone:coat"]), toned["row_items"][r].append([64, ":" * 25])
+        same("톤은 따라 그린 길이가 아님", [round(T.left_out(f, g, st)[1], 2) for st in (json.loads(cv.read_text(encoding="utf-8")), toned)], [0.0, 0.0])
+        # 1, 3. 도구에서: 승인한 줄이 남고, 톤을 다시 손대도 검수를 부르지 않는다
+        tool("rules", "tone"), tool("pick", "tone", "coat=.: .:=>시험용 옅은 천", "face=blank=>시험용 얼굴은 비움")
+        expect("승인받고 톤", put("tone:coat", {"4": [[64, ".: .: .: .: ."]]}, "--approved", "시험용 승인"), True)
+        same("승인한 줄이 남음", json.loads(cv.read_text(encoding="utf-8")).get("approved_lines", [])[:3], draw(canvas({int(r): v for r, v in rows.items()}))[:3])
+        told = tool("steps").stdout
+        same("톤의 다음 할 일", ("-> done tone" in told, "review tone" in told), (True, False))
+    return [out[0] + more[0], out[1] + more[1]]
+
+
 def test_left_out():
     """원본에 있는데 긋지 않은 긴 선을 짚고, 까닭을 받고, 확인표와 `skip`이 그것을 보는가"""
     with tempfile.TemporaryDirectory() as td:
@@ -2639,7 +2699,7 @@ def main():
                 ("규칙 먼저·없는 이음", pool.submit(test_gate)), ("코·입 자리", pool.submit(test_face)), ("도트만 맞추기", pool.submit(test_align)), ("맞춤 점 줄이기", pool.submit(test_tidy)), ("비켜선 획·승인 뒤 달라진 선", pool.submit(test_moved_aside)), ("재서 놓는 코와 입", pool.submit(test_measured_nose)), ("머릿결과 끝단", pool.submit(test_strands)),
                 ("모서리·버릇·크기", pool.submit(test_marks)), ("프릴", pool.submit(test_frill)), ("권하는 모양과 거절", pool.submit(test_told_and_taken)), ("감은 눈", pool.submit(test_shut_eyes)), ("구슬 줄", pool.submit(test_beads)), ("자리 잡기·부위별 그리기", pool.submit(test_place)), ("부위별 규칙표", pool.submit(test_rules_file)),
                 ("건너뛸 수 없는 순서", pool.submit(test_steps)), ("그림 밑의 낱말", pool.submit(test_sheet_words)), ("눈 순서", pool.submit(test_eye_steps)), ("턱은 원본의 선 위에", pool.submit(test_jaw_follows_source)), ("턱 글자의 이음", pool.submit(test_jaw_joins)), ("머리 순서", pool.submit(test_hair_steps)), ("가슴선 순서", pool.submit(test_bust_steps)), ("읽음 표시", pool.submit(test_read_marks)), ("겹치는 대목은 한 번만", pool.submit(test_told_once)), ("손 순서", pool.submit(test_hand_steps)), ("선은 기울기부터", pool.submit(test_slopes)),
-                ("물건 표", pool.submit(test_things)), ("획의 방향 묻기", pool.submit(test_line_places)), ("긋지 않은 선", pool.submit(test_left_out)), ("본 안 그대로 저장", pool.submit(test_change)), ("손수정 알아채기", pool.submit(test_seal)), ("플러그인·훅", pool.submit(test_plugin)), ("안티그래비티 플러그인", pool.submit(test_antigravity)), ("Codex·ChatGPT 플러그인", pool.submit(test_codex)), ("워크플로", pool.submit(test_workflow)), ("공유하는 예시", pool.submit(test_share)), ("세 언어의 설명", pool.submit(test_readmes))]
+                ("물건 표", pool.submit(test_things)), ("획의 방향 묻기", pool.submit(test_line_places)), ("긋지 않은 선", pool.submit(test_left_out)), ("톤 단계의 알림", pool.submit(test_tone_notices)), ("본 안 그대로 저장", pool.submit(test_change)), ("손수정 알아채기", pool.submit(test_seal)), ("플러그인·훅", pool.submit(test_plugin)), ("안티그래비티 플러그인", pool.submit(test_antigravity)), ("Codex·ChatGPT 플러그인", pool.submit(test_codex)), ("워크플로", pool.submit(test_workflow)), ("공유하는 예시", pool.submit(test_share)), ("세 언어의 설명", pool.submit(test_readmes))]
         results = []
         for name, call in [("작가 작품 이음새", lambda: test_works(a.update, pool))] + [(k, j.result) for k, j in jobs]:
             try:
