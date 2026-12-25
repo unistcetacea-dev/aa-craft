@@ -8,17 +8,17 @@
 
 <!-- part: every -->
 - **Even steps, within `1d`**: `|` stands exactly under `|` (`l` and `ｉ` count as `|`). Per row: `√` `-4d`, `‘,` `+6d`, `V/` `+6d`, `/` `-8d`, `‘i,` `+8d`, `` `､ `` `+11d`, `＼` `+17d`, `／` `-18d`. An upright `1d` off is repaired, a slanting stroke at `2d`. Keep one glyph as long as the slope stays, and **never change the glyph for a single row** and back. A slight lean turns once, in two blocks (`/ / / | | |`); standing and leaning in turns makes stairs.
-- Clear `[1DOT]`, `[SLIDE]` (an upright that drifts: set a new block, not one more width dot) and `[STAIRS]` before the next part, or say at hand-over why one stays. Where a part says something else than a line rule, the part wins.
+- Clear `[1DOT]`, `[SLIDE]` (an upright that drifts: set a new block, not one more width dot) and `[STAIRS]` before the next part, or say at hand-over why one stays. Against a line rule the part's own rule wins.
 <!-- /part -->
 <!-- part: all -->
 - **In every part and every row**
-  - **Words**: the *diary* is the artist's `309` finished AAs, a bare number such as `317` is one of them. `1x` is real size, `[NAME]` the message by which the tool points at such a place. Left and right are those of the screen. Offsets run from the start of one mark to the start of the one below. `candidate C27` is an offer, never a duty.
+  - **Words**: the *diary* is the artist's `309` finished AAs, a bare number (`317`) is one of them. `1x` is real size, `[NAME]` a message of the tool. Left and right are the screen's. Offsets run from the start of one mark to the start of the one below. `candidate C27` is an offer, never a duty.
   - **Blanks**: `　` `11d`, one ` ` `5d`, and a width dot `3d` that touches a stroke or opens the row: `:` before an upright (`:|`), `.` before `/` `／` `√`. Never two halfwidth blanks together, none at the start of a row, no dot alone between blanks, no dot on skin.
   - **Not as lines**: backslash, `T` `Y` `y` `ｷ` `ｼ` `ﾜ` `∥`, `た` `や` `キ` `∠` `ⅰ`–`ⅹ` `(:)` (read as text), chains of `ヽ`, lines with gaps inside such as `_　-　￣`.
-  - **Only where nothing else fits (`꼭 필요할 때만`)**: `~''＜_`. `-‐''` stands in none of `309` diary works. `canvas set` refuses both without `--new`.
-  - **No list is a ranking (`목록 순서는 순위가 아니다`)**: look at the source line, then take the shape that draws it; being first or common is no reason.
+  - **Only where nothing else fits (`꼭 필요할 때만`)**: `~''＜_`, and `-‐''`, which the diary never has. `canvas set` refuses both without `--new`.
+  - **No list is a ranking (`목록 순서는 순위가 아니다`)**: take the shape that draws the source line, first on the list or not.
   - **Shapes come from this printout, `parts` or `suggest`**, not from habit. A join the artist never made needs `--new 'cluster=>reason'`; `°` marks one below.
-  - **Patch file**: `{"rows": {"12": [[302, "／"]]}, "clean_zones": {"14": [[330, 390]]}}`: row → pairs of X in dots and string. What this part has in a named row is replaced, other rows stay; `clean_zones` marks skin that must stay free of dots.
+  - **Patch file**: `{"rows": {"12": [[302, "／"]]}, "clean_zones": {"14": [[330, 390]]}}`: row → pairs of X in dots and string. What this part has in a named row is replaced, other rows stay; `clean_zones` keeps skin free of dots.
   - **Shapes with quotes or backticks** are eaten by a shell: put the arguments one per line into a UTF-8 file and give `@file.txt`.
 <!-- /part -->
 <!-- part: eyes, jaw, mouth, hair, ear, body, bust, hands, ornament -->
@@ -38,7 +38,7 @@
 <!-- part: eyes -->
 - **The eyes come first and decide the size (`눈이 크기를 정한다`)**: chin, nose, mouth and hair are fitted to them. When an eye does not fit, go back to size and height first; swapping glyphs in a bad place is no fix. Then another lower row, a somewhat smaller eye, and at last a turn of the picture.
 - **Build order**: row boundary → lower iris → upper lash along the lid → outer corners → lower lash → both eyes at `1x`.
-- **One glyph at a time, no ready strings (`묶음 말고 한 글자씩`)**: `jI斗劣ミ` solved another eye, not this one. `eyeparts` takes both eyes apart and lays single glyphs on each place. Choose by looking: is the lash thick or thin here, is iris or white below it, does the glyph before it leave at the height where this one starts? Write every glyph as its own `[x, glyph]`. `[EYE GLYPH]` names each one that leaves the lid.
+- **One glyph at a time, no ready strings (`묶음 말고 한 글자씩`)**: `jI斗劣ミ` solved another eye, not this one. `eyeparts` lays on each place the few glyphs that fit there (candidate C55; `--all`: every one). Draw the eye once, then try one place at a time, by looking: is the lash thick or thin here, is iris or white below it, does the glyph before it leave at the height where this one starts? Write every glyph as its own `[x, glyph]`. `[EYE GLYPH]` names each one that leaves the lid.
 - **The job of the lash row (`eyetype`)** is **1** the lid alone, **2** lash and dark iris top, **3** lash and white light, or **4** the whole iris. Four uses, none the better one; `劣` or `ぞ` is no default. When the row cuts the eye elsewhere, another job fits: move the picture, or answer again. `[EYE TYPE]` names a glyph that does another job than the one you gave.
 - **The eye reads the top edge first (`맨 윗선이 먼저 보인다`)**: `ぞ芥示`° each lay on the lid and still made a flat roof. Where the lid arches, keep one flat top (`芥` `示` `宍`) at its highest place, pointed tops before it, falling ones after it: `,x劣芥ﾐx､`. `[EYE ROOF]`.
 - **The rows of an eye run on into each other (`줄과 줄이 이어지게`)**: ask of every iris row what stands at its right end. `[EYE LID]`.
@@ -51,7 +51,7 @@
 
   | Part | Row | Diary forms |
   | :--- | :---: | :--- |
-  | Upper lash + upper iris | `N` | `xfぞ㍉` (`43d`), `抖尖ミ` (`43d`), `jI抖尖ミ` (`51d`), `jI斗劣ミ` (`51d`), `jI斗f‐-ミ` (`56d`), `xf劣ミ` (`39d`), `笊抒ミ` (`43d`), `xf笊ぅトﾐ` (`55d`) |
+  | Upper lash + upper iris | `N` | `xf劣ミ` (`39d`), `jI抖尖ミ` (`51d`) and those of the pairs below (`43`–`56d`) |
   | Lower iris | `N+1` | bright `Vり`, `Vrり`, `Vじｿ`, `Vツ`, `ﾋりリ`, `乂うリ`; dark `代;;)ﾉ`, `代;;;)`, `ん;沁` |
   | Outer corner (`눈꼬리`) | `N+1` | left eye `込､` before the iris (`込､Vrり`, `込､ Vツ`); right eye `ﾉ` / `ノ` after it (`Vrり ﾉ`) |
   | Lower lash (`아래 속눈썹`) | `N+2` | `´´`, `｀｀`, `´´´` right under the iris; blush `ﾞ;ﾞ;ﾞ;` may take its place. It does not count as a row of the eye |
@@ -64,7 +64,7 @@
   - sharp, one row apart on a tilted head: `抖rfぞ㍉` / `込､ V;;り` | `抖尖ミ` / `^Vしｿノ`
   - big and round: `xf笊ぅトﾐ` / `込､Vり` | `jI劣笊ぅトﾐ` / `Vしシ`
   - dark iris, 2: `,xi劣示ミｋ` / `込 代;;)ﾉ` | `,xi劣示ミｋ` / `代;;)ﾉ ﾉ`
-- **What line each lash piece draws.** A lash is one line: the horizontal strokes of neighbours join. The lid is the lowest long horizontal stroke of a kanji; strokes above it are lash, below it iris. Heights count from the top of the row (`0`) to the bottom (`17`), at the left end → at the right end; `+` rises to the right.
+- **What line each lash piece draws.** The horizontal strokes of neighbours join into one line. The lid is the lowest long horizontal stroke of a kanji; strokes above it are lash, below it iris. Heights count from the top of the row (`0`) to the bottom (`17`), at the left end → at the right end; `+` rises to the right.
 
   | Line | Pieces | Usual place |
   | :--- | :--- | :--- |
@@ -76,6 +76,8 @@
   | Flat, high | `芥` 2 · `尤` 4 · `⌒` 3 | middle |
   | Falling | `ト` −21° 7→9 · `㍉` −11° 7→9 · `ミ` −20° 11→14 · `ﾐ` −31° 11→14 | right end |
 
+  - **The upper edge joins by outer points (`획만 보지 말고 외곽점과 점까지`, candidate C52)**: dots, heads of uprights and ends of strokes, in `劣` `尖` dot, head, dot. In nearly every kanji they stand at `1`–`3` and join by themselves; `ぞ` 7→1, `斗` 6→1→9, `尖` 4→1→3, `㍉` 1→9 bend the edge. In `笊` they can be the whole lash and the long stroke already iris. Judge a join on the overlay, by all the points the eye follows.
+  - **Small marks at the sides (candidate C53)** go by the height at which the upper edge of the source lash enters→leaves them: left `,` 13→11, `x` 10→6, `i` 7→5, `f` 6→4; right `ミ` 1→5, `ﾐ` 3→7, `i` 5→7, `x` 7→12, `,` 12→14. The next one starts where this one leaves.
   - **Join equal heights**: `jI斗羔尖ミ` is one unbroken low arch, `xfぞ㍉` a higher one. Up then down `抖尖ミ`; rising to the right corner `jI斗fｾﾁｱ`; falling from a raised left corner `灯抒尖ミ`.
   - In `芯` the top bar (`3`) is the lid, `心` the iris; in `芹` the bar at `9` is the lid, all above it thick lash. `ｋ` `k` at the end closes the outer end. Any other string: `aa_tool.py lash <string> --out sheet.png`.
 - **Same lid line: what density and the part below change**
@@ -101,10 +103,11 @@
 ## 3. Face
 
 <!-- part: jaw -->
-- **Read the jaw behind the hair first (`가린 턱선부터 잇기`)**: take the piece of jaw that shows, let it run on upwards behind the hair to beside the eye, as wide as this head is, and give it to `aa_tool.py face --file stage1.json --jaw 'x,row x,row ... | x,row ...'` (left cheek | right cheek, `h` after a hidden point). Look whether that is the jaw of this face, then draw what shows, and at most a mark where it goes under the hair. In `canvas zoom` judge the face on the lower right panel, where the hair stands in grey.
+- **Read the jaw behind the hair first (`가린 턱선부터 잇기`)**: take the piece of jaw that shows, let it run on upwards behind the hair to beside the eye, as wide as this head is, and give it to `aa_tool.py face --file stage1.json --jaw 'x,row x,row ... | x,row ...'` (left cheek | right cheek, `h` after a hidden point). Look whether that is the jaw of this face; draw what shows, at most a mark where it goes under the hair. In `canvas zoom` judge the face on the lower right panel, where the hair stands in grey.
 - **Fit the chin to the finished eyes, by eye (`눈에 맞춰 턱끝 잡기`)**: judge eyes and chin together at `1x` and move the chin by a row or a few dots until the face reads right; when it moves, give the whole jaw line to `face --jaw` again at the new place. First guess: under the middle between the eyes, `0.47–0.62x` the outer eye span below the lower eye row (`4–5` rows at `~150d`). No number is fixed.
 - **The cheek lies flatter in every row (`볼은 줄마다 더 눕는다`)**: `|` `∧` `/` → `込､ … ｲ` → `＼)>｡　 _／`, `)>｡ … イ` or `＞ ＜` → tip. `＼＼＞` is fine where it joins; both cheeks straight are a diamond. "Straight strokes between bend points" is for hair and cloth.
-- **Where jaw marks meet (`턱 글자 이음 자리`)**, start of the lower mark minus start of the upper, `±3d`. Left: `∧` → `＼` `+15`, `込､` `+6`; `込､` → `＼` `+24`, `＞` `+25`; `＼` → `)>｡` `+17`, `＞` `+18`; `)>｡` → `)>｡` `+22`, `＞` `+25`. Right: `/` → `ｲ` `-9`, `イ` `-14`, `／` `-17`; `ｲ` → `イ` `-21`, `／` `-23`, `＜` `-24`; `／` → `イ` `-17`, `く` `-12`, `＜` `-19`; `イ` → `＜` `-27`. `[JOIN]` names a miss and the mark that joins both rows. Change that mark alone and lay all earlier versions beside it at `1x`: fewer messages is no better jaw.
+- **Where jaw marks meet (`턱 글자 이음 자리`)**, start of the lower mark minus start of the upper, `±3d`. Left: `∧` → `＼` `+15`, `込､` `+6`; `込､` → `＼` `+24`, `＞` `+25`; `＼` → `)>｡` `+17`, `＞` `+18`; `)>｡` → `)>｡` `+22`, `＞` `+25`. Right: `/` → `ｲ` `-9`, `イ` `-14`, `／` `-17`; `ｲ` → `イ` `-21`, `／` `-23`, `＜` `-24`; `／` → `イ` `-17`, `く` `-12`, `＜` `-19`; `イ` → `＜` `-27`. `[JOIN]` names a miss and the mark that joins both rows.
+- **One jaw, then one mark at a time (candidate C54)**: `face --jaw` lists row by row the marks that lie on your line. Draw one jaw out of those that join, change single marks, and lay all earlier versions beside it at `1x`: fewer messages is no better jaw.
 - `.ｲ` sets the angle of the jaw and drops a stem into the neck; its dot is the one that may touch the face.
 - **Close the tip in one crisp corner (`턱 끝 닫기`)**, no crumbs under it: `pick jaw`, `chin=`. `＞＜` **is** the chin tip, not the collar. One side of the jaw nearly level (candidate C44): form 8, never `＞＜` a row below.
 - Before choosing open `parts --sheet` (the four nearest diary faces): source, those faces and yours side by side.
@@ -114,15 +117,15 @@
 <!-- /part -->
 <!-- part: mouth -->
 - **Place nose and mouth after the chin, by proportion (`입은 턱 다음에, 비율로`)**: keep the source face's proportion, not its pixel height; if the eyes or the chin moved, the mouth moves too.
-  - **Height**: read four heights in the source (bottom of the iris, nose tip, middle of the mouth, chin tip) and give them once: `aa_tool.py face --file stage1.json --eye-l x0,x1,lower_row --eye-r x0,x1,lower_row --src 424,464,509,588`. It prints both places as row and dots down. Without a source: nose `0.29`, mouth `0.57` of the way from the eyes to the chin. Nose to mouth stays shorter than mouth to chin; a long upper lip is the usual reason a mouth looks lost.
+  - **Measure, never by feel (`코와 입 자리 재기`)**: read both off `grid.png` with the jaw, before any trial sheet: `aa_tool.py face --file stage1.json --nose 167,14.4 --mouth 187,15.4` (x in dots, row with tenths; the drawn line of the nose, not its shade). It prints row, dots down and mark, also without a chin. No canvas: `--src`, four heights. No source: nose `0.29`, mouth `0.57` of the way from the eyes to the chin. Nose to mouth stays shorter than mouth to chin; a long upper lip is the usual reason a mouth looks lost.
   - **Then the mark whose ink stands at that height, not just the row (`글자마다 찍히는 높이`)**: `‘` `’` `'` `｀` `´` stand `2–5` dots below the top of the row, `ー` `‐` `-` at `8–9`, `､` `，` `,` at `13–15`. `､ ,` instead of `‘ ’` is a mouth `11` dots lower.
-  - **Sideways**: on the middle between the two eyes (within `0.04` of the outer eye span), also when the nose points to one side. On a tilted head on the line from there to the chin tip (candidate C42).
+  - **Sideways**: on the middle between the two eyes (within `0.04` of the outer eye span), also when the nose points to one side. On a tilted head on the line from there to the chin tip (candidate C42), or where the source has it.
   - A mouth that straddles two rows is easier to fit. When no place looks right, leave it out.
 - **Nose**: one tiny tick, `,` or `'`, both plain marks (`'` stands high in the row, `,` low). Only `;` is for a nose that stays undecided, which it blurs. The slanting `､` can read as a turned-up nose; a few dots off its place is the smaller fault.
 - **Mouth**: only its two corners, `0.11–0.25` of the eye span apart, blank between them.
   - **A soft smile is `‘　 ’`**: both ends stand high. It settles nothing, so the eye finishes it as a mouth a little open; an undecided mouth is the prettier one. `´　｀` looks sulky (`뾰로통한 입`), `､ ,` sinks and looks calm or sad, `， ，` and `’ ’` are neutral, `＇ ｀` turn down.
   - A line across only from three-row eyes up (`'ー-‐'`). For a face looking up a slanted line such as `` `､_ `` may read better: show both. On a quite large face (candidate C36) give each corner the height it has in the source, and the shadow under the lower lip, where the source shows one, a short `ｰ` a row lower.
-- `[FACE]` speaks up when the mouth is more than `5` or the nose more than `8` dots off, or the mouth closed while one eye is under about `70d` wide. Settle that message: move the mark, or, when the user chose it, `aa_tool.py face --file stage1.json --keep 'why'`.
+- Settle every `[FACE]` message: move the mark, or, when the user chose it, `aa_tool.py face --file stage1.json --keep 'why'`.
 <!-- /part -->
 
 ---
@@ -381,7 +384,7 @@ hairpin 317        hairpin 195          ear and choker 317     two edges of a sl
 - **Tone says which object this is, not how bright it is (`구분 > 명암`)**: an AA has only a few textures and no gradient between them, so its tone tells objects apart. One object keeps one tone from edge to edge, also where the source shines. A stroke or a small ornament is never given up for a fill.
 - **Shading is the exception (`shade`)**: only where a voluptuous body is shown on purpose, a few faint dots along the spine, a shoulder blade or the underside of a curve, as a line weaker than a line. Never on a face.
 - **Only after the user has approved the line-art.** Copy `stage1.json` to `stage2.json` before `rules tone --file stage2.json`, then give the first patch `--part tone:<object> --approved '<what the user said>'`. The words go into the check list, so never write an approval that was not given. Eyes, jaw and mouth are locked from then on.
-- **Order** (`rules tone` → `pick tone` → `gaps` → `fill` → `canvas set --part tone:<object>` → `done tone` → `review tone`):
+- **Order** (`rules tone` → `pick tone` → `gaps` → `fill` → `canvas set --part tone:<object>` → `done tone`):
   1. **List the objects first**, also the ones that stay blank: `pick tone --file stage2.json 'coat=ﾆ=>why' 'hair=i:=>why' 'face=blank=>why'`. **Decide by colour first**: dark hair and dark clothes get a fill, light ones stay blank or take the thinnest dots where they must come apart from a neighbour. Use at least two tone textures where more than one object gets a fill.
 
      | Name for `pick` | For |
@@ -396,8 +399,8 @@ hairpin 317        hairpin 195          ear and choker 317     two edges of a sl
 
      `///`, `-_-_`, `\|=-\|=-` are no tones: they are drawn with the ornament, in the line-art.
   2. **Black on black (`검은 것끼리 겹칠 때`)**: one the `=` family (`ﾆ`), the other `i:`.
-  3. **A line stands between two objects (T2, T3)**, also between two blank ones. A change of tone alone is no border. Beside a dense tone a soft stroke vanishes: take `V/` (over several rows), `＼`, `/`, `/∧`, `|`. The `=` family needs a closed border: never end it with `=` or `=-`, cap top and bottom with `￣￣` / `＿＿`.
-  4. **Find the places**: `aa_tool.py gaps --file stage2.json` lists every space between the lines with its middle `x`, its width and the colour of the source there. Go through it with the picture beside you, object by object, also the folds and strands. Where an object has no line on one side, close its outline first (`body`, `ornament`): only that line, and tell the user, since it was not in the picture they approved.
+  3. **A line stands between two objects (T2, T3)**, also between two blank ones. A change of tone alone is no border. Beside a dense tone a soft stroke vanishes: take `V/` (over several rows), `＼`, `/`, `/∧`, `|`. The `=` family needs a closed border: never end it with `=` or `=-`, cap top and bottom with `￣￣` / `＿＿`. **A dark band one row high** (candidate C50): tone in place of its lower arc, its edge one row down as `￣￣`. `[LOST]` names approved strokes the tone took: close those edges.
+  4. **Find the places**: `aa_tool.py gaps --file stage2.json` lists every space between the lines with its middle `x`, its width and the colour of the source there. Go through it with the picture beside you, object by object, also the folds and strands. Where an object has no line on one side, close its outline first (`body`, `ornament`): only that line.
   5. **The tone reaches the line**: `aa_tool.py fill --file stage2.json --object coat --at '5..9:330,400;10:350' --out patch.json` cuts each stretch to the dot and names every gap that does not come out even. A row left blank tears a hole into the object. A tone may thin out for its last two or three marks (`:::. :`) where cloth fades into light.
 - **Leftover dots (`ｉ → 반각 공백 → 획 1도트`)**; `fill` does this by itself: **1.** change the tone itself (`i` → `ｉ` `+1d`, `ﾆ` → `ニ` `+5d`, one more `:`); **2.** **one halfwidth blank ` ` (`5d`)** at the right end, inside only in loose dot tones; **3.** let the stroke beside it give way by `1d` (or `|` and `l` trade places); **4.** only where that stroke must stay, a blank at both ends.
   - **`i:i:`**: divide the gap by three. `1d` left: one `ｉ`, among the last three marks (`:i:i:ｉ:`). `2d` left: one blank on the right, or two `ｉ` where it must touch. Along a straight edge repeat the same make-up in every row.
