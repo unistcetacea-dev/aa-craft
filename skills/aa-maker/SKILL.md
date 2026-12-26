@@ -42,9 +42,9 @@ When the tool refuses, do what it asks or tell the user. Never edit the canvas `
 
 `rules` prints what holds in every part: blanks, even steps, glyphs that are no lines. Beyond that:
 
-1. **Why some glyphs are out**: old boards show the AA in `MS PGothic`, so only glyphs of the same width there are used; the tool knows the list. For `Y` take `Ｙ` (`10d`) or `Υ` (`16d`). The backslash turns into a Yen sign. No Unicode thin spaces, no circled letters.
+1. **Why some glyphs are out**: old boards show the AA in `MS PGothic`, so only glyphs of the same width there are used; the tool knows the list. For `Y` take `Ｙ` (`10d`) or `Υ` (`16d`). No Unicode thin spaces, no circled letters.
 2. **Width dots**: `　` and ` ` alone cannot make every width, so one `:` or `.` beside a stroke is normal, also in line-art. `:` melts into an upright, `.` hides before `/` `／` `√` and after `＼`; before `＼` `‘i,` `‘,` `￣` it shows as a speck. The tool sets blanks and width dots by itself.
-3. **One-Dot Line (`1도트 라인`)**: steps from row to row differ by `1d` at most; `2d` is the limit, `3d` always a mistake.
+3. **One-Dot Line (`1도트 라인`)**: steps from row to row differ by `1d` at most; `2d` is the limit, `3d` always a mistake. **Align before you show anything**, trials too: a crooked step looks like a wrong shape.
    - **Repair in this order**: move the token; swap `|`↔`l` or `i`↔`ｉ`, one dot each; move its left neighbour; only then a width dot. `canvas spots --file stage1.json --row R --x X` lists the places around one glyph with the dots each needs.
    - **When to spend a dot (`점을 쓰는 기준`)**: on a vertical already at `1d` off, on a diagonal at `2d`. Place a diagonal by its ideal straight line, not by the row above, or small misses add up. `1d` stays where the dot would show: on skin or white hair, before `＼` `‘i,` `‘,` `￣`; `/∧` next to a tone may be off by `1–2d`. The tool lets three `[1DOT]` through; clear them all the same.
    - **Place first, dots second (`자리가 먼저, 맞춤 점은 그다음`)**: apart from that never leave a stroke `1–2d` off to save a dot.
@@ -53,7 +53,7 @@ When the tool refuses, do what it asks or tell the user. Never edit the canvas `
 4. **Left margin**: the blanks at the start of a row cannot make every width below `54d`, and a framed canvas cannot be shifted. So choose `frame --dx` so that the leftmost outline stands at `33d` or more.
 5. **Read before you draw (`그리기 전에 규칙부터`)**: single words, `[read mark 2 of 5: tulan]`, stand scattered through what `rules` prints, the last one at its end. A print that was thrown away, cut off by the shell or filtered lacks some of them and does not count as read. `canvas set --part <part>` refuses the patch when the marks (also those of `rules line`) were not handed in, when the rules changed since, or after two hours. Never search the output for the marks alone. What several parts share is printed once per canvas and later only named; `--full` prints everything again, for you after a summary and for every fresh helper.
 6. **The artist's vocabulary**: `canvas set` refuses a cluster that joins two glyphs the artist never put side by side. Look for the form in `rules`, `parts` or `suggest` first; a shape that is really needed passes with `--new 'cluster=>reason'`, and the user hears about it.
-7. **The canvas carries a seal**: once it was changed outside the tool, every command refuses it. Put the last good copy back, or run `canvas adopt --why 'reason'`, which clears all answers and reviews and names the change in the check list. If the tool is in the way, say so instead of going around it.
+7. **The canvas carries a seal**: once it was changed outside the tool, every command refuses it. Put the last good copy back, or run `canvas adopt --why 'reason'`, which clears all answers and reviews and names the change in the check list.
 
 ---
 
@@ -95,8 +95,8 @@ python "<skill_dir>/scripts/aa_tool.py" parts --eye-l <x0,x1,lower_row> --eye-r 
 - `parts` shows what the artist's own finished faces put at each row beside and below the eyes, and renders the four most similar ones. It only proposes: **never paste a found face**.
 
 ### Step 2: Part By Part On The Canvas
-- **Steps nobody can skip (`건너뛸 수 없는 순서`)**, with the jaw as the example. Only jaw, hair, bustline and hands have forms; for the others leave out `--sheet` and step 2.
-  1. `rules jaw --file stage1.json --sheet forms.png`: read the numbers, **open the sheet** (diary pieces at real size), then hand in the read marks: `rules jaw --file stage1.json --marks '...'`.
+- **Steps nobody can skip (`건너뛸 수 없는 순서`)**, with the jaw as the example. Only jaw, hair, bustline and hands have forms; for the others leave out step 2.
+  1. `rules jaw --file stage1.json`: read the numbers, **open the sheet it names** (diary pieces at real size), then hand in the read marks: `rules jaw --file stage1.json --marks '...'`.
   2. `pick jaw --file stage1.json 'chin=4=>what the source line does there' 'left=1=>...' 'right=2=>...' --seen '<word>'`: choose before drawing, one form for each name. **Every picture a step has you open bears a word; the next call wants it.** Outside the list: `'chin=<shape>=>reason'`; not visible in the picture: `'under=none=>reason'`.
   3. `canvas set --file stage1.json --part jaw --patch-json p.json`: the whole part in one patch (both eyes, both hands, the whole hair). Refused when a chosen form is missing or a numbered rule is broken.
   4. `done jaw`: first a picture and questions, then `--seen '<word>' --answer 'J9=R17 ＞　 __ 　＜ => what you see'`. The shape must stand in that row. Shapes with `'` or a backtick: answers one per line in a UTF-8 file, `--from <file>` (also for `review`).

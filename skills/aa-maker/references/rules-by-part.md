@@ -23,12 +23,13 @@
 <!-- /part -->
 <!-- part: eyes, jaw, mouth, hair, ear, body, bust, hands, ornament -->
 - **The smaller the picture, the more the viewer's eye has to finish it (`작을수록 생략, 클수록 그대로`)**: count the rows of one eye before copying a shape from another picture.
+  - **One row**: an illusion. Lid and iris share one kanji (`한 줄 눈`).
   - **Two rows**: suggest. Mouth as two corners, nose as one tick, gaps where the eye joins the line by itself.
   - **Three rows** (one eye from about `70d` wide): the same, but some shapes may be closed, such as a mouth `'ー-‐'`.
   - **Four rows or more**: draw what is there; leaving things out now reads as missing.
 <!-- /part -->
 <!-- part: eyes, hair, body, ornament -->
-- **One eye of one row or less (`한 줄 눈`, candidate C38)**: a head of `8–9` rows from crown to chin has one kanji per eye for lash and iris (`窃`, `x莎`°, `筏ｯ`°), at `7` rows one or none, below that the shadow of the bangs. Drop inner strands and embroidery first; hair ornament, loose tuft and ribbon stay to the last, they say who it is.
+- **A small head (`작은 머리`, candidate C38)**: at `11`–`14` rows from crown to chin each eye has one row (candidate C56); smaller still, one bare kanji, then only the shadow of the bangs. Drop inner strands and embroidery first; hair ornament, loose tuft and ribbon stay to the last, they say who it is.
 <!-- /part -->
 
 ---
@@ -40,6 +41,12 @@
 - **Build order**: row boundary → lower iris → upper lash along the lid → outer corners → lower lash → both eyes at `1x`.
 - **One glyph at a time, no ready strings (`묶음 말고 한 글자씩`)**: `jI斗劣ミ` solved another eye, not this one. `eyeparts` lays on each place the few glyphs that fit there (candidate C55; `--all`: every one). Draw the eye once, then try one place at a time, by looking: is the lash thick or thin here, is iris or white below it, does the glyph before it leave at the height where this one starts? Write every glyph as its own `[x, glyph]`. `[EYE GLYPH]` names each one that leaves the lid.
 - **The job of the lash row (`eyetype`)** is **1** the lid alone, **2** lash and dark iris top, **3** lash and white light, or **4** the whole iris. Four uses, none the better one; `劣` or `ぞ` is no default. When the row cuts the eye elsewhere, another job fits: move the picture, or answer again. `[EYE TYPE]` names a glyph that does another job than the one you gave.
+- **One-row eyes (`한 줄 눈`, candidate C56)**: strong simplification, and an illusion. Keep from the source the place, the middle and floor of the iris, the width and what the eye says; no stroke has to lie on a source line, and a tall eye becomes flat. Answer `rows=1 job=4`: `eyetype` and `eyeparts` then show the kanji by the form of iris they draw, on your eye.
+  - **One kanji holds the eye**: quite often, not always, its upper part is the lid and its lower part the iris. `芯` closes the floor, `芳` `芍` `笏` come down on the right and turn in, `尤` stands on two legs, `歩` stays pale. Where the kanji has no lid (`沙` `沁`), the row above or the marks before it draw one: `__,,.､v`, `jI才`.
+  - **Mark + kanji + mark**: `弌芯㍉` | `r笏㍉`, `_彡f尤` | `xf笏}ｱ`. One eye is `21`–`64d` wide, mostly near `38d`, with `18`–`38d` between the two. The left eye begins with its long outer lash (`弌` lies flat, `_彡f` droops), the right one lightly (`r` `f` `xf`), and mostly the right one ends in `ﾃ` `ｱ`. `㍉` may end both.
+  - **`´´` in the row below is the lower lash**, under the iris or towards its outer side; under the right eye also `｀｀`. The row above has room for a brow or a crease: `--`, `___`, `''^~￣`.
+  - The two eyes mostly take different kanji, and stand one row apart when the head is tilted.
+  - Nose `1`–`2` rows below the eyes, mouth `2`–`3`, chin tip `3`–`5`.
 - **The eye reads the top edge first (`맨 윗선이 먼저 보인다`)**: `ぞ芥示`° each lay on the lid and still made a flat roof. Where the lid arches, keep one flat top (`芥` `示` `宍`) at its highest place, pointed tops before it, falling ones after it: `,x劣芥ﾐx､`. `[EYE ROOF]`.
 - **The rows of an eye run on into each other (`줄과 줄이 이어지게`)**: ask of every iris row what stands at its right end. `[EYE LID]`.
   - **Still the lid**, because it falls on through this row: end the row with the lid (`ミ` `x` `ヾ`), never with `沁`.
@@ -103,14 +110,15 @@
 ## 3. Face
 
 <!-- part: jaw -->
-- **Read the jaw behind the hair first (`가린 턱선부터 잇기`)**: take the piece of jaw that shows, let it run on upwards behind the hair to beside the eye, as wide as this head is, and give it to `aa_tool.py face --file stage1.json --jaw 'x,row x,row ... | x,row ...'` (left cheek | right cheek, `h` after a hidden point). Look whether that is the jaw of this face; draw what shows, at most a mark where it goes under the hair. In `canvas zoom` judge the face on the lower right panel, where the hair stands in grey.
-- **Fit the chin to the finished eyes, by eye (`눈에 맞춰 턱끝 잡기`)**: judge eyes and chin together at `1x` and move the chin by a row or a few dots until the face reads right; when it moves, give the whole jaw line to `face --jaw` again at the new place. First guess: under the middle between the eyes, `0.47–0.62x` the outer eye span below the lower eye row (`4–5` rows at `~150d`). No number is fixed.
-- **The cheek lies flatter in every row (`볼은 줄마다 더 눕는다`)**: `|` `∧` `/` → `込､ … ｲ` → `＼)>｡　 _／`, `)>｡ … イ` or `＞ ＜` → tip. `＼＼＞` is fine where it joins; both cheeks straight are a diamond. "Straight strokes between bend points" is for hair and cloth.
+- **Read the jaw behind the hair first (`가린 턱선부터 잇기`)**: let the piece of jaw that shows run on behind the hair up to beside the eye, as wide as this head is, and give it to `aa_tool.py face --file stage1.json --jaw 'x,row x,row ... | x,row ...'` (left cheek | right cheek, `h` after a hidden point). Is that the jaw of this face? Draw what shows, at most a mark where it goes under the hair. In `canvas zoom` judge the face on the lower right panel, where the hair stands in grey.
+- **Fit the chin to the finished eyes, by eye (`눈에 맞춰 턱끝 잡기`)**: judge both at `1x` and move the chin by a row or a few dots until the face reads right; then give `face --jaw` the line again. First guess: under the middle between the eyes, `0.47–0.62x` the outer eye span below the lower eye row (`4–5` rows at `~150d`).
+- **The cheek lies flatter in every row (`볼은 줄마다 더 눕는다`)**: `|` `∧` `/` → `込､ … ｲ` → `＼)>｡　 _／`, `)>｡ … イ` or `＞ ＜` → tip. `＼＼＞` is fine where it joins; both cheeks straight are a diamond. Straight strokes between bends are for hair and cloth.
 - **Where jaw marks meet (`턱 글자 이음 자리`)**, start of the lower mark minus start of the upper, `±3d`. Left: `∧` → `＼` `+15`, `込､` `+6`; `込､` → `＼` `+24`, `＞` `+25`; `＼` → `)>｡` `+17`, `＞` `+18`; `)>｡` → `)>｡` `+22`, `＞` `+25`. Right: `/` → `ｲ` `-9`, `イ` `-14`, `／` `-17`; `ｲ` → `イ` `-21`, `／` `-23`, `＜` `-24`; `／` → `イ` `-17`, `く` `-12`, `＜` `-19`; `イ` → `＜` `-27`. `[JOIN]` names a miss and the mark that joins both rows.
-- **One jaw, then one mark at a time (candidate C54)**: `face --jaw` lists row by row the marks that lie on your line. Draw one jaw out of those that join, change single marks, and lay all earlier versions beside it at `1x`: fewer messages is no better jaw.
-- `.ｲ` sets the angle of the jaw and drops a stem into the neck; its dot is the one that may touch the face.
-- **Close the tip in one crisp corner (`턱 끝 닫기`)**, no crumbs under it: `pick jaw`, `chin=`. `＞＜` **is** the chin tip, not the collar. One side of the jaw nearly level (candidate C44): form 8, never `＞＜` a row below.
-- Before choosing open `parts --sheet` (the four nearest diary faces): source, those faces and yours side by side.
+- **One jaw, then one mark at a time (candidate C54)**: `face --jaw` lists row by row the marks that lie on your line. Draw one jaw out of those that join, change single marks, lay all earlier versions beside it at `1x`.
+- **Small face (`작은 얼굴의 턱`, candidate C57)**: `3–5` rows from eye to chin, no row for the turn: one mark per cheek bends in itself, `込､` … `ｲ` or `イ`; bare slashes make a diamond. Starts `55–71d` apart: `＞＜` in the next row. `85–100d` on a turned head: `＞　_／`. Trial sheets too: `face --jaw` first, or no jaw.
+- `.ｲ` sets the angle of the jaw, its stem drops into the neck, its dot may touch the face.
+- **Close the tip in one crisp corner (`턱 끝 닫기`)**, no crumbs: `pick jaw`, `chin=`. `＞＜` **is** the chin tip, not the collar. One side of the jaw nearly level (candidate C44): form 8, never `＞＜` a row below.
+- Before choosing open `parts --sheet`: source, the four nearest diary faces and yours side by side.
 <!-- /part -->
 <!-- part: jaw, mouth -->
 - **No heavy `ノ` in a smiling mouth beside a `ノ` cheek**: it doubles the cheek. **Side face**: nose bridge with `ﾉ` `ノ` `丿` `乂` `〈` (`<` looks masculine), then down to the chin with a single `､` as lip, or `沁` / `心` for the curve of the cheek. For a good jaw in profile the shape may leave the source a little.
@@ -160,6 +168,8 @@
   - **No `＞` `＜` as a hair line (`머릿선에 ＞＜ 금지`)**, nor as the outer corner of a bow, a petal or a sleeve: they belong to the chin. Where the outline juts out to the left, `／` stands right above `＼`, to the right `＼` above `／`, so that the two meet; or turn with `|`, `〈` `〉`, `}` or `八`. Wide curves such as `_､＜⌒` stay.
 - **4. Where one stroke hands over to the next (`이음 자리`)**
   - **Join different strokes where the diary joins them (`획 이음 자리`)**: when a line changes glyph, the next glyph has a usual X offset (tables below). `strand` plans a line through its bend points with those offsets, `strand --curve` as one soft curve; it draws the edge only, so add tips and curves by hand. `[JOIN]` names handovers `2–4d` away: fix it when the two strokes are one line, skip it when they only happen to be near each other.
+  - **Two edges that run together close their tip themselves (`뾰족한 끝`, candidate C59)**, `＼／` or blunter `＼_／` in one row. No lone `V` hangs under `＼` or `／`; it is a step of a steep line, or ends a narrow strip whose sides are `V/` and `/`.
+  - **Width before sides (`폭부터`, candidate C58)**: `　 ` is exactly as wide as one `￣` or `＿`. A box, band or card whose edge is whole `￣` and whose two sides are the same glyph needs no width dot inside.
   - **Halfwidth `ﾉ` joins `／`, not `/` (`ﾉ 다음은 ／`)**: put `／` about `-18d` below a `ﾉ`, or a `ﾉ` `6d` left of the `／` above it. `八` and `/` do join. This is about halfwidth `ﾉ` alone, not `ノ`.
 - **5. Its length and weight (`길이와 진하기`)**
   - **Let long lines run (`긴 선은 길게`)**: pick the few lines that carry the mass (hair below the shoulders, sleeves, forearms; hair around the face is divided instead) and run them straight and parallel over `6–11` rows; do not bend every third row. `check` counts strokes over `4+` rows. Pack lines on the dark or shadowed side, leave the bright side almost blank, and stagger where lines start and stop. At the edge of the source picture just stop them.
@@ -191,7 +201,7 @@
 - `_､ ''｀` `_､＜⌒` `､丶｀` and `⌒＞` `⌒〕iト` `)>｡` bulge upwards, so they never close a bottom; `_ -=ﾆ￣` and `￣ﾆ=- _` are straight and swell in the middle: ribbons, limbs, hems.
 - **`20–36d` a row to the right** has no group that goes on for long: draw two blocks, `＼` rows where the line is steep, one stretch of `｀`～､、` / `￣ﾆ=- _` / `￣-_` where it is shallow.
 - Seldom, only when nothing else of that slope fits: `__ア` `.ｨi「⌒` `_ -ﾆ￣` `⌒)ｈ､`.
-- **Not a line when repeated**: `_／`, `／￣`, `￣￣-_`, `￣-＿`, `￣＼`.
+- **Not a line when repeated**: `_／`, `／￣`, `￣￣-_`, `￣-＿`, `￣＼`. Not even once: `￣─＿`, a long line led through the head, middle and foot of one row (candidate C59). Nearly level, it is one glyph from end to end, and its change of height goes behind something in front of it.
 
 ### Where The Next Stroke Goes (`이음 자리 표`)
 X of the lower glyph minus X of the upper one:
@@ -208,6 +218,16 @@ X of the lower glyph minus X of the upper one:
 | `＼` | `\|` `+15`, `` `､ `` `+15`, `‘,` `+13` |
 | `‘,` | `\|` `+8` |
 | `` `､ `` | `＼` `+13`, `\|` `+10`, `‘,` `+8` |
+
+**A level edge beside a slash (`가로와 사선이 만나는 자리`, candidate C58)**, when the two stand in neighbouring rows: with the slash at `X`, the level edge begins or ends at
+
+| slash | `＿` in the row above | `￣` in the row below |
+|---|---|---|
+| `／` | `X+17` | `X-4` |
+| `＼` | `X-3` | `X+18` |
+| `/` | `X+8` | `X-2` |
+
+Only where the source closes a corner there: on hair, skin and soft cloth many level ends stay open.
 
 Gentle curves: the gap between the two groups on the side the line runs to (running left: from the right end of the lower one to the left end of the upper one), `-` = overlap.
 

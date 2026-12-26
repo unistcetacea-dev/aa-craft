@@ -18,7 +18,7 @@ import re
 import sys
 
 TAIL = 2_000_000  # bytes of the transcript that are read; one turn fits
-EXPORTED = re.compile(r"Check list -> \S.*?: (complete|NOT FINISHED)")
+EXPORTED = re.compile(r"^Check list -> \S.*?: (complete|NOT FINISHED)", re.M)  # the tool prints it as a line of its own; the same words inside a file that was read are no export
 SAID_SO = re.compile(r"미완성|완성(?:이|된 것이|된 게|은) 아|완성되지|안 끝|끝나지|끝내지|아직[^.\n]{0,20}(?:검수|끝|완성|그리지)|남았|남아|검수 전|not (?:yet )?(?:finished|complete|done|reviewed)|unfinished|incomplete|未完成|完成していない|まだ", re.I)
 
 
@@ -37,7 +37,9 @@ def refuse_write(cwd: str, path: str, new: str) -> str:
         old = ""
     if not is_canvas(old) and not is_canvas(new):
         return ""
-    return ("This is an AA canvas: the rules read, the answers and the reviews live in it, so it is only changed through aa_tool.py. "
+    machine = any(re.search(r'"kind":\s*"machine"', text) for text in (old, new))  # with aa-mecha installed too, both hooks see every canvas
+    return ("This is an AA canvas: the rules read, the answers and the reviews live in it, so it is only changed through "
+            f"{'mecha_tool.py of the skill aa-mecha' if machine else 'aa_tool.py of the skill aa-maker'}. "
             "Draw with `canvas set --part <part> --patch-json <patch>`, remove with `canvas clear`, start one with `frame` or `canvas init`. "
             "If the tool refuses something, solve what it says instead of going around it.")
 
