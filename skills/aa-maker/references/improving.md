@@ -1,13 +1,21 @@
-# Growing This Skill From Finished Work
+# When the user asks to improve this skill
 
-Read only when the user asks to improve the skill, together with [rule-ledger.md](rule-ledger.md), which holds every rule with its evidence.
+1. **One rule, one place.** First look whether a sentence already says it and mend that one. Evidence and counts belong into notes beside the skill, not into the rule.
+2. **A check in the tool before a sentence in the text**, where the tool can see it. But no new gate as the answer to a mistake: a note says what is wrong and where, the drawer decides.
+3. **One to three rules at a time.** What rests on one picture or on counting alone is written as "not confirmed" until the user says yes or it holds in other pictures.
+4. **Ask the artist what a part is.** Counts show where characters stand, not what they picture. Look at the works before counting, at the scale at which they were drawn. Never strip `<...>` from a text.
+5. **Compare with a finished work of the same source, part by part**, never copy one into a drawing or into the skill.
+6. `tests/regress.py` before and after; old and new version of a drawing side by side at real size.
 
-1. **Record the picture** in `cases/<date>_<name>/` of the source repository (two folders above this skill's real path; an installed skill folder may be a link, so resolve it first; `tests/` is there too): canvas before/after, patches, and what the user approved or rejected. In a shared repository, leave out the source picture and any line-art taken from it, and write down what the user meant instead of quoting the chat.
-2. **Correct without growing (`글을 늘리지 않고`)**: a rule stands in one place, `rules-by-part.md`, marked with every part it holds for. First look whether an old sentence already says it and mend that one. Evidence, counts and dates go into the ledger, not into the rule. What the tool refuses by itself needs no sentence.
-3. **Change 1–3 rules at a time** and log each in the ledger. A new rule starts as a candidate; it becomes confirmed when the user says so or it holds in other pictures. Rejected ideas stay listed with the reason.
-4. **Put a new rule where the next picture meets it**: a check in the tool first (`resources/steps.json`), the part's passage second. Its ledger entry must say how it is kept (`지키는 법:`).
-5. **Ask the artist what a part is.** Statistics show where glyphs occur, not what they depict. When a finished work from the same source exists, compare with it first, part by part.
-6. **Look before you count**: render a few works of a collection and look at them; the texts are plain, so never strip `<...>` from them. Check at what scale works were drawn before turning a pattern into a number (X08, X09).
-7. **Run `tests/regress.py`** before and after the change, then commit. For a change in drawing style, show old and new results unlabeled with `tests/blind_ab.py` and keep the one the user picks.
-
-Tools from before `frame`, for looking only: `phase` (row splits at several `--dy`), `grid` (trace grid), `trace` (ink vectors per row), all with `--eye-box "<x,y,w,h>" --eye-row 12`. Their coordinates do **not** match a canvas made by `frame`.
+## Tried, and not to be tried again
+- Closeness to the source, share of angles or strokes on their step as a **measure of beauty**. They find faults, they do not rank.
+- Scoring a text by how usual its groups of characters are. Turning a line drawing into AA as a whole.
+- Moving a stroke by the width of its own ink (`＼` +12). Shifting the chin by a formula when the eyes stand uneven.
+- Fingers widened or shortened to suit a stroke; "a finger is 16-29 dots wide".
+- Dotted marks as the only way for a steep line to the right; `‘i,` in a chain for a long soft edge.
+- Three steps of tone, light, middle, dark. Dark in the source = strong line, pale = weak line.
+- Fixed limits for repetition ("no ring of a frill more than four times", "two touching lines never carry the same mark for three rows"): repetition is right where the thing repeats.
+- A braid always as knots of two rows.
+- "Instead take this shape" written behind every ban: the replacements caused the next complaints. A ban says what goes and what stays.
+- Asking a helper whether the finished whole is beautiful or who it is; reviewing the whole again and again.
+- `冗 云 巧 气` in eyes: the artist took them out; no eye of the diary has them.

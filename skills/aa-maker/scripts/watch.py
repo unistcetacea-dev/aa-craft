@@ -1,0 +1,624 @@
+"""Faults that the texts of the skill name, looked for in what was drawn. Notices, never refusals: where the source really has it, it stays.
+
+text(rows)    what can be seen in a finished text alone, whoever wrote it: `make`, `tone`, `table`, `seat`, `tidy`, `check`
+things(put)   what is a fault only in one kind of thing: hair, bust, hand, ribbon and sleeve, frill, nose, mouth, eyes. The kind is read off the NAME of a line or piece
+"""
+import json
+import re
+from functools import lru_cache
+
+import engine as E
+import manner as M
+import overlook as O
+
+ROW = E.ROW
+SLOPES = json.loads((E.RES / "diary_slopes.json").read_text(encoding="utf-8"))["groups"]  # group -> [step, step, works, works that repeat it, longest run]
+SLOPES |= {"｀丶､": [27, 30, 36, 18, 3], "_､-''~": [-34, -32, 31, 10, 3], "ﾔ": [3, 3, 39, 27, 9]}
+LEAN = {"|": 0, "l": 0, "√": -3, "/": -8, "／": -17, "‘,": 6, "V/": 6, "/∧": 7, "‘i,": 8, "`､": 11, "｀､": 11, "＼": 17}
+UP = str.maketrans("lｌ", "||")
+
+# what a name says: the first letters, or the word behind a `:`
+KINDS = {"hair": r"hair|bang|fringe|lock|strand|crown|tail|braid|curl|ahoge|tuft|parting", "bust": r"bust|breast|chest|boob", "hand": r"hand|finger|fing|thumb|palm|fist",
+         "band": r"rib(?!cage)|bow(?!l)|sleeve|cuff|collar|lapel", "frill": r"frill|lace|ruffle|hem", "nose": r"nose", "mouth": r"mou|lip", "eye": r"eye"}
+
+
+OTHER = r"face|jaw|chin|cheek|neck|shoulder|arm|leg|knee|thigh|foot|feet|skirt|dress|body|ear|horn|hat|cap|crystal|tone|ornament|pin|belt|waist|coat|shirt|cloth|fold|eye|brow"
+KOREAN = {"hair": "머리(?!띠)|앞머리|가닥|땋은|정수리", "bust": "가슴", "hand": "손|손가락", "band": "리본|소매|옷깃", "frill": "프릴|레이스", "nose": "코", "mouth": "입"}
+UNDER = {}  # name of a piece in small letters -> the thing the comment above it names
+
+
+def headed(line):
+    """the one thing a comment line of a plan names (`# ---- side locks left`, `# left hand`), None when it names two things or none"""
+    words = re.findall(r"[a-z]+", line.lower())
+    found = {k for k, p in KINDS.items() for w in words if re.match(p, w)} | {k for k, p in KOREAN.items() if re.search(p, line)}
+    return found.pop() if len(found) == 1 and not any(re.match(OTHER, w) and not any(re.match(p, w) for p in KINDS.values()) for w in words) else None
+
+
+def kind(name):
+    for part in [name, *re.split(r"[:_.]", name)[1:]]:
+        for k, p in KINDS.items():
+            if re.match(p, part.lower()):
+                return k
+    return UNDER.get(name.lower())
+
+
+def soft(name):
+    """hair, ribbon, bow and sleeve: their corners take no `＞ ＜`"""
+    return kind(name) in ("hair", "band")
+
+
+# --- a text by itself ---------------------------------------------------------------------------------------------
+
+@lru_cache(maxsize=None)
+def glyphs(row):
+    """[(character, x)] without blanks and tone"""
+    out, x = [], 0
+    for ch in row:
+        if ch not in " 　.:;ｉi・":
+            out.append((ch, x))
+        x += E.width(ch)
+    return out
+
+
+@lru_cache(maxsize=None)
+def pens(ch):
+    """where the pen touches the top and the bottom of a glyph: every leg by itself, `八` has two of each"""
+    ys, xs = E.ink(ch)
+    out = []
+    for y in (ys.min(), ys.max()) if len(ys) else ():
+        legs = []
+        for x in sorted(xs[ys == y].tolist()):
+            if legs and x - legs[-1][-1] <= 2:
+                legs[-1].append(x)
+            else:
+                legs.append([x])
+        out.append(tuple(sum(q) / len(q) for q in legs))
+    return tuple(out) or ((), ())
+
+
+GROUP = re.compile(r"[_＿\-－‐￣ｰ=ﾆ／＼/～~､丶｀`'\"´^⌒〕iｉトｯ｡,<＜)>＞≧s]+(?: [_＿\-－‐￣=ﾆ'～､|]+)*")
+MADE_STEP = re.compile(r"[_＿]+ ?[／/]|[／/]￣+|￣{2,}[-‐_＿]+|￣[-‐]＿+|[-‐_＿]+￣{2,}|＼ ?[_＿]+|￣{2,}＼")  # a flat piece glued to a slash or to another flat piece
+
+
+def steps(rows):
+    """[(first row, x, group, rows, dots a row)]: one shallow group row under row at a slope it does not have"""
+    at = [[(E.width(s[:m.start() + m.group().index(g)]), g) for m in GROUP.finditer(s) for g in [m.group().strip(" .,")] if len(g) > 1 and re.search("[_＿￣～⌒丶＜=]", g)] for s in rows]
+    used, out = set(), []
+    for r, row in enumerate(at):
+        for x, g in row:
+            own = SLOPES.get(g)
+            if (r, x) in used or not (own or MADE_STEP.fullmatch(g)):
+                continue
+            wide, q, z, run = E.width(g), r, x, []
+            while q + 1 < len(at):
+                near = [y for y, h in at[q + 1] if h == g and 4 < abs(y - z) <= wide + 12 and (not run or (y - z) * run[-1] > 0 and abs(y - z - run[-1]) <= max(6, wide // 4))]
+                if not near:
+                    break
+                y = min(near, key=lambda y: abs(y - z))
+                run.append(y - z)
+                q, z = q + 1, y
+                used.add((q, z))
+            if len(run) > 1:
+                d = sorted(run)[len(run) // 2]
+                if not own or not min(own[:2]) - 3 <= d <= max(own[:2]) + 3:
+                    out.append((r, x, g, len(run) + 1, d))
+    return out
+
+
+BOXED = re.compile(r"[|｜][_＿]+|[_＿]+[|｜]|￣+[|｜]|[|｜]￣+")
+
+
+def boxes(rows):
+    """[(first row, x, piece, rows, dots a row)]: `|＿` or `￣|` three rows and more, each one further aside: a slope built of steps with right angles"""
+    at = [[(E.width(s[:m.start()]), m.group()) for m in BOXED.finditer(s)] for s in rows]
+    used, out = set(), []
+    for r, row in enumerate(at):
+        for x, t in row:
+            run = [x]
+            while (r + len(run) - 1, run[-1]) not in used and r + len(run) < len(at):
+                near = [y for y, u in at[r + len(run)] if u == t and 4 < abs(y - run[-1]) <= E.width(t) + 9 and (len(run) < 2 or abs(y - 2 * run[-1] + run[-2]) <= 5)]
+                if not near:
+                    break
+                used.add((r + len(run) - 1, run[-1]))
+                run.append(min(near, key=lambda y: abs(y - run[-1])))
+            if len(run) > 2:
+                out.append((r, x, t, len(run), round((run[-1] - run[0]) / (len(run) - 1))))
+    return out
+
+
+def for_slope(d):
+    """groups with this step, the most used first"""
+    if abs(d) < 3:
+        return "`|`"
+    fit = sorted((-v[2], g) for g, v in SLOPES.items() if min(v[:2]) - 1 <= d <= max(v[:2]) + 1 and v[2] >= 8)
+    return " ".join(f"`{g}`" for _, g in fit[:5]) or "none: split the line with one row of another slope"
+
+
+def chains(rows):
+    """lines that run down the rows, whatever they are made of: [[(row, x, mark)]]"""
+    import tidy as D  # tidy imports the counting modules; late, so that this one stays light
+    marks = [D.Row(s).marks() for s in rows]
+    down = D.links(marks)
+    low = {(r + 1, j) for (r, i), j in down.items()}
+    out = []
+    for r, row in enumerate(marks):
+        for i in range(len(row)):
+            if (r, i) not in low:
+                q = [(r, i)]
+                while (j := down.get(q[-1])) is not None:
+                    q.append((q[-1][0] + 1, j))
+                out.append([(a, marks[a][b][0], marks[a][b][3]) for a, b in q])
+    return out
+
+
+def treads(run):
+    """`| / | /`: one line that stands up and leans to the same side twice. (first row, last row, x, blocks)"""
+    blocks = []
+    for r, x, t in run if len(run) >= 8 else ():
+        t = t.translate(UP)
+        if blocks and blocks[-1][0] == t:
+            blocks[-1][3] += 1
+        elif t != "八":  # it only softens a turn
+            blocks.append([t, r, x, 1])
+    for i in range(len(blocks) - 3):
+        four = blocks[i:i + 4]
+        lean = [LEAN.get(b[0]) for b in four]
+        if None in lean or min(lean) < 0 < max(lean) or min(four[1][3], four[2][3]) < 2:
+            continue
+        a, b, c = (q - p for p, q in zip(lean, lean[1:]))
+        if a * b < 0 and b * c < 0:
+            return four[0][1], four[3][1] + four[3][3] - 1, four[0][2], " ".join(f"{t} x{n}" for t, _, _, n in four)
+    return None
+
+
+KNEE = re.compile(r"￣+＼|＼")
+
+
+def knees(rows):
+    """[(first row, x, pieces)] of every line falling right that goes flat and steep twice and more"""
+    at = [[(E.width(s[:m.start()]), m.group()) for m in KNEE.finditer(s)] for s in rows]
+    used, out = set(), []
+    for r, row in enumerate(at):
+        for x, t in row:
+            if (r, x) in used:
+                continue
+            q, end, run = r, x + E.width(t), [t]
+            while q + 1 < len(at):
+                near = [(abs(y - end - 1), y, u) for y, u in at[q + 1] if abs(y - end) <= 8 and (q + 1, y) not in used]
+                if not near:
+                    break
+                _, y, u = min(near)
+                q, end = q + 1, y + E.width(u)
+                used.add((q, y))
+                run.append(u)
+            if sum(len(u) > 1 for u in run) > 1:
+                out.append((r, x, run))
+    return out
+
+
+BESIDE = {("V/", "V/"): (5, 8), ("V/", "|"): (3, 5), ("V/", "＼"): (7, 9), ("V/", "‘,"): (3, 8)}  # `V/` is ONE mark: dots from its V to the mark below
+
+
+def as_group(rows, r, x, a, b):
+    """is this joint right when `V/` is read as the one mark it is?"""
+    if a != "/" or r + 1 >= len(rows):
+        return False
+    v = [z for (c, z), (d, y) in zip(glyphs(rows[r]), glyphs(rows[r])[1:]) if c == "V" and d == "/" and abs(y - x) <= 1]
+    return any(lo <= y - z <= hi for z in v for (up, low), (lo, hi) in BESIDE.items() if low in (b, b + "/", "V/") for y in [E.width(rows[r + 1][:m.start()]) for m in re.finditer(re.escape(low), rows[r + 1])])
+
+
+def wobbles(rows):
+    """[(first row, x, mark, steps)]: an upright, or a run of `V/`, that slides to and fro. Nailed pieces are not put right by `tidy`"""
+    out = []
+    at = [[E.width(s[:m.start()]) for m in re.finditer("V/", s)] for s in rows]
+    used, runs = set(), []
+    for r, xs in enumerate(at):
+        for x in xs:
+            if (r, x) in used:
+                continue
+            q = [(r, x, "V/")]
+            while q[-1][0] + 1 < len(at) and (n := [y for y in at[q[-1][0] + 1] if 2 <= y - q[-1][1] <= 11]):
+                q.append((q[-1][0] + 1, min(n, key=lambda y: abs(y - q[-1][1] - 6)), "V/"))
+                used.add(q[-1][:2])
+            runs.append(q)
+    for run in chains(rows):
+        q = []
+        for r, x, m in [*run, (0, 0, "")]:
+            if m.translate(UP) == "|":
+                q.append((r, x, "|"))
+            else:
+                runs.append(q)
+                q = []
+    for q in runs:
+        s = [b[1] - a[1] for a, b in zip(q, q[1:])]
+        if len(s) > 2 and (max(s) >= 2 and min(s) <= -2 if q[0][2] == "|" else max(s) - min(s) > 2):
+            out.append((q[0][0], q[0][1], q[0][2], s))
+    return out
+
+
+SINGLE = {"|": (0, 1, -1), "/": (-8, -7, -9), "＼": (17, 16, 18), "／": (-17, -18, -16), "√": (-3, -4), "‘,": (6, 7), "V/": (6, 7), "/∧": (7, 8), "｀､": (11, 12)}  # mark -> its steps
+
+
+def sprung(rows):
+    """[(row, x, mark, dots)]: a straight line of one mark whose stroke stands ten dots and more aside in ONE row, or that goes on that far aside from some row on. Nearer than that the joints see it; beyond it they take it for another line"""
+    out = []
+    for m, steps in SINGLE.items():
+        at = [{E.width(s[:k.start()]) for k in re.finditer(re.escape(m), s.translate(UP) if m == "|" else s)} for s in rows]
+        ink = [[(x, x + E.width(c)) for c, x in glyphs(s)] for s in rows]
+        d = steps[0]
+        on = lambda r, x, slack=2: 0 <= r < len(at) and any(abs(y - x) <= slack for y in at[r])
+        for r in range(2, len(rows) - 1):
+            for x in at[r - 1]:
+                if not on(r - 2, x - d) or on(r, x + d, 5):
+                    continue
+                want = x + d
+                far = [y for y in at[r] if 9 < abs(y - want) <= 24 and not on(r - 1, y - d, 4)]
+                if any(a - 5 <= want + E.width(m) / 2 <= b + 5 and a not in far for a, b in ink[r]):  # something else stands in its place: it ends or turns there
+                    continue
+                if not far:
+                    continue
+                y = min(far, key=lambda v: abs(v - want))
+                if on(r + 1, want + d):
+                    out.append((r, y, m, y - want, 1))
+                elif r + 2 < len(rows) and on(r + 1, y + d) and on(r + 2, y + 2 * d, 3) and on(r - 3, x - 2 * d, 3):
+                    out.append((r, y, m, y - want, 9))
+    return sorted(out)
+
+
+def dots_run(rows, least=5):
+    """[(first row, x, mark, rows)] of one dotted mark under itself, five rows and more"""
+    out = []
+    for m, d in (("‘,", (5, 6, 7)), ("｀､", (10, 11, 12, 13)), ("`､", (10, 11, 12, 13)), ("‘i,", (7, 8, 9)), ("ﾟ｡", (7, 8, 9))):
+        at = [{E.width(s[:k.start()]) for k in re.finditer(re.escape(m), s)} for s in rows]
+        for r, xs in enumerate(at):
+            for x in xs:
+                if r and any(x - v in at[r - 1] for v in d):
+                    continue
+                n, y = 1, x
+                while r + n < len(at) and (go := [y + v for v in d if y + v in at[r + n]]):
+                    n, y = n + 1, go[0]
+                if n >= least:
+                    out.append((r, x, m, n))
+    return sorted(out)
+
+
+def no_join(rows):
+    """[(row, x, X of the right mark)]: `ﾉ` that goes on in `/`; a fullwidth `／` belongs there"""
+    out = []
+    for run in chains(rows):
+        for (r, x, a), (_, z, b) in zip(run, run[1:]):
+            if a == "ﾉ" and b == "/" and not re.search("[_＿]ﾉ", rows[r]) and abs(z - x + 8) <= (6 if len(run) > 3 else 4):
+                out.append((r + 1, z, max(0, x - 18)))
+    return out
+
+
+RISE = re.compile(r"_[ 　]?(?:[-=ﾆニ‐ 　○()]|(?<=[-=ﾆニ‐])\()*[-=ﾆニ‐]￣+"), re.compile(r"_[ 　]?[-=ﾆニ‐]")
+FALL = re.compile(r"￣+[-=ﾆニ‐][-=ﾆニ‐ 　]*[_＿]+"), re.compile(r"￣+[-=ﾆニ‐]")
+
+
+def laps(rows):
+    """[(row, piece, x, overlap)]: a band that goes on in the next row with a gap or with too much on each other"""
+    out = []
+    for r in range(1, len(rows)):
+        for left, right, (end, start) in ((r, r - 1, RISE), (r - 1, r, FALL)):
+            begins = [(E.width(rows[right][:m.start()]), m.group()) for m in start.finditer(rows[right])]
+            for m in end.finditer(rows[left]):
+                x = E.width(rows[left][:m.start()])
+                stop = x + E.width(m.group())
+                near = [(stop - y, t, y) for y, t in begins if y > x + 4 and -12 <= stop - y <= 45]
+                if near:
+                    lap, t, y = min(near, key=lambda q: abs(q[0] - 12))
+                    if not 2 <= lap <= 19:
+                        out.append((right, t, y, lap))
+    return out
+
+
+def thrown(rows):
+    """[(row, x, glyph)]: `)` `(` `ノ` on or beside a straight slanted stroke where nothing turns"""
+    out, at = [], [[(c, x) for c, x in glyphs(s) if c in "|lｌ/／＼ノﾉ√八V人乂)({}[]┐┘厂└┌L〈〉"] for s in rows]
+    for r, s in enumerate(rows):
+        x = 0
+        for i, ch in enumerate(s):
+            x += E.width(s[i - 1]) if i else 0
+            if ch not in ")(ノ":
+                continue
+            head, foot = pens(ch)
+            before, after = s[i - 1:i] or " ", s[i + 1:i + 2] or " "
+
+            def meets(other, end, side):
+                near = min(((abs(z + leg - x - end), c) for c, z in (at[other] if 0 <= other < len(at) else ()) for leg in pens(c)[side]), default=(9, ""))
+                return near[1] if near[0] <= 5 else ""
+
+            above = meets(r - 1, head[-1], 1)
+            if ch == "ノ":
+                bad = before not in "_＿" and s[max(0, i - 2):i] != "L/" and (above in ("/", "／", "ノ") or not above and before in "/／|")
+            elif ch == ")":
+                bad = above not in tuple("＼八乂|)(") and before not in "⌒_＿(＼,､>＞つ" and after not in ">＞_⌒(" and (above in ("/", "／", "ノ") or before in "/／")
+            else:
+                bad = above in ("/", "／") and meets(r + 1, foot[0], 0) in ("/", "／")
+            if bad:
+                out.append((r, x, ch))
+    return out
+
+
+FENCE = (("|lｌ", 0, 1, 40), ("/", -8, 2, 80), ("＼", 17, 2, 80), ("／", -18, 2, 80))  # marks, step a row, slack, how far the next one may stand
+
+
+def fence(rows, tall=6):
+    """the largest group of like strokes beside each other that all run six rows and more with nothing happening: [(mark, first row, x, rows)]"""
+    best = []
+    for marks, step, slack, reach in FENCE:
+        at, runs, used = [[x for c, x in glyphs(s) if c in marks] for s in rows], [], set()
+        for r, xs in enumerate(at):
+            for x in xs:
+                q, z = r, x
+                while (q, z) not in used:
+                    used.add((q, z))
+                    low = [y for y in (at[q + 1] if q + 1 < len(at) else ()) if abs(y - z - step) <= slack]
+                    if not low:
+                        break
+                    q, z = q + 1, low[0]
+                if q - r + 1 >= tall:
+                    runs.append((x - step * r, r, q, x))
+        for one in runs:
+            group = [one]
+            for a in group:
+                group += [b for b in runs if b not in group and abs(a[0] - b[0]) <= reach and min(a[2], b[2]) - max(a[1], b[1]) >= 3]
+            if len(group) > len(best):
+                best = [(marks[0], r, x, q - r + 1) for _, r, q, x in sorted(group)]
+    return best
+
+
+SEEN = [(re.compile(r"[~～]''[＜<]_"), "stands in one work of 309: another group has this slope"), (re.compile(r"(?<!'ー)[-‐]‐(?:''|\")"), "stands in none of 309 works"),
+        (re.compile(r"[●◉◎★♥♡■□▲▼◆]"), "a filled sign reads as a sign, not as a form"),
+        (re.compile(r"<=>|<=|=>|<\+=＼|/=\+>"), "an arrow"), (re.compile(r">r<"), "a sign for a bow, not its form"), (re.compile(r"\(:\)"), "reads as a face"),
+        (re.compile(r"_　-　￣|￣　-　_"), "a line with wide gaps falls apart into dust"), (re.compile(r"\{_+[／/]|[＜<]／"), "a blunt end")]
+SCARCE = {7}  # places in SEEN: 11 of 38 toned works have it, so it is said only of a line-art by itself
+
+
+def walking(rows, low=4, high=11, least=3):
+    """[(row, [x, x, ..])]: uprights that walk aside row by row, `|` where `/` belongs. Finished works: 2 in 1834 rows; of slants turned into them 54 of 55 are found"""
+    up = []
+    for s in rows:
+        x, q = 0, []
+        for c in s:
+            q += [x] if c in "|│ｌl" else []
+            x += E.char_width(c)
+        up.append(q)
+    out, used = [], set()
+    for r, q in enumerate(up):
+        for x, way in ((x, way) for x in q for way in (-1, 1)):
+            run = [x]
+            while (r, x, way) not in used and r + len(run) < len(up):
+                k = r + len(run)
+                if any(abs(z - run[-1]) <= 2 for z in up[k]):  # an upright goes on under it
+                    break
+                to = min((z for z in up[k] if low <= way * (z - run[-1]) <= high), key=lambda z: abs(z - run[-1]), default=None)
+                if to is None or any(abs(z - to) <= 2 for z in up[k - 1]):
+                    break
+                run.append(to)
+                used.add((k, to, way))
+            if len(run) >= least:
+                out.append((r, run))
+    return out
+
+
+def tone_holes(rows, least=26, cover=.6):
+    """[(row, x0, x1, tone)]: a blank gap inside a row that has one tone above and below it. Finished works: 5 in 1000 rows"""
+    gaps = [[(x, x + E.width(t), M.tone_name(t)) for x, t, g in M.pieces(s.rstrip()) if g] for s in rows]
+
+    def over(r, a, b):
+        n = {}
+        for x, y, c in gaps[r]:
+            n[c] = n.get(c, 0) + max(0, min(b, y) - max(a, x))
+        c = max((k for k in n if k != "none"), key=n.get, default=None)
+        return (c, n[c] / (b - a)) if c else (None, 0)
+    out = []
+    for r in range(1, len(rows) - 1):
+        for x, y, c in gaps[r]:
+            if c == "none" and x > 0 and y - x >= least:
+                (up, p), (low, q) = over(r - 1, x, y), over(r + 1, x, y)
+                if up and up == low and min(p, q) >= cover:
+                    out.append((r, x, y, up))
+    return out
+
+
+TIP, CORNER = set("八人乂从彡"), set("└┘┐┌〈〉〔〕厂L")
+ENOUGH, NO_END, NO_CORNER = 20, 15, 21  # drawn rows below which nothing is said; rows without a tip and without a corner, rows without a corner. Counted on 374 finished works: 362 stay below both
+REST = set("_＿￣─―-‐=ﾆー~～⌒^､丶｀`´ﾟ")
+
+
+def stops(rows, r0, r1):
+    """[(row, x, mark)]: lines of two rows and more that stop between these rows with nothing under their foot; those whose feet come near each other first: there a lock or a fold ends"""
+    at, out = [glyphs(s) for s in rows], []
+    foot = lambda c, x: x + sum(pens(c)[1]) / max(1, len(pens(c)[1]))
+    for run in chains(rows):
+        r, x, m = run[-1]
+        if len(run) < 2 or not r0 <= r <= r1 or r + 1 >= len(at) or m not in RUN_MARKS:
+            continue
+        f = foot(m, x)
+        if not any(y - 6 <= f <= y + E.width(c) + 6 for q in (r, r + 1) for c, y in at[q] if (q, y) != (r, x) and (q > r or c in REST or c in TIP | CORNER)):
+            out.append((r, x, m, f))
+    near = lambda q: min([abs(q[3] - p[3]) + 9 * abs(q[0] - p[0]) for p in out if p is not q and abs(q[0] - p[0]) < 2] or [999])
+    return [q[:3] for q in sorted(out, key=lambda q: (near(q) > 30, q[0], q[1]))]
+
+
+def unclosed(rows):
+    """(stretches without a tip and without a corner, stretches without a corner) as [(first row, last row)]; None for a picture too small to say.
+    One open end says nothing, finished works have them everywhere (and a `＼` that runs towards a `/` stays open in them as often): a long stretch in which no end at all is closed is what they do not have"""
+    drawn = [r for r, s in enumerate(rows) if len(glyphs(s)) > 2]
+    if len(drawn) < ENOUGH:
+        return None
+
+    def bare(marks, least):
+        out, run = [], []
+        for r in [*drawn, None]:
+            if r is not None and not any(c in marks for c, _ in glyphs(rows[r])):
+                run.append(r)
+                continue
+            if len(run) >= least:
+                out.append((run[0], run[-1]))
+            run = []
+        return out
+    none = bare(TIP | CORNER, NO_END)
+    return none, [q for q in bare(CORNER, NO_CORNER) if not any(a <= q[0] and q[1] <= b for a, b in none)]
+
+
+def ends_said(rows):
+    out = []
+    none, square = unclosed(rows) or ([], [])
+    for a, b in none:
+        at = [spot(*q) for q in stops(rows, a, b)][:8]
+        out.append(f"[ENDS] R{a:02d}-{b:02d}: nothing is closed in all these rows, no tip (`八 人 乂 彡`) and no corner (`└ ┘ ┌ ┐ 〈 〉 〔 〕`)" + (f". Lines that stop there: {', '.join(at)}" if at else "")
+                   + ". Look at the source where a lock, a ribbon, a hem, a strap ends there: each has a form of its own (hair.md 6, closeup.md 3). One it does not have stays out")
+    for a, b in square:
+        out.append(f"[ENDS] R{a:02d}-{b:02d}: tips, but not one corner (`└ ┘ ┌ ┐ 〈 〉 〔 〕`) in all these rows. What is made has them: collar, cuff, belt, strap, clasp, tassel, hem. Which of them does the source show there? (closeup.md 3)")
+    return out
+
+
+def text(rows, bare=False, told=()):
+    """notices on a text. bare = a line-art without tone: then some things count that vanish among tones. told = {(row, x)} of dotted marks that were named already"""
+    out = O.breaks(rows) + ends_said(rows)
+    for r, x, g, n, d in steps(rows)[:6]:
+        own = SLOPES.get(g)
+        out.append(f"[STEPS] R{r:02d}-{r + n - 1:02d} x {x}: `{g}` {n} rows under each other, {d:+d} dots a row; " + (f"its own step is {own[0]:+d} to {own[1]:+d}" if own else "no work repeats this group")
+                   + f": a line like that reads as stairs. Groups with this step: {for_slope(d)} (bare.md 2)")
+    for r, x, t, n, d in boxes(rows)[:4]:
+        out.append(f"[STEPS] R{r:02d}-{r + n - 1:02d} x {x}: `{t}` {n} rows under each other, {d:+d} dots a row: right angles, a staircase. Marks with this step: {for_slope(d)}")
+    for r, run in walking(rows)[:6]:
+        d = round((run[-1] - run[0]) / (len(run) - 1))
+        out.append(f"[STEPS] R{r:02d}-{r + len(run) - 1:02d} x {run[0]}: `|` {len(run)} rows, each {d:+d} dots beside the one above: uprights that walk aside are a staircase. Marks with this step: {for_slope(d)}")
+    for r, x, m, d, n in sprung(rows)[:6]:
+        out.append(f"[SPRUNG] R{r:02d} x {x} `{m}`: " + (f"in this one row the line stands {abs(d)} dots further {'right' if d > 0 else 'left'} than above and below: its place is x {x - d}" if n == 1 else f"from here on the line goes on {abs(d)} dots further {'right' if d > 0 else 'left'} (its place would be x {x - d}). One line: join it; two lines: close the upper one"))
+    for r, x, run in [k for k in [knees(rows)] if len(k) > 1 or any(sum(len(u) > 1 for u in q[2]) > 2 for q in k) for k in k][:4]:
+        out.append(f"[KNEE] R{r:02d}-{r + len(run) - 1:02d} x {x}: {' '.join(run)}: flat and steep by turns. `￣＼` is the ONE place where a flat line turns down (bare.md 2)")
+    for hit in [t for t in map(treads, chains(rows)) if t][:4]:
+        out.append(f"[TREADS] R{hit[0]:02d}-{hit[1]:02d} x {hit[2]}: {hit[3]}: it stands up and leans twice, which reads as stairs. Turn once and stay there: for a lean of 3 to 5 dots `√`, of 5 to 7 `V/` or `‘,`")
+    for r, t, x, lap in laps(rows)[:6]:
+        out.append(f"[LAP] R{r:02d} x {x} `{t}`: the band goes on with {'a gap of ' + str(-lap) if lap < 0 else 'an overlap of ' + str(lap)} dots; it runs on for the eye with 12 (9 to 15)")
+    for r, x, m, s in wobbles(rows)[:6]:
+        out.append(f"[SLIDES] R{r:02d}-{r + len(s):02d} x {x} `{m}` goes {' '.join(f'{v:+d}' for v in s)}: " + ("an upright stays in its column or leans one way" if m == "|" else "`V/` keeps one step, 6 or 7") + ". A nailed piece (`~!`) nobody puts right but you")
+    if bare:
+        for r, x, m, n in dots_run(rows)[:6]:
+            if (r, x) not in told:
+                out.append(f"[DOTTED] R{r:02d}-{r + n - 1:02d} x {x}: `{m}` through {n} rows. Dotted marks are for the bend between two solid ones, or for ONE lonely line on wide white; else solid: {for_slope({'‘,': 6, 'ﾟ｡': 8, '‘i,': 8}.get(m, 11))} (bare.md 2)")
+        for r, x, z in no_join(rows)[:6]:
+            out.append(f"[NO JOIN] R{r:02d} x {x} `/` under `ﾉ`: on white this pair does not run on. `ﾉ` ends the line, or `／` at x {z} goes on (bare.md 3)")
+    row = fence(rows)
+    if len(row) > 3:
+        out.append(f"[FENCE] {len(row)} times `{row[0][0]}` side by side for six rows and more: " + ", ".join(f"R{r:02d} x {x} ({n})" for _, r, x, n in row[:8]) + ": a fence, no strands and no folds. Let each fork, bend or end in a row of its own")
+    bad = thrown(rows)
+    if len(bad) > 2:
+        out.append(f"[CURVE] {', '.join(f'R{r:02d} `{c}` x {x}' for r, x, c in bad[:8])}: a curved mark beside a straight slanted stroke, where no line turns. Draw the slope the source has there")
+    for i, (p, why) in enumerate(SEEN):
+        hits = [f"R{r:02d} x {E.width(s[:m.start()])} `{m.group()}`" for r, s in enumerate(rows) for m in p.finditer(s)] if bare or i not in SCARCE else []
+        if hits:
+            out.append(f"[SHAPE] {', '.join(hits[:5])}: {why}")
+    return out
+
+
+# --- one kind of thing --------------------------------------------------------------------------------------------
+
+RUN_MARKS, FORKS = set("|lｌ/／＼√∧V∨"), set("八人乂叭")
+
+
+def strands(rows, own, last):
+    """(long, loose) of the hair down to row `last`: (first row, x, rows) of lines of eight rows and more without a fork, (row, x, mark) of ends with nothing under or beside them"""
+    at = [glyphs(s) for s in rows[:last + 3]]
+    after, before = {}, {}
+    for r in range(min(last, len(at) - 1)):
+        near = sorted((min(abs(x + a - y - b) for a in pens(c)[1] for b in pens(d)[0]), i, j) for i, (c, x) in enumerate(at[r]) if c in RUN_MARKS | FORKS for j, (d, y) in enumerate(at[r + 1]) if d in RUN_MARKS | FORKS and abs(x - y) < 40)
+        for d, i, j in near:
+            if d <= 5 and (r + 1, j) not in before and (r, i) not in after:
+                after[r, i], before[r + 1, j] = j, i
+    long, loose = [], []
+    for r, row in enumerate(at[:last + 1]):
+        for i, (c, x) in enumerate(row):
+            if c not in RUN_MARKS or not any(a <= x < b for a, b in own.get(r, ())) or (r, i) in before and at[r - 1][before[r, i]][0] in RUN_MARKS:
+                continue
+            q, k, n = r, i, 1
+            while (q, k) in after and at[q + 1][after[q, k]][0] in RUN_MARKS:
+                q, k, n = q + 1, after[q, k], n + 1
+            if n >= 8:
+                long.append((r, x, n))
+            c, x = at[q][k]
+            if n < 2 or q < 3 or q >= last or (q, k) in after:
+                continue
+            foot, step = x + sum(pens(c)[1]) / len(pens(c)[1]), E.PACE.get(c, 0)
+            spans = [[(y, y + E.width(d)) for j, (d, y) in enumerate(at[p]) if (p, j) != (q, k)] if p < len(at) else [] for p in (q, q + 1, q + 2)]
+            if not (any(a <= foot <= b or min(abs(a + 2 - foot), abs(b - 2 - foot)) <= 12 for a, b in spans[0]) or any(a - 6 <= foot + step / 2 <= b + 6 for a, b in spans[1])
+                    or any(a - 12 <= foot + step * 1.5 <= b + 12 for a, b in spans[2])):
+                loose.append((q, x, c))
+    return long, loose
+
+
+def spot(r, x, t):
+    return f"R{r:02d} x {x} `{t}`"
+
+
+def places(put, pattern):
+    return [spot(r, x + E.width(t[:m.start()]), m.group()) for r, x, t in put for m in re.finditer(pattern, t)]
+
+
+def things(named, rows, eyes=None, bare=True):
+    """named = {name: [(row, x, text)]} of everything that stands on the page. eyes = {"left": (x0, x1), "right": .., "row": lowest row}"""
+    of = {k: sorted(q for n, v in named.items() if kind(n) == k for q in v) for k in KINDS}
+    out = []
+    say = lambda head, hits, why: out.append(f"[{head}] {', '.join(hits[:6])}{' and more' if len(hits) > 6 else ''}: {why}") if hits else None
+
+    hair = of["hair"]
+    say("ANGLE", places(hair + of["band"], r"[＞＜≧≦]"), "a corner sign in hair, ribbon or sleeve reads as a sign. The two strokes meet there, or `〉` `〈` `∧` `八` close them (bare.md 4)")
+    if hair and bare:
+        own = {}
+        for r, x, t in hair:
+            own.setdefault(r, []).append((x - 2, x + E.width(t) + 2))
+        long, loose = strands(rows, own, eyes["row"] + 8 if eyes else len(rows) - 1)
+        if len(long) > 5:
+            out.append(f"[UNDIVIDED] {len(long)} lines of the hair run eight rows and more without a fork: {', '.join(f'R{r:02d} x {x} ({n})' for r, x, n in long[:8])}. A head has 0 to 2 such lines: fork them (`八`), or stop them and begin the next one a row earlier, 8 to 16 dots aside")
+        if len(loose) > 3:
+            say("HANG", [spot(*q) for q in loose], "these end with nothing under or beside their foot, like threads hung on the head (a head has 0 to 2). Let it meet a second line in one point, fork it, rest it on a strand, brow or ear, or leave it out")
+    if hair and eyes and "left" in eyes and "right" in eyes:
+        near = [(eyes["left"][0] - 45, eyes["left"][1] + 15), (eyes["right"][0] - 15, eyes["right"][1] + 45)]
+        hits = [spot(r, z, m.group()) for r, x, t in hair if eyes["row"] < r < eyes["row"] + 6 for m in re.finditer(r"[_＿]*彡|乂[_＿]+[ノﾉ]", t) for z in [x + E.width(t[:m.start()])] if any(a <= z <= b for a, b in near)]
+        say("BLUNT", hits, "a brush or a bowl over the cheek; the lock of the source ends in a point there. Left `＼` with `￣￣` in the next row whose right end passes its foot by 0 to 20 dots, right `＿_／`; or `∧`, `八`")
+        walls = [[(gap, spot(r, x, t)) for r, x, t in hair if t in "|l│" and eyes["row"] - 1 <= r <= eyes["row"] for gap in [eyes["left"][0] - x - E.width(t) if side else x - eyes["right"][1]] if -3 <= gap <= 6] for side in (1, 0)]
+        if all(walls) and max(b - a for a, b in (eyes["left"], eyes["right"])) < 70:
+            say("BOX", [min(w)[1] for w in walls], "an upright of the hair close beside each eye: both eyes are shut in as in a frame. End one a row above the lash, or give it 8 dots of white (eyes.md)")
+
+    bust = of["bust"]
+    say("BUST FLOOR", places(bust, r"＼[ 　.]?＿{2,}|＿{3,}|_{6,}"), "a ruler floor under the breast. It hangs and rises: `､丶｀`, `｀~､、`, `_､ ''｀` by their height (body.md 2)")
+    if bust:
+        half = (min(r for r, *_ in bust) + max(r for r, *_ in bust)) / 2
+        say("BUST DOME", places([q for q in bust if q[0] > half], r"､丶｀|_､ ''｀|_､＜⌒"), "these bulge upwards, and stand in the lower half: the underside bulges down (body.md 2)")
+        band = {r for r, x, t in bust if "_ -￣" in t}
+        say("BUST STAIRS", [f"R{r:02d}-{r + 2:02d}" for r in sorted(band) if {r + 1, r + 2} <= band and r - 1 not in band], "`_ -￣` three rows under each other: a ramp, not a round form (body.md 2)")
+        box = [spot(r + 1, y, u) for r, x, t in bust if t in "|l" for q, y, u in bust if q == r + 1 and u[0] in "＼／" and abs(y + (16 if u[0] == "／" else 0) - x) <= 6]
+        say("BUST CORNER", box, "`|` snaps straight into the slope: a box. One row between them takes `‘,`, `V/`, `/` or `八` (body.md 2)")
+        say("BUST CLIFF", [spot(r, x, t) for r, x, t in bust if re.search(r"(?:^|[ 　.])〕I", t)], "`〕I` begins with a wall: `⌒` or `√` in front of it (body.md 2)")
+
+    hand = of["hand"]
+    say("FINGERTIP", places(hand, r"(?<![┌厂])[rf](?=[ 　.:]|$)|ﾔ(?=[ 　.:]|$)"), "a fingertip stays open there: it closes with `⌒`, `ヽ`, `〉` or the next finger's line (closeup.md 2)")
+    say("FINGER LINE", [spot(r, x, t) for r, x, t in hand if re.match(r"[-‐]+''", t) and any(q == r - 1 and y < x + E.width(t) + 8 and y + E.width(u) > x - 8 for q, y, u in hand)], "the line between two fingers is solid from its first glyph (closeup.md 2)")
+    twins = {r for r, x, t in hand for q, y, u in hand if q == r and 8 < y - x <= 44 and t[:2] in ("V/", "V∧") and u[:2] in ("V/", "V∧")}
+    say("FINGER LINE", [f"R{r:02d}-{r + 1:02d}" for r in sorted(twins) if r + 1 in twins], "two rows of `V/` side by side read as a band, not as fingers")
+
+    say("EYE SIGN", places(of["eye"], "[冗云巧气]"), "taken out of the list by the artist, no eye of the diary has it: `eyeparts` names others for that place")
+    say("EYE SIGN", places(of["eye"], "[Y∥]"), "another width on old boards: `Ｙ` or `Υ`, `][` or `｝`")
+    say("NOSE", places(of["nose"], "[､丶ヽ]"), "falling marks can read as a turned-up nose. `,` or `'` by its height; `;` only for a doubtful one (face.md 4)")
+    mouth = of["mouth"]
+    say("MOUTH LINE", places(mouth, r"[､、,，][ 　]*[-‐ｰー_＿]+[ 　]*[､、,，](?=[ 　]|$)"), "two specks and a line between them hang like a frown and shrink the mouth. Only the two marks, each on its corner of the source (face.md 5)")
+    if len(mouth) == 1 and re.fullmatch(r"[-－‐ｰー─_＿]{2,}", mouth[0][2]):
+        say("MOUTH LINE", [spot(*mouth[0])], "one closed line has no corners and no mood. Two corners with white between them, by the height of the source (face.md 5)")
+    return out
+
+
+def unknown(named):
+    """names and headings that say no thing: hair, bust, hand and sleeve under them were never asked"""
+    return [q for q in dict.fromkeys(named) if kind(q) is None]
+
+
+def spoken(named):
+    """which things were looked at under their own rules, and which names say nothing"""
+    n = {k: sum(kind(q) == k for q in named) for k in ("hair", "bust", "hand", "band")}
+    dumb = sum(kind(q) is None for q in named)
+    return "known as things, by name or by the comment above them: " + " | ".join(f"{k} {v or '-'}" for k, v in n.items()) + (f". {dumb} lines and pieces are known as nothing and get no check of their own: write `# hair`, `# bust`, `# left hand`, `# sleeve` above them in the plan, one thing a comment" if dumb else "")

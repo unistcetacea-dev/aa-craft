@@ -2,8 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "aa-craft",
   "displayName": "AA Craft (Shift-JIS / Yaruo ASCII Art)",
-  "version": "0.16.1",
-  "description": "Draws and checks Japanese-style line-art ASCII art (Shift-JIS, 2ch / Yaruo / TunaGround) from a picture. Needs Python 3.9+ and Pillow.",
+  "version": "0.17.0",
+  "description": "Draws and checks Japanese-style line-art ASCII art (Shift-JIS, 2ch / Yaruo / TunaGround) from a picture. Needs Python 3.9+, Pillow and numpy.",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Terazine AA Craft"

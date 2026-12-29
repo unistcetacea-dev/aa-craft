@@ -1,7 +1,7 @@
 {
   "name": "aa-craft",
-  "version": "0.16.1",
-  "description": "Draws and checks East Asian line-art ASCII art (Shift-JIS, 2ch / Yaruo / TunaGround) from a picture, in the HeadKasen font. Needs Python 3.9+ and Pillow.",
+  "version": "0.17.0",
+  "description": "Draws and checks East Asian line-art ASCII art (Shift-JIS, 2ch / Yaruo / TunaGround) from a picture, in the HeadKasen font. Needs Python 3.9+, Pillow and numpy.",
   "author": {
     "name": "Terazine AA Craft"
   },
@@ -10,11 +10,10 @@
   "license": "MIT",
   "keywords": ["ascii-art", "shift-jis", "yaruo", "line-art"],
   "skills": "./skills/",
-  "hooks": "./hooks/codex.json",
   "interface": {
     "displayName": "AA Craft",
     "shortDescription": "그림을 어장·2ch식 선화 AA로",
-    "longDescription": "그림을 보고 참치어장·2ch식 선화 아스키 아트를 그리고 검사합니다. 눈, 턱, 머리 순서로 규칙을 읽고 그리며, 끝나면 확인표를 함께 냅니다. Draws and checks East Asian line-art ASCII art (Shift-JIS) from a picture. Needs Python 3.9+ and Pillow.",
+    "longDescription": "그림을 보고 참치어장·2ch식 선화 아스키 아트를 그리고 검사합니다. 선화를 먼저 그리고, 승인을 받은 뒤에 톤을 넣습니다. Draws and checks East Asian line-art ASCII art (Shift-JIS) from a picture. Needs Python 3.9+, Pillow and numpy.",
     "developerName": "Terazine AA Craft",
     "category": "Design",
     "capabilities": ["Read", "Write"],
