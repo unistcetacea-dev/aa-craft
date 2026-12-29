@@ -2,7 +2,7 @@
 
 [한국어](README.md) · **English** · [日本語](README.ja.md)
 
-An AI skill that looks at a picture and draws it as **line-art ASCII art (AA) in the style of 2ch and TunaGround** (Shift-JIS art, the kind used in Yaruo threads). It is built on the rules and works of Tera, who draws AA, and on finished works of another AA artist who allowed their use. It is a free project: anyone may use it and change it.
+An AI skill that looks at a picture and draws it as **line-art ASCII art (AA) in the style of 2ch and TunaGround** (Shift-JIS art, the kind used in Yaruo threads). It is built on the rules and works of Tera, who draws AA, and on finished works of the AA artist Yurika (유리카), who allowed their use. It is a free project: anyone may use it and change it.
 
 This is not the Western kind that fills a picture with `@#%*` by brightness. The lines are drawn with characters of different widths, so the art only looks right in the HeadKasen font (see [Using it](#using-it)).
 
@@ -125,5 +125,5 @@ python -X utf8 skills/aa-maker/scripts/aa_tool.py check --text draft.txt
 - **Tool, rules and documents**: [MIT](LICENSE)
 - **Faces and pieces from Tera's diary, and the AA in `cases/`**: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). You may use them freely if you name "Tera (테라의 다이어리)" or this repository as the source.
 - **The HeadKasen font**: © Daleth. You may use and share it if you name the source, but you may not sell the font file ([details](skills/aa-maker/resources/FONT_LICENSE.md)).
-- **The works `O..` and `L..` and the material taken from them**: by another artist, who has allowed this skill to contain them. They are neither MIT nor CC BY; to use them anywhere else, ask that artist ([details](skills/aa-maker/resources/MASTER_LICENSE.md)).
+- **The works `O..` and `L..` and the material taken from them**: © Yurika (유리카), who has allowed this skill to contain them. They are neither MIT nor CC BY; to use them anywhere else, ask Yurika ([details](skills/aa-maker/resources/MASTER_LICENSE.md)).
 - The AA in `cases/` were drawn as practice from existing pictures. The original pictures are not included, and the rights to them and to the characters stay with their owners.

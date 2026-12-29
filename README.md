@@ -2,7 +2,7 @@
 
 **한국어** · [English](README.en.md) · [日本語](README.ja.md)
 
-그림을 보고 **참치어장·2ch식 선화 아스키 아트**를 그리는 AI 스킬입니다. AA를 그리는 테라의 규칙과 작품, 그리고 허락을 받은 다른 AA 작가 한 분의 완성작을 바탕으로 만들었고, 누구나 쓰고 고칠 수 있는 자유 프로젝트입니다.
+그림을 보고 **참치어장·2ch식 선화 아스키 아트**를 그리는 AI 스킬입니다. AA를 그리는 테라의 규칙과 작품, 그리고 AA 장인 유리카가 허락해 준 완성작을 바탕으로 만들었고, 누구나 쓰고 고칠 수 있는 자유 프로젝트입니다.
 
 | [주황 땋은 머리](cases/2026-12-23_orange-braids/note.md), 톤까지 | [페도라를 쓴 은발](cases/2026-12-23_silver-hair-fedora/note.md), 톤까지 |
 |---|---|
@@ -121,5 +121,5 @@ python -X utf8 skills/aa-maker/scripts/aa_tool.py check --text draft.txt
 - **도구, 규칙, 문서**: [MIT](LICENSE)
 - **테라의 다이어리에서 온 얼굴과 조각, `cases/`의 AA**: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ko). "테라의 다이어리" 또는 이 저장소를 출처로 밝히면 자유롭게 쓸 수 있습니다.
 - **글꼴 HeadKasen**: © Daleth. 출처를 밝히면 쓰고 나눌 수 있지만 글꼴 파일을 팔 수는 없습니다 ([자세히](skills/aa-maker/resources/FONT_LICENSE.md)).
-- **작품 `O..`, `L..`과 거기서 뽑은 자료**: 이 스킬에 넣어도 된다고 허락한 다른 작가의 것입니다. MIT도 CC BY도 아니니, 다른 곳에 쓰려면 그 작가에게 물어봐 주세요 ([자세히](skills/aa-maker/resources/MASTER_LICENSE.md)).
+- **작품 `O..`, `L..`과 거기서 뽑은 자료**: © 유리카. 이 스킬에 넣어도 된다고 허락받은 것입니다. MIT도 CC BY도 아니니, 다른 곳에 쓰려면 유리카에게 물어봐 주세요 ([자세히](skills/aa-maker/resources/MASTER_LICENSE.md)).
 - `cases/`의 AA는 다른 그림을 보고 연습한 것입니다. 원본 그림은 넣지 않았고, 그 그림과 캐릭터의 권리는 원래 주인에게 있습니다.

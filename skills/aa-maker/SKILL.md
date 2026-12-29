@@ -5,7 +5,7 @@ description: Creates, edits and checks East Asian line-art ASCII Art (2ch / Yaru
 
 # AA Maker
 
-Variable-width line drawing in the font **HeadKasen** (it comes with the skill, `resources/HeadKasen-Web.ttf`) at 16px with rows of 18px. Never Western density shading (`@#%*+-:.`), never monospace blocks. Two hands taught this skill: **the diary** (works of Tera, `#422`), whose corrections are rules here, also where they go against the second one; and **the master** (`[O5 L3 T54]`), whose lines, hair, cloth and tones are the measure for how a line runs, joins and ends.
+Variable-width line drawing in the font **HeadKasen** (it comes with the skill, `resources/HeadKasen-Web.ttf`) at 16px with rows of 18px. Never Western density shading (`@#%*+-:.`), never monospace blocks. Two hands taught this skill: **the diary** (works of Tera, `#422`), whose corrections are rules here, also where they go against the second one; and **the master** (Yurika, 유리카; `[O5 L3 T54]`), whose lines, hair, cloth and tones are the measure for how a line runs, joins and ends.
 
 **Every stroke is a line of the source that comes out of something and ends on something** ([lines.md](references/lines.md)). You read the locks, limbs and cloths, decide which of their edges are drawn, where each begins and what it runs into; you decide the tones, the eyes and the ornaments. **Two ways of drawing, and the size of the thing decides which:**
 
