@@ -20,6 +20,15 @@ SPAN = 9
 LEAP = re.compile("[‐ー―─━][⌒￣]")  # a bump in the middle of a level line: `‐⌒` in none of 400 works, `‐￣` in 4; `-⌒` in 11, `-￣` in 190, and `ALIKE` makes one of the two
 STRANGE = 1.5  # what each four marks that stand in no finished work cost a piece the engine puts together
 
+# the groups of a long shallow edge that is blown sideways (train, cape, hair), end to end, in a finished work that the artist named as the model for it: the height only climbs or only falls. `sweep.py` lays them
+RISE = ("_､‐''~", "_､‐''^~", "_､‐''^~￣", "_､‐''^~⌒", "-=ﾆ⌒", "-=ﾆ￣", "-=ﾆ⌒￣", "-ﾆ⌒", "-ﾆ", "_,,..", "-‐", "''”⌒", "''^｀", "''^~⌒", "''^~￣", "''^ﾟ~￣", "__,,.､vヽ`", "＿,,.､vヽ`", "_､丶`", "_､", "＿_､")
+FALL = ("⌒ﾆ=-", "⌒ﾆ-", "￣⌒ﾆ=-", "´''～､", ",,_", "⌒\"''～", ".,,_", "￣~ﾟ^''", "￣~^''", "~ﾟ^''", "‐-", "⌒)iｯ｡,", "｀`～､､", "⌒_", "､_")
+WAYS = [re.compile("(?:" + "|".join(map(re.escape, sorted(q, key=len, reverse=True))) + "|[￣＿―_⌒-])+") for q in (RISE, FALL)]
+
+
+def whole(t):
+    """is this run put together out of the groups of a long shallow edge, all of them going one way?"""
+    return len(set(t)) > 2 and any(q.fullmatch(t.replace(" ", "")) for q in WAYS)
 
 @lru_cache(maxsize=None)
 def known():
@@ -167,7 +176,7 @@ def notes(rows, one=None):
     for r, x, t in runs(rows, 3, one):
         if NEVER.search(t):
             never.append((r, x, t))
-        elif strange(t) >= 2:
+        elif strange(t) >= 2 and not whole(t):
             odd.append((r, x, t))
     tell = lambda q: f"R{q[0]:02d} x {q[1]} `{q[2]}`" + (f" → {s}" if (s := said(instead(q[2])[:2])) else "")
     out = []

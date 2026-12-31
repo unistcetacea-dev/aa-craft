@@ -113,6 +113,23 @@ for r in (6, 7, 8):
 check("the tone begins at its sign `start`", not {c for (*_, c), n in A.name.items() if n == "night"} & set(sheet[:400]) - set(D.SIGNS))
 check("nothing is said about the white round it", not S.NOTES, S.NOTES)
 
+# a whole figure as one surface
+W2, R2 = 480, 16
+A, ball = S.Scene(W2, R2), D.ring(480, 16, 240, 8, 130)
+grey = np.where(D.ring(W2, R2, 300, 6, 42), .44, np.where(D.ring(W2, R2, 175, 9, 40), .07, .15))
+got = D.skin(A, "fur", ball, D.soft(grey, 2), wanted="狼牙闇")
+m, seen = ink(A), {}
+for name, spot in (("dark", D.ring(W2, R2, 300, 6, 26)), ("pale", D.ring(W2, R2, 175, 9, 24)), ("fur", D.ring(W2, R2, 245, 12, 26))):
+    seen[name] = float(m[spot].mean())
+check("light and dark come from the ink of the signs", seen["pale"] < .12 < seen["fur"] < .22 < .33 < seen["dark"], seen)
+check("no white cracks inside", float((ball & ~D.grow(m, 5)).sum() / ball.sum()) < .06, float((ball & ~D.grow(m, 5)).sum() / ball.sum()))
+check("what it gives back is what stands there", {(r, x, c) for r, x, c in got} >= set(A.name) and all(n == "fur" for n in A.name.values()), len(got))
+inner = [c for r, x, c in got if ball[r * ROW:(r + 1) * ROW, x:x + 16].all()]
+check("no sign right after itself, no placeholder left", "川川" not in "".join(inner) and all(a != b for a, b in zip(inner, inner[1:])) and len(set(inner)) > 60, len(set(inner)))
+check("no bare radicals, every sign for a board of the old kind", not set(D.every()[0]) & set("亠冖匚巛") and not [c for c in inner if not c.encode("cp932", "ignore")])
+check("greys of another size are refused", "the greys are" in (stops(D.skin, S.Scene(W2, R2), "fur", ball, grey[:, :100]) or ""))
+S.NOTES.clear()
+
 # what is said
 for wide, said in ((7, True), (18, False)):
     A = S.Scene(640, 7)

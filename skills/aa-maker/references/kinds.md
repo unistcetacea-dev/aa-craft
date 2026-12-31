@@ -1,6 +1,6 @@
 # Things of one kind, by their size
 
-Frill, braid, fur, beads, flowers, bows, hats, ears, small props. Read the section when the source has one; `T find` shows finished ones, closeup.md says how they are set. **First count on the source how many rows ONE wave, lobe, tuft or petal takes**; that decides the way, for all of them:
+Frill, braid, fur, beads, flowers, bows, hats, ears, small props, fire. Read the section when the source has one; `T find` shows finished ones, closeup.md says how they are set. **First count on the source how many rows ONE wave, lobe, tuft or petal takes**; that decides the way, for all of them:
 - **Large (two rows and more)**: no pattern. Its outline like any other line, each lobe as long and as wide as it is there.
 - **Middle**: the same outline with the lobes made even, or one unit that changes a little from row to row.
 - **One row and less**: one small closed unit, the same in every row at one constant step, its foot at the head of the next.
@@ -71,3 +71,7 @@ hairpin            hairpin              ear and choker         two edges of a sl
 ＼ L ]=┐           　[ﾆﾆﾆﾆ]             厂[ | :|               ] |
  ＼　 Lへ]          　 〈ﾆ/__｢ﾆ__        ｲ :][ |:ﾉ/             ] |-|
 ```
+
+## 8. Fire
+
+Flames are no lines out of the line drawing: a ruler line in a flame reads as cloth (Tera: finished effects are the measure). **Short curved marks, each flame a leaf of its own**: sides `ノ ﾉ ( {` and `ヽ ) }`, a tongue that turns over `⌒)`, tips closed with `人` `,ィ` `ト､`; every tip at another height, leaning with the wind. Inside blank, or a few `: :` at the root. Loose sparks `'` `,` above the tips, few, none in a row. A burning ball is a ring with its flames outside; if the source has a mark inside it, one jagged crack: two short curved marks side by side are a face at once (not confirmed). Night round it gets paler towards the fire, with a rim of white air (not confirmed). Colour: scene.md 7.

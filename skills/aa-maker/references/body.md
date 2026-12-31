@@ -196,6 +196,7 @@ O5 R24: |ニニア ⏎+0 |ニﾆ/ ⏎+1 |∨_{ ⏎-5 │∨_
 
 **Arm**: for each side a path to the elbow, one to the wrist. **A fold in a sleeve begins where the outline has a kink**, runs to the other edge and stops there; no kink, no fold. Bend = one glyph: hanging tip `Υ` [O12 O16], both sides meeting `公` `人` `八` [O13 O16 O20]. Armpit: one light `l` or `|`. Width as in 4: upper arm, elbow, wrist. Crossed arms: upper edge, lower edge, overlap, elbow, nothing else [O6].
 **Wrist, elbow, cuff**: the line turns with `}` `ﾉ` `＼` and goes on in another mark; a cuff has its own outline, wider than the arm, open or cut slanting, never `|　|` over `￣￣`.
+**Every joint has an owner** (Tera, an elbow left open): shoulder, elbow, wrist, knee, ankle lie where two parts meet, and parts drawn one after the other leave each to the other; no check names it. When both stand, go to each joint at ten times: on what does every edge of the one part end in the other? A band has two sides and a floor, a round plate two sides, the edge of the forearm steps down to the corner it runs into.
 ```
 wrist, arm turns into hand  O21 R34: ‘, ⏎+6 ‘, ⏎+8 } ⏎-6 ﾉ ⏎-31 _、''~ ⏎-16 /´ノ
 elbow in a wide sleeve      L5 R13: |/ ⏎+0 | ⏎+0 |/ ⏎+1 ＼ ⏎+21 ￣￣

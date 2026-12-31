@@ -344,6 +344,54 @@ def dark(S, planes, start=0):
     return got
 
 
+def soft(a, spread):
+    """a map of greys blurred by so many dots: fur that grows darker towards a shade, a pale rim that runs out"""
+    p, a = int(3 * spread + 4), np.asarray(a, float)
+    a = np.pad(a, p, "edge")
+    v, u = np.fft.fftfreq(a.shape[0])[:, None], np.fft.rfftfreq(a.shape[1])[None]
+    return np.fft.irfft2(np.fft.rfft2(a) * np.exp(-2 * (np.pi * spread) ** 2 * (u * u + v * v)), a.shape)[p:-p, p:-p]
+
+
+@lru_cache(None)
+def every():
+    """all kanji 16 dots wide without the bare radicals: (signs, their ink in 4 x 4 fields, does each belong to the rarer half?)"""
+    signs, fields = [], []
+    for r in range(16, 85):
+        for c in range(1, 95):
+            try:
+                k = bytes([0xA0 + r, 0xA0 + c]).decode("euc_jp")
+            except UnicodeDecodeError:
+                continue
+            if E.char_width(k) == 16 and k not in "丶丿亅亠冖冫冂凵匚匸巛癶廴彑彳广廾辷仝〆":
+                signs.append(k)
+                fields.append(dots(k)[1:17].astype(float).reshape(4, 4, 4, 4).mean((1, 3)))
+    return signs, np.array(fields), np.array([k.encode("euc_jp")[0] - 0xA0 >= 48 for k in signs])
+
+
+def skin(S, name, mask, grey, wanted=""):
+    """a whole figure as ONE surface of kanji: no white between its parts, light and dark come from the ink of the signs alone. grey = the share of ink at every dot (R * 18 x W), .05 to .44; wanted = signs that suit the picture, taken first in the darkest places. The rim is laid as in `dark`"""
+    if grey.shape != mask.shape:
+        raise SystemExit(f"{name}: the greys are {grey.shape[0]} x {grey.shape[1]}, the mask {mask.shape[0]} x {mask.shape[1]}")
+    signs, fields, rare = every()
+    ink, like, used, out = fields.mean((1, 2)), np.isin(signs, list(wanted)), [], []
+    for r, x, c in sorted(dark(S, {name: (mask, "川")})[name]):
+        g = grey[r * ROW + 1:r * ROW + 17, x:x + 16]
+        if c == "川" and g.shape == (16, 16) and S.name.get((r, x, c)) == name:
+            g = g.reshape(4, 4, 4, 4).mean((1, 3))
+            t = g.mean()
+            off = ((fields - g) ** 2).mean((1, 2)) + 5 * (ink - t) ** 2 + .0025 * rare * (t < .27) - .02 * like * (t > .36) * (g.std() < .05)
+            late = set(used[-(150 if .12 <= t < .36 else 45 if t < .12 else 20):])  # there are few very pale and very dark signs
+            q = [i for i in np.argsort(off)[:400] if i not in late][:10]
+            q = [i for i in q if off[i] <= off[q[0]] + .0025]
+            i = q[(7 * r + 3 * (x // 16)) % len(q)]
+            used.append(i)
+            del S.name[(r, x, c)]
+            c = signs[i]
+            S.name[(r, x, c)] = name
+        out.append((r, x, c))
+    return out
+
+
 def _say(whole, held):
     """white between two dark planes that is too narrow to be seen"""
     white = np.pad(~whole, 12, "edge")

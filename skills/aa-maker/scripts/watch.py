@@ -10,6 +10,7 @@ from functools import lru_cache
 import checks as C
 import engine as E
 import flat as L
+import sweep as V
 import small as N
 import manner as M
 import overlook as O
@@ -710,6 +711,9 @@ def text(rows, bare=False, told=(), named=None):
                 out.append(f"[DOTTED] R{r:02d}-{r + n - 1:02d} x {x}: `{m}` through {n} rows: {say}. A line that bends or that has to hold a form is solid: {between(11) if m in ('`､', '｀､') else for_slope({'‘,': 6}.get(m, 8), True)} (bare.md 2)")
         for r, x, z in no_join(rows)[:6]:
             out.append(f"[NO JOIN] R{r:02d} x {x} `/` under `ﾉ`: on white this pair does not run on. `ﾉ` ends the line, or `／` at x {z} goes on (bare.md 3)")
+    dips = V.creased(rows)
+    if len(dips) > V.MOST:
+        out.append(f"[CREASE] {', '.join(f'R{r:02d} x {x} `{t}`' for r, x, t in dips[:10])}{f' and {len(dips) - 10} more' if len(dips) > 10 else ''}: the line falls at 45 degrees, lies level and dips back, over and over (finished works have {V.MOST} such places at the most). A long shallow edge is a chain of groups whose height goes one way: `T sweep` lays it (bare.md 2)")
     row = fence(rows)
     if len(row) > 3:
         out.append(f"[FENCE] {len(row)} times `{row[0][0]}` side by side for six rows and more: " + ", ".join(f"R{r:02d} x {x} ({n})" for _, r, x, n in row[:8]) + ": a fence, no strands and no folds. Let each fork, bend or end in a row of its own")

@@ -8,7 +8,7 @@ SHARES = 4
 
 def programs():
     """(name, text): the short files whole; of the long one its first part whole, then the other sections, each with the imports and helpers of the first part"""
-    for short in ("real.py", "two_rounds.py", "jaws.py", "watch.py", "lines.py", "parts.py", "notice.py", "odd.py", "said.py", "plugin.py", "scene.py", "dark.py"):
+    for short in ("real.py", "two_rounds.py", "jaws.py", "watch.py", "lines.py", "parts.py", "notice.py", "odd.py", "said.py", "plugin.py", "scene.py", "dark.py", "plain.py", "sweep.py"):
         yield short, (HERE / short).read_text(encoding="utf-8").replace("Path(__file__)", f"Path({str(HERE / short)!r})")
     text = (HERE / "regress.py").read_text(encoding="utf-8").replace("Path(__file__)", f"Path({str(HERE / 'regress.py')!r})")
     first, *parts = re.split(r"\n(?=\n# )", text)

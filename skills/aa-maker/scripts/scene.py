@@ -573,18 +573,18 @@ def gap(w):
 
 # --- colour ------------------------------------------------------------------------------------------------------------------
 
-def nest(gl, colour, r0, r1, base):
-    """rows r0..r1-1 with their tags inside each other, the cheapest way (dynamic programming over the pieces of one colour). A plain colour never stands inside one with a glow: the board hands the glow down"""
+def nest(gl, colour, r0, r1, base, blank=None):
+    """rows r0..r1-1 with their tags inside each other, the cheapest way (dynamic programming over the pieces of one colour). A plain colour never stands inside one with a glow: the board hands the glow down. blank = {(row, x, character): the blanks before it} of a text that keeps its own"""
     item = []
     for r in range(r0, r1):
         x = 0
         for a, c in sorted((x, c) for q, x, c in gl if q == r):
             if a < x:
                 raise SystemExit(f"two glyphs lie on each other in row {r} at dot {a}")
-            item.append((gap(a - x), c, colour((r, a, c))))
+            item.append((blank[r, a, c] if blank else gap(a - x), c, colour((r, a, c))))
             x = a + adv(c)
         if r < r1 - 1:
-            item.append(("", "\n", None))
+            item.append((blank.get((r, "end"), "") if blank else "", "\n", None))
     piece = [[base, -1, -1]]
     for i, (_, c, k) in enumerate(item):
         if k is not None:
@@ -624,6 +624,46 @@ def nest(gl, colour, r0, r1, base):
     for i, (b, c, _) in enumerate(item):
         out += b + "".join(f"[clr {k}]" for _, k in sorted(opens.get(i, []))) + c + "[/clr]" * shuts.get(i, 0)
     return out + "[/clr]" * shuts.get(-1, 0)
+
+
+def tint(file, stem, areas, base, bold=True, over=False):
+    """a finished text with a colour for each thing, not one character of it changed. areas = [(name, colour, points, only)]: points (dot, row) of a closed outline, two = the corners of a box, none = everywhere; only = these characters alone (the `二` of a sky). Later areas win; base = the colour of all the rest. A colour is `#a70` (its own glow, Tera's way) or two, `#e40 #f90` (letter, glow)"""
+    f, t = Path(f"{stem}.txt"), Path(file).read_text(encoding="utf-8-sig").replace("\r\n", "\n").rstrip("\n")
+    if f.exists() and not over:
+        raise SystemExit(f"{f} is there already: another --out, or --over")
+    if TAG.sub(lambda m: "" if m.group()[0] == "[" and len(m.group()) > 1 else m.group(), t) != t:
+        raise SystemExit(f"{file} has colour tags already: take the text without them")
+    two, gl, blank = lambda c: c if " " in c else f"{c} {c}", [], {}
+    for r, line in enumerate(t.split("\n")):
+        x, white = 0, ""
+        for c in line:
+            if c in BLANKS:
+                white += c
+            else:
+                gl.append((r, x, c))
+                blank[r, x, c], white = white, ""
+            x += adv(c)
+        blank[r, "end"] = white
+    colour, held = {g: two(base) for g in gl}, {}
+    for name, c, points, only in areas:
+        if len(points) == 2:
+            (a, b), (p, q) = points
+            points = [(a, b), (p, b), (p, q), (a, q)]
+        inside = lambda x, y: not points or sum((b > y) != (q > y) and x < a + (y - b) / (q - b) * (p - a) for (a, b), (p, q) in zip(points, [*points[1:], points[0]])) % 2
+        got = [g for g in gl if (not only or g[2] in only) and inside(g[1] + adv(g[2]) / 2, g[0] + .5)]
+        colour.update(dict.fromkeys(got, two(c)))
+        held.update(dict.fromkeys(got, name))
+    count = {name: sum(v == name for v in held.values()) for name, *_ in areas}
+    said = [f"[COLOUR] `{n}` holds no character: outside the picture, or a later area lies over the whole of it" for n, k in count.items() if not k]
+    said.append(f"characters: {', '.join(f'{n} {k}' for n, k in count.items())}, all the rest {len(gl) - len(held)}")
+    R = t.count("\n") + 1
+    new = nest(gl, colour.get, 0, R, two(base), blank) + blank[R - 1, "end"]
+    if re.sub(r"\[/?clr[^\]]*\]", "", new) != t:
+        raise SystemExit("the letters are not the same any more: nothing written")
+    new = f"[aa][bld]{new}[/bld][/aa]" if bold else f"[aa]{new}[/aa]"
+    f.write_text(new, encoding="utf-8", newline="\n")
+    print("\n".join(said + report(f, new)))
+    return new
 
 
 TAG = re.compile(r"\[clr ([^\]\s]+)(?: ([^\]\s]+))?\]|\[/clr\]|\[/?(?:aa|bld)\]|(\n)|(.)", re.S)

@@ -46,6 +46,7 @@ import say as H
 import watch as W
 import flat as L
 import small as N
+import sweep as V
 
 E.SOFT = W.soft
 import diary as Q
@@ -3401,6 +3402,101 @@ def cmd_check(a):
     print("What only the source can tell (eyes, jaw, hair, bust, hands, tone) this does not see: `T make`, `T tone`")
 
 
+def cmd_plain(a):
+    """only when the user asks for it: the thin Unicode blanks of a finished text replaced by ordinary ones and a few dots"""
+    import plain, scene
+    f = Path(a.text)
+    rows = f.read_text(encoding="utf-8-sig").replace("\r\n", "\n").rstrip("\n").split("\n")
+    out = Path(a.out or f.with_name(f.stem + ".plain.txt"))
+    if out.exists() and not a.over:
+        sys.exit(f"{out} is there already: another --out, or --over")
+    calm = [box(b, "--calm") for b in a.calm or []]
+    new, got = plain.write(rows, a.seconds, calm)
+    out.write_text("\n".join(new), encoding="utf-8", newline="\n")
+    bare = [[re.sub(r"\[/?(?:clr[^\]]*|aa|bld)\]", "", r) for r in q] for q in (rows, new)]
+    print("\n".join(plain.said(rows, new, got)))
+    for name, q in zip(("before", "after"), bare):
+        if how := H.share("JOINT", len(Z.loose(q)), len(q)):
+            print(f"{name}: strokes that miss the one above by three dots and more: {how}")
+    print("\n".join(scene.report(out)))
+
+
+def box(t, option):
+    """\"12-18 x 330-480\" -> (12, 18, 330, 480)"""
+    if not (m := re.fullmatch(r"\s*(\d+)(?:-(\d+))?\s*x\s*(\d+)-(\d+)\s*", t)):
+        sys.exit(f"{option} {t}: rows and dots of the box, as behind `hold`: \"12-18 x 330-480\"")
+    return int(m[1]), int(m[2] or m[1]), int(m[3]), int(m[4])
+
+
+def cmd_same(a):
+    """after a place was mended: did anything outside it change? The eye does not find a mark that is gone"""
+    old, new = ([re.sub(r"\[/?(?:clr[^\]]*|aa|bld)\]", "", s) for s in Path(f).read_text(encoding="utf-8-sig").replace("\r\n", "\n").rstrip("\n").split("\n")] for f in (a.old, a.new))
+    if len(old) != len(new):
+        print(f"{len(old)} rows before, {len(new)} now: rows are compared by their number, so take a row away at the end only")
+    gone, come = O.strayed(old, new, [box(b, "--but") for b in a.but or []], a.slack)
+    for name, q in (("gone", gone), ("new", come)):
+        print(f"{name}: {len(q)}" + "".join(f"\n  R{r:02d} x {x} `{t}`" for r, x, t in q[:40]) + (f"\n  and {len(q) - 40} more" if len(q) > 40 else ""))
+    print("nothing changed outside the places named" if not gone and not come else "ask of each one: was that meant? What was not goes back in from the old text (`hold`, or `T table`)")
+
+
+def cmd_tint(a):
+    """a finished text in colour: each thing its own, no character moved"""
+    import scene
+    areas = []
+    for n, line in enumerate(Path(a.areas).read_text(encoding="utf-8-sig").splitlines(), 1):
+        if not (line := line.split("//")[0].strip()):
+            continue
+        m = re.fullmatch(r"(\S+)\s+((?:#[0-9a-fA-F]{3,6}\s*){1,2})(?:only=(\S+)\s*)?\|\s*(.*)", line)
+        if not m:
+            sys.exit(f"{a.areas} line {n}: `name #colour | dot,row dot,row ..` (two points = a box, none = everywhere; `#e40 #f90` = letter and glow; `only=二三` before the bar)")
+        spots = [tuple(map(float, q.split(","))) for q in m[4].split()]
+        if len(spots) == 1:
+            sys.exit(f"{a.areas} line {n}: one point is no area")
+        areas.append((m[1], m[2].strip(), spots, m[3] or ""))
+    scene.tint(a.text, a.out, areas, a.base, not a.thin, a.over)
+
+
+def cmd_sweep(a):
+    """a long shallow line as a chain of groups whose height goes one way"""
+    d, meta, src = load(a.dir) if a.dir else (None, {"rows": 10 ** 6}, None)
+    lines, taken, out = [], {}, []
+    for n, t in enumerate(a.points):
+        m = re.match(r"([A-Za-z]\w*)=", t)
+        lines.append((m[1] if m else f"sweep{n + 1}" if len(a.points) > 1 else "sweep", t[m.end():] if m else t))
+    if a.aa:
+        held_ = [box(b, "--off") for b in a.off or []]
+        for r, s in enumerate(Path(a.aa).read_text(encoding="utf-8-sig").rstrip("\n").split("\n")):
+            x = 0
+            for c in s:
+                w = E.char_width(c)
+                if c.strip() and not any(p <= r <= q and i <= x + w / 2 <= j for p, q, i, j in held_):
+                    taken.setdefault(r, []).append((x, x + w))
+                x += w
+    for name, t in lines:
+        q = points(t, 0, t, found(d) if d else [])[0]
+        if len(q) < 2:
+            sys.exit(f"{name}: a line runs from one point to another, `x,row x,row ..`")
+        k = 0
+        for shallow, part in V.parts(E.smooth(q)):
+            ends = f"x {part[0][0]:.0f}, R{part[0][1] / E.ROW:.1f} to x {part[-1][0]:.0f}, R{part[-1][1] / E.ROW:.1f}"
+            if not shallow:
+                if np.ptp(part[:, 1]) > E.ROW * .6:
+                    print(f"{name}: {ends} is steeper than a slash: a `line` of the plan, or `T curve`")
+                continue
+            got = V.lay(part, taken, meta["rows"], a.thin)
+            if got is None:
+                print(f"{name}: {ends}: nothing lies there; another thing holds the place, or it is too short")
+                continue
+            for r, x, s in got:
+                k += 1
+                taken.setdefault(r, []).append((x, x + E.width(s)))
+                out.append(f"put {name}_{k} {r} {x} ~1 {s}")
+    print("\n".join(out))
+    if a.out:
+        Path(a.out).write_text("\n".join(out) + "\n", encoding="utf-8")
+        print(f"first over the source: `T try --dir D --aa D/aa.txt --puts {a.out} --out D/sweep.png`")
+
+
 def cmd_board(a):
     """a finished text (or several) as the board will read it: length, tags, characters that slide, its picture; one page to copy them from"""
     import scene
@@ -3926,6 +4022,39 @@ def main():
     c.add_argument("--title")
     c.add_argument("--over", action="store_true")
     c.set_defaults(f=cmd_board)
+    c = sub.add_parser("plain", help="only when the user asks for it: a finished text without thin Unicode blanks, written with the two ordinary ones and a few dots; strokes that run on into each other stay together")
+    c.add_argument("--text", "--aa", dest="text", required=True)
+    c.add_argument("--out", help="nothing = NAME.plain.txt beside it")
+    c.add_argument("--calm", action="append", metavar="BOX", help="as few dots as can be in here, a face or a hand: \"12-18 x 330-480\"; may be given several times")
+    c.add_argument("--seconds", type=float, default=25, help="how long whole columns are tried in other places; four starts run beside each other")
+    c.add_argument("--over", action="store_true")
+    c.set_defaults(f=cmd_plain)
+
+    c = sub.add_parser("same", help="after a place was mended: which strokes outside it are gone or new?")
+    c.add_argument("--old", required=True)
+    c.add_argument("--new", required=True)
+    c.add_argument("--but", action="append", metavar="BOX", help="the place that was to change: \"14-44 x 540-1270\"; may be given several times")
+    c.add_argument("--slack", type=int, default=3, help="a stroke moved by so many dots is the same one")
+    c.set_defaults(f=cmd_same)
+
+    c = sub.add_parser("tint", help="a finished text in colour, a colour for each thing, no character changed")
+    c.add_argument("--text", "--aa", dest="text", required=True)
+    c.add_argument("--areas", required=True, help="a file, one thing a line, later ones win: `cape #a70 | 100,3 200,4 180,20` (dot,row; two points = a box, none = everywhere); `#e40 #f90` = letter and glow; `only=二三` before the bar = these characters alone; `//` begins a comment")
+    c.add_argument("--base", default="#ccc", help="the colour of all the rest")
+    c.add_argument("--out", required=True, help="name without ending: NAME.txt and its picture")
+    c.add_argument("--thin", action="store_true", help="without bold")
+    c.add_argument("--over", action="store_true")
+    c.set_defaults(f=cmd_tint)
+
+    c = sub.add_parser("sweep", help="long shallow lines (train, cape, blown hair, water): chains of groups whose height only climbs or only falls, as `put`s for the plan")
+    c.add_argument("points", nargs="+", help="one line each, \"x,row x,row ..\" or \"name=x,row ..\"; laid in this order, a later one goes round the earlier")
+    c.add_argument("--dir", help="then `@12` (a found line) can stand among the points")
+    c.add_argument("--aa", help="a text whose strokes keep their places")
+    c.add_argument("--off", action="append", metavar="BOX", help="but not these, they are to be replaced: \"14-30 x 540-900\"")
+    c.add_argument("--thin", action="store_true", help="the text may hold thin Unicode blanks (a scene): any gap")
+    c.add_argument("--out", help="a file of them for `try --puts`")
+    c.set_defaults(f=cmd_sweep)
+
     c = sub.add_parser("table", help="a finished text as a table of places, one line a row, to mend edges by hand and seat it again")
     c.add_argument("--text", "--aa", dest="text", required=True)
     c.add_argument("--out")

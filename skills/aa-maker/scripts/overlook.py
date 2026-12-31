@@ -141,6 +141,44 @@ def touching(pieces):
     return unseen(seams)
 
 
+def strayed(old, new, boxes=(), slack=3):
+    """(gone, come): strokes that are in one of two texts and not in the other, [(row, x, text)], outside the boxes (row, row, x, x) that were to be changed. A stroke moved by `slack` dots is the same one, width dots do not count"""
+    def marks(rows):
+        out = []
+        for r, s in enumerate(rows):
+            x = 0
+            for c in s:
+                if c.strip() and c not in ".:":
+                    out.append((r, x, c))
+                x += E.char_width(c)
+        return out
+
+    def runs(q):
+        out = []
+        for r, x, c in q:
+            if out and out[-1][0] == r and 0 <= x - out[-1][1] - E.width(out[-1][2]) <= 6:
+                out[-1][2] += c
+            else:
+                out.append([r, x, c])
+        return [tuple(v) for v in out]
+
+    a, b = marks(old), marks(new)
+    left = {}
+    for r, x, c in b:
+        left.setdefault((r, c), []).append(x)
+    gone = []
+    for r, x, c in a:
+        q = left.get((r, c), [])
+        near = min(q, key=lambda v: abs(v - x), default=None)
+        if near is not None and abs(near - x) <= slack:
+            q.remove(near)
+        else:
+            gone.append((r, x, c))
+    come = sorted((r, x, c) for (r, c), q in left.items() for x in q)
+    free = lambda q: runs([v for v in q if not any(p <= v[0] <= s and i <= v[1] + E.char_width(v[2]) / 2 <= j for p, s, i, j in boxes)])
+    return free(gone), free(come)
+
+
 def compare(base, old, new, cols, rows):
     """source | the round before | now, at real size; rows that changed are marked at the edge"""
     pics = [base.convert("RGB").resize((cols, rows * E.ROW))]
