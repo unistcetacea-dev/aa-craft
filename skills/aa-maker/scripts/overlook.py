@@ -116,7 +116,7 @@ def offered():
 
 
 def unseen(puts):
-    """pairs of neighbours inside your pieces that stand in none of the master's works and in none of the texts"""
+    """pairs of neighbours inside your pieces that stand in none of the master's works, in fewer than three of the diary and in none of the texts"""
     known, told = json.loads((E.RES / "pairs.json").read_text(encoding="utf-8")), offered()
     out = []
     for p in puts:
@@ -128,7 +128,7 @@ def unseen(puts):
 
 
 def strangers(puts):
-    """single characters of your pieces that stand in no work of the master and in none of the texts"""
+    """single characters of your pieces that stand in no work of the master, in fewer than three of the diary and in none of the texts"""
     known = json.loads((E.RES / "pairs.json").read_text(encoding="utf-8"))
     seen = set(known) | set("".join(known.values())) | {c for f in (E.RES.parent / "references").glob("*.md") if f.stem != "improving" for c in f.read_text(encoding="utf-8") if ord(c) > 127 or not c.isalnum()}
     return [f"`{c}` {p['name']} R{p['row'] + k:02d}" for p in puts for k, t in enumerate([p["text"], *(t for _, t in p["more"])]) for c in dict.fromkeys(t) if not c.isspace() and c not in seen]

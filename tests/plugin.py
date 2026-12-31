@@ -59,5 +59,11 @@ if (ROOT / ".git").exists():
         subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "tools" / "chatgpt_zip.py"), str(out)], capture_output=True, check=True)
         have, fresh = ({i.filename: i.CRC for i in zipfile.ZipFile(f).infolist()} for f in (ROOT / "dist" / "aa-craft-chatgpt.zip", out))
         check("the ZIP in dist is the skill of now (tools/chatgpt_zip.py)", have == fresh, sorted(k for k in have.keys() | fresh.keys() if have.get(k) != fresh.get(k))[:5])
+        with zipfile.ZipFile(out) as z:
+            z.extractall(Path(td) / "z")
+        run = subprocess.run([sys.executable, "-X", "utf8", "-c", "import sys, pathlib; d = pathlib.Path(sys.argv[1]); sys.path.insert(0, str(d)); [__import__(f.stem) for f in sorted(d.glob('*.py'))]", str(Path(td) / "z/skills/aa-maker/scripts")], capture_output=True, encoding="utf-8")
+        check("every script of the ZIP finds what it needs in the ZIP", run.returncode == 0, run.stderr[-400:])
+        gone = [f"{n}: {q}" for n in have if n.endswith(".md") for q in re.findall(r"\]\((references/\w+\.md)\)", (Path(td) / "z" / n).read_text(encoding="utf-8")) if not (Path(td) / "z" / n).parent.joinpath(q).exists()]
+        check("every chapter the ZIP names lies in it", not gone, gone)
         check("the ZIP holds no hooks and no pictures of others", not [n for n in have if "hooks" in n or "/local/" in n])
 print(f"{good} passed, {bad} failed")

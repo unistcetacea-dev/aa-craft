@@ -10,7 +10,7 @@ Finished works of the master: O = first collection (dark hair), L = second colle
 4. **One thing, one tone; the hair tone belongs to the hair alone.** No shine, no shading. 4-5 tones in a picture with dark hair, 2-3 with white hair.
 5. **Small hard places get the odd glyphs**: hands, cuffs, elbows, crossings of hair and cloth are closed one by one with `{ } ┘ ┌ ⌒ 八 人 公 ∧ l`.
 
-The order of work is that of SKILL.md: 1 is needed at its step 3; 2 to 7 at step 11, in a picture toned from the start at step 5 (there you only note in words which thing will get which tone and which stays blank); 8 at step 9.
+The order of work is that of SKILL.md: 1 is needed at its step 3; 5, 6 and 7 (what goes, what is added, where it is calm) at step 5, before the first line; of 2 and 3 there only the words, which thing will get which tone and which stays blank, and the whole of 2 to 4 at step 11 (in a picture toned from the start already at 5); 8 at step 9.
 
 ## 1. Frame and size
 
@@ -31,16 +31,16 @@ The order of work is that of SKILL.md: 1 is needed at its step 3; 2 to 7 at step
    - feet on a floor: 2 more rows below the lowest toe;
    - a hand, shoe, elbow or hem that would end 1-6 rows below the cut: that many more `--rows` now.
 3. A standing person is **cut, not shrunk**: at the waist [O7 O16 L8] or thigh [O1 L5 L9 L20 L22]. Feet stay only if the body is folded or the pose is the subject [O2 O19 L2].
-4. Close the canvas around the figure; empty scenery goes (O3 drops 390 dots of wall on each side).
+4. Close the canvas around the figure; empty scenery goes; a place that is wanted: [scene.md](scene.md) (O3 drops 390 dots of wall on each side).
 5. **Bottom edge: just stop.** Lines and tones end on the last row, nothing is rounded off [O1 O7 O9 O12 O16 L9 L22]. What top and sides cut is finished, and finished as a thing: lines.md 2, item 26.
 6. A part hidden by something you leave out (blurred flowers, a caption) is drawn as if nothing stood there [L2 L14 L29].
 
 7. **The size decides how much is said** (count the rows of the thing on the canvas): in one row a mark that the eye of the viewer finishes; in two it suggests the form; in three it may close it; from four rows on what is there is drawn as it is. That holds for eyes, hands, frills, braids, ornaments alike. A thing drawn with more strokes than its rows can carry becomes a clot; one with room and only a sign in it looks unfinished.
-   **Small heads**: crown to chin 14 rows and more: eyes of two rows; 11-14: eyes of one row; smaller: one character per eye; below that only the shade of the bangs. Hair ornament, flying locks and ribbons stay to the last: they say who it is.
+   **Small heads**: how many dots high the iris is decides (eyes.md 1). As a rule crown to chin 14 rows and more: eyes of two rows; 11-14: one or two; 10 and less: one character per eye; below that only the shade of the bangs. Hair ornament, flying locks and ribbons stay to the last: they say who it is.
 
 ## 2. Which thing gets which tone
 
-**Only after the user has said yes to the lines** (bare.md 8), unless a toned picture was asked for from the start.
+**On the finished lines** (bare.md 8), unless the picture is toned from the first round.
 
 **A tone names a thing, not its darkness.** Give the tones in this order:
 
@@ -85,7 +85,7 @@ Counted in 183 works (46 given, 137 of the thread).
 | `strokes` `//////` | head or hand of a partner without a face [T141 T144 T147 T150]; very strong blush [T41 T42] | 6 | 32 40 48 ...; no outline needed, ends with `,` `＼` `′`; rows not aligned |
 
 - Upright things keep the same text in every row: chair post `|-_|` 21, `|-_-_|` 34 [O10 O20]; wall or door `-=ﾆ三|` 46 [O3 O5].
-- **Backgrounds**: none is the master's rule. Night sky, if it is the point of the picture: `::::` over the whole canvas, 12 stars a row `。 ﾟ o * + ＋ ．`, irregular; the figure keeps its own tones and outline (once: T88). Black water, brown backdrop, blue sky, forest: white [L4 L8 L10 L29 O4].
+- **Backgrounds**: none is the master's rule (a scene on purpose: scene.md; a black night or a silhouette as the point of the picture: dark.md). Night sky, if it is the point of the picture: `::::` over the whole canvas, 12 stars a row `。 ﾟ o * + ＋ ．`, irregular; the figure keeps its own tones and outline (once: T88). Black water, brown backdrop, blue sky, forest: white [L4 L8 L10 L29 O4].
 
 ### White or very light hair
 
@@ -111,7 +111,7 @@ Ask in this order; the first yes decides:
    ```
 4. **Is it flat, hanging or slim?** Fill it whole: skirt, cape, coat, trousers, bodice below the bust, sleeve that stands alone [O3 O5 O6 O12 O13 O15], shin and boot in every pose, standing leg [O2 O5 O8 O13 O15 O18 O19]. With white or yellow clothes the stockings are the dark accent: both legs `dense` [L2 L5 L9-L12].
 5. **Hair beside lining or black**: the border of the cape between them as a strip, white `|_|` (13) or black `|ﾆ|` (18); it may turn from one into the other where the border widens [O1 O2 O5 O12 O16 O19]. No border in the source: one stroke.
-6. Still two black things side by side (sleeve on dress, cape on skirt): the larger keeps `ニ`, the narrower is white.
+6. Still two black things side by side (sleeve on dress, cape on skirt): the larger keeps `ニ`, the narrower is white (of two equally large ones the one that does not stand against the white ground, 2).
 
 ## 4. Edges and white inside the tone
 

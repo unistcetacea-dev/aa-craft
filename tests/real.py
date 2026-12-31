@@ -173,6 +173,9 @@ check("finished works close their ends: hardly one has a long stretch without a 
 slashes = str.maketrans("八人乂从彡└┘┐┌〈〉〔〕厂L", "／＼／／＼||||//||||")
 part = lambda rows: [s.translate(slashes) if 6 <= r < 22 else s for r, s in enumerate(rows)]
 large = [rows for rows in WORKS.values() if W.unclosed(rows) is not None and len(rows) >= 24]
+said_few = lambda rows: any("in the whole picture" in q for q in W.ends_said(rows))
+check("a finished work is hardly ever said to have no closed ends", sum(map(said_few, large)) <= len(large) // 20, sum(map(said_few, large)))
+check("the same works with every closing mark turned into a slash are all named", all(said_few(["".join("／" if c in W.CLOSING else c for c in s) for s in rows]) for rows in large))
 check("sixteen rows of a finished work with every tip and corner turned into a slash are named", sum(bool(W.unclosed(part(rows))[0]) for rows in large) == len(large) > 20, len(large))
 random.seed(3)
 n = hit = 0

@@ -71,6 +71,11 @@ def around(eyes, r0, r1, many=5):
     return out
 
 
+def number(face):
+    """the work a stored face stands in, by the number `T forms` and the text use"""
+    return f"#{face['work']}" if "work" in face else f"page {face['page']} of the diary"
+
+
 def face_sheet(found, out, up=5, down=8, cols=300):
     """four finished faces side by side, twice enlarged, each once more at real size below"""
     tall, cells = (up + down + 3) * E.ROW + 16, []
@@ -85,7 +90,7 @@ def face_sheet(found, out, up=5, down=8, cols=300):
                     for c in t:
                         q.text((x, y + 1), c, fill=0, font=E.FONT)
                         x += E.char_width(c)
-        cells.append((f"#{f['id']}: eyes {f['span']} across, {f['gap']} between", im))
+        cells.append((f"{number(f)}: eyes {f['span']} across, {f['gap']} between", im))
     page = Image.new("RGB", (2 * 2 * cols, 2 * (2 * tall + 6)), (200, 200, 200))
     for k, (name, im) in enumerate(cells):
         big = im.resize((im.width * 2, im.height * 2), Image.NEAREST)
@@ -107,6 +112,36 @@ def chosen(words):
     else:
         got = [k for k in F if all(q in k.split() for q in w)] or [k for k in F if w and w[0] in k.split()]
     return {k: F[k] for k in got}
+
+
+def works():
+    """the works of the diary of which something is handed on, as a face or as pieces"""
+    return sorted({int(f["work"]) for f in faces() if "work" in f} | {int(p["work"]) for v in forms().values() for f in v for p in f["pieces"]})
+
+
+def work_sheet(n, out):
+    """what is handed on of one work of the diary, at twice its size: its face, its pieces. [(what, how it is told)]"""
+    cells = []
+    for f in faces():
+        if str(f.get("work")) == str(n):
+            left = -190  # dots beside the middle of the eyes: the face and the hair at it
+            im = Image.new("RGB", (-2 * left, (f["rows"][-1]["dr"] - f["rows"][0]["dr"] + 1) * E.ROW), "white")
+            for r in f["rows"]:
+                for dx, t, _ in r["cl"]:
+                    for c in t:
+                        ImageDraw.Draw(im).text((dx - left, (r["dr"] - f["rows"][0]["dr"]) * E.ROW + 1), c, fill=0, font=E.FONT)
+                        dx += E.char_width(c)
+            cells.append((f"face, eyes {f['span']} across", "", im))
+    cells += [(f"{name} {k}", f"{f['show']}  {f['note']}", E.draw(p["rows"], 1).convert("RGB")) for name, v in forms().items() for k, f in enumerate(v, 1) for p in f["pieces"] if str(p["work"]) == str(n)]
+    if cells:
+        page = Image.new("RGB", (2 * max(max(im.width for *_, im in cells), 160), sum(2 * im.height + 26 for *_, im in cells)), "white")
+        y = 0
+        for name, _, im in cells:
+            ImageDraw.Draw(page).text((4, y + 4), f"#{n}  {name}", fill=(200, 0, 0), font=E.FONT)
+            page.paste(im.resize((im.width * 2, im.height * 2), Image.NEAREST), (0, y + 24))
+            y += 2 * im.height + 26
+        page.save(out)
+    return [(name, told) for name, told, _ in cells]
 
 
 def form_lines(groups):

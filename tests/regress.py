@@ -62,7 +62,10 @@ one_, _ = plan(box + "line c nosnap | 170,1.1 150,5.0 144,10.9\n", rows=14)
 check("a strand stays one line", 9 <= strokes(one_) <= 10, one_)
 check("one strand alone is no V", not re.search("[∨∧]", "".join(one_)), one_)
 two_, _ = plan(box + "line c nosnap | 120,3.1 149,8.95\nline d nosnap | 180,3.1 151,8.95\n", rows=14)
-check("two strands that end in one point make one", re.search("[∨V＞Ｖ]|[＼|].{0,3}[/／ﾉ]", "".join(two_[7:10])) and strokes(two_[9:]) == 0, two_)
+check("two strands that end in one point draw together and stop there", re.search("[＼|,八].{0,3}[/／ﾉ|八]", two_[8][2:].strip(".:　 |")+"|") and strokes(two_[9:]) == 0, two_)
+check("no `V` is hung under two lines that meet", not re.search("[∧∨VＶ]", "".join(two_)), two_)
+split_, _ = plan(box + "line c nosnap | 150,3.1 146,5 140,7 140,11.9\nline d nosnap | 150,3.1 156,5 170,7 185,9 200,11.9\n", rows=14)
+check("no `∧` is set over two lines that begin in one point", not re.search("[∧∨VＶ]", "".join(split_[2:5])) and strokes(split_) >= 14, split_)
 try:
     plan(box + "comb hair\n", rows=14)
     check("`comb` is refused", False)
@@ -103,8 +106,9 @@ import atlas as A
 found = A.search(["hand", "hold"], None, 6)
 check("the look-up finds hands", len(found) == 6 and all("hand" in (e["part"] + e["tags"]) for e in found))
 check("no tested work in the look-up", not {e["work"] for e in json.loads((A.HOME / "parts.json").read_text(encoding="utf-8"))} & {"O11", "O14", "O17", "O21", "O16", "O05", "O02", "O04", "O09", "L01", "L16", "L25"})
-# no two filler dots side by side, no tone where two strokes touch
-check("filler dots stand alone", all(E.gap_cost("none", w) > 9 for w in (6, 9, 17, 28, 39)) and E.gap_cost("none", 16) < 5, [E.gap_cost("none", w) for w in (16, 17)])
+# a width dot costs less than a line off its step, and stands right before the next stroke; no tone where two strokes touch
+check("one width dot is cheap, two are dearer", E.SET["gap"] * E.gap_cost("none", 25) < E.SET["step"] and E.gap_cost("none", 25) < E.gap_cost("none", 17), [E.gap_cost("none", w) for w in (25, 17)])
+check("the width dot goes to the stroke that follows", [E.filling("none", 25, False, "|", m)[-1] for m in ("|", "＼", "/", "／", "八")] == [":", ":", ".", ".", ":"])
 check("no width, no text", E.filling("black", 0) == E.filling("hair", 0) == "")
 check("a word nobody used does not empty the look-up", len(A.search(["armlet", "hand"], None, 3)) == 3 and len(A.search(["hair-end"], None, 3)) == 3)
 # an unknown mark stops with a sentence
@@ -224,9 +228,16 @@ for a, b in ((one, two), (two, one)):
     got = [t for _, t, g in M.pieces(T.splice(a, b, 0, 108)[0]) if not g]
     check("a stroke on the border of a held part stands once", got.count("/") == 1, got)
 left, right = at(60, "/") + E.filling("hair", 80, False, "/", "|") + "|", at(66, "|") + E.filling("hair", 60, False, "|", "/") + "/"
-both, lap, lost = T.splice(right, left, 0, 100)
-check("half a row can be held", lap == 0 and not lost and [(x, t) for x, t, g in M.pieces(both) if not g] == [(60, "/"), (66 + E.width("|") + 60, "/")], (both, lap))
-check("a row held whole through splice is the row itself", T.splice(right, left, 0, 999)[:2] == (left, 0) and T.splice(right, left, 900, 999)[:2] == (right, 0))
+both, out, lost = T.splice(right, left, 0, 100)
+check("half a row can be held", not out and not lost and [(x, t) for x, t, g in M.pieces(both) if not g] == [(60, "/"), (66 + E.width("|") + 60, "/")], (both, out))
+check("a row held whole through splice is the row itself", T.splice(right, left, 0, 999)[:2] == (left, []) and T.splice(right, left, 900, 999)[:2] == (right, []))
+brow, wall = at(376, "_､--") + E.filling("none", 37) + ":{うﾘ", lambda x: at(x, "|")
+check("a held brow keeps its last dashes, whoever stands beside it", all("_､--" in T.splice(new, brow, 370, 410)[0] for new in ("", wall(440), at(300, "/"))), T.splice("", brow, 370, 410))
+held = [(x, T.splice(wall(x), brow, 443, 999)) for x in range(425, 443)]
+check("what is held stands to the dot whatever width is left beside it", all("{うﾘ" in t and E.width(t[:t.index("{")]) == E.width(brow[:brow.index("{")]) for _, (t, _, _) in held), held)
+level, wave = (T.splice(at(300, "/") + E.filling("none", 60) + t, brow, 440, 999) for t in ("＿" * 6, "｀`～､、＿＿＿､"))
+check("a new level line ends where the held part begins", 3 <= level[0].count("＿") <= 5 and not level[1] and "{うﾘ" in level[0], level)
+check("a new piece that finds no room is named and left out", [t for _, t in wave[1]] == ["｀`～､、＿＿＿､"] and "{うﾘ" in wave[0], wave)
 paths = T.ends([({"name": "a"}, {}, __import__("numpy").array([[100., 20.], [100., 340.]]), None)], {"put": []}, 300, 40, box=[0, 0, 300, 345])
 check("a line may stop where the picture is cut", paths[1][4] == "the rim", paths)
 from types import SimpleNamespace as NS
@@ -438,7 +449,7 @@ check("breaks between different marks are seen and closed", Z.on_step(broken) < 
 got, _ = Z.seat("0 _ 99@|#FIX\n1 _ 102@|\n")
 check("#FIX stays to the dot", E.width(got[0][:-1]) == 99 and E.width(got[1][:-1]) in (99, 100), got)
 check("a remark in a table is no pair of slashes", Z.read("3 _ 60@// // two strokes")[3][0][2] == "//")
-# a speck on white weighs more than one dot beside the step
+# where no dot is needed none is set
 got, _ = Z.seat("0 _ 80@| _ 97@|\n1 _ 80@| _ 98@|\n2 _ 80@| _ 97@|\n")
 check("no speck between two uprights that may stand one dot nearer", not any(re.search("[.:]", s.strip()[1:]) for s in got), got)
 # a tone that stops over white has a lower edge
@@ -484,10 +495,10 @@ check("every mark `face` offers may be laid", not strange, strange)
 check("`make` names a jaw mark that is none of the master's", any(n.startswith("[JAW]") for n in F.faults(json.loads((d / "frame.json").read_text(encoding="utf-8")), json.loads((d / "face.json").read_text(encoding="utf-8")), {"put": [{"name": "jawL", "row": 9, "x": 149, "slide": 0, "text": "｀丶､", "more": []}]})))
 # the lid is the long stroke, at the upper edge
 import eyekind as Y
-pts = [{"lid": [(100, 56), (135, 55), (170, 58)], "low": [(100, 62), (170, 64)], "iris": [(120, 60), (120, 88), (150, 88), (150, 60)]}, {"lid": [(5250, 56), (5320, 58)], "low": [(5250, 62), (5320, 64)], "iris": [(5270, 60), (5270, 88), (5300, 88), (5300, 60)]}]
-check("a lid whose long strokes lie low is named, one that has one high is not", Y.lowered(Y.FONT, {3: [(112, "斗尖劣")]}, pts) and not Y.lowered(Y.FONT, {3: [(112, "斗芥示")]}, pts), Y.lowered(Y.FONT, {3: [(112, "斗芥示")]}, pts))
+pts = [{"lid": [(100, 56), (135, 55), (170, 58)], "low": [(100, 58), (170, 60)], "iris": [(120, 60), (120, 88), (150, 88), (150, 60)]}, {"lid": [(5250, 56), (5320, 58)], "low": [(5250, 58), (5320, 60)], "iris": [(5270, 60), (5270, 88), (5300, 88), (5300, 60)]}]
+check("a lid whose long strokes lie under the lash is named, one that has one high is not", Y.lowered(Y.FONT, {3: [(112, "斗尖劣")]}, pts) and not Y.lowered(Y.FONT, {3: [(112, "斗芥示")]}, pts), Y.lowered(Y.FONT, {3: [(112, "斗芥示")]}, pts))
 thick = [dict(e, low=[(x, y + 7) for x, y in e["low"]]) for e in pts]
-check("in a thick lash a low stroke is no hanging lid, nor are characters that have no level stroke", not Y.lowered(Y.FONT, {3: [(112, "斗尖劣")]}, thick) and not Y.lowered(Y.FONT, {3: [(112, "斗斗")]}, pts), Y.lowered(Y.FONT, {3: [(112, "斗尖劣")]}, thick))
+check("in a lash that reaches down to it a low stroke is no hanging lid, nor are characters that have no level stroke", not Y.lowered(Y.FONT, {3: [(112, "斗尖劣")]}, thick) and not Y.lowered(Y.FONT, {3: [(112, "斗斗")]}, pts), Y.lowered(Y.FONT, {3: [(112, "斗尖劣")]}, thick))
 # the line drawing: fitted over its picture, and missed when there is none
 d = Path(tempfile.mkdtemp())
 im = Image.new("RGB", (1000, 760), (240, 225, 210)); q = ImageDraw.Draw(im)

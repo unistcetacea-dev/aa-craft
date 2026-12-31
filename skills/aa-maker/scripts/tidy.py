@@ -19,6 +19,7 @@ SAME = 6.0  # one mark, three rows: the second step is not the first one
 MORE = .5  # and for each dot of the difference
 DOTTED = {"‘,": (6,), "ﾟ｡": (8, 9), "｀､": (11, 12), ",′": (-6,), ",ﾞ": (-5, -6)}  # a dotted line has nothing but its step to hold it together: 312 of the master's 342 steps of `‘,` are 6, and 266 of 281 are the step before again
 LOOSE = 7.0  # two dotted marks under each other on any other step
+STILL = {"|", "│"}  # they fill their row: a dot aside is seen, five of them are a flight of stairs
 WAYS = ((0, 1), (0, 2), (-1, 1), (0, 99), (-99, 1), (-1, 2))  # which units slide with unit i: from, to
 TOGETHER = ((0, 3), (-2, 1), (-2, 2), (-1, 3), (-2, 3))
 SLANTED = re.compile(r"[/／＼√∧ΛV∨ﾔヤ‘ﾟﾉノ｀]|,[′ﾞ]")
@@ -36,8 +37,8 @@ def strokes(text):
     return out
 
 
-def texts(cls, w, was):
-    """the master's fillings of this width, the one that begins and ends like the old text first"""
+def texts(cls, w, was, left="", right=""):
+    """the master's fillings of this width, the one that begins and ends like the old text first; left, right = the strokes beside it, a width dot goes to them"""
     if cls == "black":
         known = E.HABITS["text"]["black"].get(str(w), [])
         for t in known:
@@ -45,8 +46,8 @@ def texts(cls, w, was):
                 return t
         if E.width(was) < 24:
             return None  # a small piece of black is part of a form
-    s = E.filling(cls, w)
-    if cls == "none" and s.count(".") + s.count(":") > 1:
+    s = E.filling(cls, w, False, left, right) if cls == "none" else E.filling(cls, w)
+    if cls == "none" and s.count(".") + s.count(":") > 2:
         return None
     return s if E.width(s) == w and M.tone_name(s) == cls else None
 
@@ -119,7 +120,7 @@ class Row:
         for i, u in enumerate(self.units):
             cls, was = self.gaps[i]
             w = self.at[i] - x
-            out += was if w == E.width(was) else E.filling("none", w, True) if i == 0 else texts(cls, w, was)
+            out += was if w == E.width(was) else E.filling("none", w, True) if i == 0 else texts(cls, w, was, out[-1:], u[1][0][1])
             for _, t in u[1]:
                 out += t
             x = self.at[i] + u[4]
@@ -214,14 +215,20 @@ def dotted(rows, many=3, near=34):
 NEVER = {("/", "|"), ("/", "＼"), ("‘,", "＼"), ("＼", "‘,"), ("／", "/"), ("／", "|"), ("|", "/"), ("‘,", "|"), ("|", "‘,"), ("＼", "|"), ("√", "/"), ("/", "√")}  # (mark, the one between): in one line in none of 46 works
 
 
-def back(rows):
-    """[(row, x, marks)]: a line that changes its slope for one row and takes it back"""
-    S, out = Sheet(rows), []
+def back(rows, named=None):
+    """[(row, x, marks)]: a line that changes its slope for one row and takes it back. named = {name: [(row, x, text)]} of the plan: a shoulder and the frill under it are no line"""
+    import watch as W
+    S, out, name = Sheet(rows), [], W.whose(named)
+    apart = lambda r, i, k, j: W.one_edge(name(r, S.marks[r][i][0]), name(k, S.marks[k][j][0])) is False
     same = {"l": "|", "│": "|", "i": "|", "｜": "|"}
     for (r, i), j in S.down.items():
         a, b = (same.get(m, m) for m in (S.marks[r][i][3], S.marks[r + 1][j][3]))
         q, n = (r + 1, j), 1
+        if named and apart(r, i, r + 1, j):
+            continue
         while (a, b) in NEVER and q in S.down and n <= (3 if (a, b) == ("√", "/") else 1):  # `√` and back over two or three rows stands in none either
+            if named and apart(*q, q[0] + 1, S.down[q]):
+                break
             q = q[0] + 1, S.down[q]
             c = S.marks[q[0]][q[1]][3]
             if same.get(c, c) != b:
@@ -269,6 +276,9 @@ class Sheet:
             if a[3] == b[3] in DOTTED:
                 off = min(abs(d - s) for s in DOTTED[a[3]])
                 c += LOOSE * (off > 0) + MORE * min(6, off)
+                continue
+            if a[3] == b[3] in STILL and d:
+                c += LOOSE + MORE * min(6, abs(d))
                 continue
             steps = C.STEPS.get(f"{a[3]} {b[3]}")
             if steps:
@@ -358,7 +368,8 @@ class Sheet:
     def level(self, q):
         """a run gets one step, or the longest part of it does"""
         moved = False
-        known = DOTTED.get(self.marks[q[0][0]][q[0][1]][3])
+        name = self.marks[q[0][0]][q[0][1]][3]
+        known = (0,) if name in STILL else DOTTED.get(name)
         for size in range(len(q), 1 if known else 2, -1):
             for at in range(len(q) - size + 1):
                 p = q[at:at + size]

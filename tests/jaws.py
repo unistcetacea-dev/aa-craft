@@ -36,7 +36,8 @@ SOURCES = {  # jaw of the source under three works of the diary and one the arti
     "chosen": ("379.5,20.3h 384.2,20.69 392.7,21.53 399.7,22.26 405,22.67 412,22.97 421.3,23.22 436.8,23.59 446.9,23.82 460.6,24.1 471.6,24.39 475,24.43 | 529.7,19.69 530.2,20.23 526,21 521.2,21.67 515.8,22.09 505.6,22.8 497.9,23.32 490.3,23.82 484.3,24.15 479.2,24.34 475,24.43",
                {20: [(527, "|")], 21: [(381, "∧"), (519, "/")], 22: [(397, "＼"), (510, "/")], 23: [(411, ")>｡"), (500, "ｲ")], 24: [(440, "＞.　_／")]})}
 TILTED = "249,15h 254,16h 265,17.1h 278,17.75h 289,18.1 300,18.55 312,18.9 325,19.2 335,19.4 342,19.48 | 400,13.6h 399,14.6h 396,15.6h 391,16.6 384,17.2 376,17.8 367,18.4 358,18.95 350,19.3 342,19.48"
-look = lambda line, rows, under=None: J.faults(J.read(line, under), [(r, x, m) for r, v in rows.items() for x, m in v])
+BESIDE = {"422": [(14, 260, "__,,.､vヽ`/"), (15, 213, "l￣∧")], "398": [(19, 281, "うぅ=‐-"), (19, 331, "-‐=≦")]}  # what else lies along the level side there: neck and collar
+look = lambda line, rows, under=None, near=(): J.faults(J.read(line, under), [(r, x, m) for r, v in rows.items() for x, m in v], near)
 LEANING = {"right": "75,9 86,10 92,11 106,12 115,12.5 124.5,13 129,13.25 | 214,9.4 207,10 197.5,11 184,12 167.5,12.5 155,12.75 139,13 129,13.25",
            "left": "67,9.8 71,10.9 73,12 74,13.3 87.5,14.2 110,15.04 130,15.46 150,15.83 162,16.08 | 235,9.7 232.5,10.67 229,11.57 222.5,12.5 212.5,13.5 202.5,14.14 186,14.97 175,15.46 162,16.08"}
 UPRIGHT = "62,9 72,10 77,11 86,12 102,13 117,13.4 136,14 147.5,14.5 | 223,9 220,10 216,11 206,12 192,13 175,13.5 160,14 147.5,14.5"
@@ -45,15 +46,18 @@ for flat, line in LEANING.items():
     puts = [p.split() for p in J.offer(q) if p.strip().startswith("put ")]
     said = [p for p in puts if p[1].startswith("chin")]
     check(f"leaning head: the {flat} side is the level one", J.leaned(q) == flat, J.leaned(q))
-    check(f"leaning head, {flat}: tip, floor and corner are offered in one row", len(said) == 3 and len({p[2] for p in said}) == 1 and "".join(p[5] for p in said).replace("＿", "") == ("＼＜" if flat == "right" else "＞／"), said)
+    line_ = J.incline.heights(J.underside(q))  # it rises 19 to 27 degrees there, falls 20: neither a floor nor a slash has that slope
+    check(f"leaning head, {flat}: a slow level side comes in groups of its slope, each on the line", said and all(p[5] in J.incline.ALL and J.incline.lies(p[5], int(p[3]), int(p[2]), line_) for p in said) and any(p[5] in (J.incline.RISING if flat == "right" else J.incline.FALLING) for p in said), said)
     check(f"leaning head, {flat}: the offered chin is not named", not any("[CHIN]" in f or "[JAW JOIN]" in f for f in J.faults(q, [(int(p[2]), int(p[3]), p[5]) for p in puts])), puts)
 check("leaning head: a tip hanging alone under the level side is named", any("hangs alone" in f for f in look(LEANING["right"], {10: [(77, "∧"), (200, "/")], 11: [(92, "＼"), (191, "ｲ")], 12: [(109, "＼"), (150, "＿／")], 13: [(121, "＞")]})))
 check("upright head: `＞＜` in a row of its own is no hanging tip", J.leaned(J.read(UPRIGHT)) is None and not any("hangs" in f for f in look(UPRIGHT, {13: [(106, ")>｡"), (175, "イ")], 14: [(131, "＞"), (149, "＜")]})))
 for k, (line, rows) in SOURCES.items():
     if k == "422":  # its cheek carries `∧` in two rows: the artist's own, the tool only says so
-        got = [s for s in look(line, rows) if "HATS" not in s]
+        got = [s for s in look(line, rows, None, BESIDE[k]) if "HATS" not in s]
     else:
-        got = look(line, rows)
+        got = look(line, rows, None, BESIDE.get(k, ()))
+    if k in BESIDE:
+        check(f"the level side of {k} would be open without its collar", any("[JAW GAP]" in s for s in look(line, rows)), look(line, rows))
     check(f"the artist's jaw {k} passes", not [s for s in got if not s.startswith("[CHIN]")], got)
 line, rows = SOURCES["chosen"]
 for name, l, r, want in (("a stroke far from the line, though it runs on", TILTED, {17: [(378, "/")], 18: [(276, "＼"), (361, "／")], 19: [(297, "＞"), (344, "＜")]}, "R19 `＞` (left) lies 9 dots outside"),
@@ -227,7 +231,7 @@ for marks, bad_ in (("､__,", True), ("‘　　　’", False)):
     said = call("face", "--dir", d, "--nose", "205,9.2", "--mouth", "188,10.3 226,10.3", "--jaw", JAW, "--out", d / "f.png") + call("make", "--dir", d, "--bare")
     check(f"the width of a mouth is measured: {marks}", ("dots wide, the source" in said) == bad_ and ("[MOUTH LINE]" in said) == bad_ and "STOP" not in said, said)
 check("a mouth of one point still goes", "STOP" not in call("face", "--dir", d, "--mouth", "206,10.3", "--jaw", JAW, "--out", d / "f.png") and "mouth_ends" not in json.loads((d / "face.json").read_text(encoding="utf-8")))
-check("three points are no mouth", "both corners" in call("face", "--dir", d, "--mouth", "1,2 3,4 5,6", "--jaw", JAW, "--out", d / "f.png"))
+check("four points are no mouth", "both corners" in call("face", "--dir", d, "--mouth", "1,2 3,4 5,6 7,8", "--jaw", JAW, "--out", d / "f.png"))
 # the place of the mouth: the line from the middle of the eyes to the chin that was drawn, not the x of the source
 import proportion as F
 eye_ = {"mid": 200.0, "from": (200.0, 180.0), "span": 150}
@@ -252,6 +256,19 @@ d = canvas("put mouth 10 190 ~! ‘　　　’\n")
 call("face", "--dir", d, "--jaw", JAW, "--out", d / "f.png")
 check("a mouth nobody measured is named, last of all", "[MOUTH]" in (said := call("make", "--dir", d, "--bare")) and "NOT YET A FACE TO SHOW" in said, said)
 check("T mouth asks for the corners", "read both corners" in call("mouth", "--dir", d))
+# the artist's own redrawing of a leaning chin over its source: one corner mark a row, skin between
+OWN = ("168,14h 170,15h 171,15.8 172,16.5 175,17.1 186,18 203,19.1 217,19.8 228,20.25 | 354,15h 350,16.4h 340,17.6h 326,18.3", "228,20.25 237,20.25 258,20.0 278,19.5 296,19.15 310,18.75 326,18.3")
+own, drawn = J.read(*OWN), [(17, 169, "∧"), (18, 187, "＼"), (19, 203, "＼"), (20, 225, ">＜"), (19, 283, "＜"), (18, 315, "イ")]
+check("the artist's chin of single corner marks passes", not J.faults(own, drawn), J.faults(own, drawn))
+check("a chin whose lower end is the point leans as well", J.as_lean(own)[1] == "right")
+free = J.lone(own)
+check("the tool lays that chin itself, within ten dots", free and free[0][2] == ">＜" and abs(free[0][1] - 225) <= 3 and free[1][0] == 19 and free[1][2] == "＜" and abs(free[1][1] - 283) <= 10, free)
+check("it is offered beside the ready jaw, not inside it", any("corner by corner" in q and "`＜` R19" in q for q in J.offer(own)) and not any(q.startswith("  put") and "＜" in q for q in J.offer(own)))
+other = {{"left": "right", "right": "left", "under": "under"}[k]: [[600 - p[0], *p[1:]] for p in (q[::-1] if k == "under" else q)] for k, q in own.items()}
+check("the same chin the other way round", J.as_lean(other)[1] == "left" and J.lone(other)[1][2] == "＞", J.lone(other))
+check("the tip alone, with nothing on the slow side, does not pass", J.faults(own, [q for q in drawn if q[2] not in ("＜", "イ")]), "")
+check("a corner mark beside its line does not pass", any("[JAW OFF] R19" in q for q in J.faults(own, [*drawn[:4], (19, 246, "＜"), drawn[5]])), J.faults(own, [*drawn[:4], (19, 246, "＜"), drawn[5]]))
+check("an upright head gets no such chin", J.lone(J.read(UPRIGHT)) is None)
 check("the closed line of a large face is let be", not T.W.things({"mouth": [(8, 140, "'ー-‐'")]}, []))
 print(f"{ok} passed, {bad} failed")
 sys.exit(bool(bad))

@@ -9,6 +9,7 @@ import engine as E
 import tidy as D
 import diary as Q
 import proportion as F
+import jaw as J
 import eyekind as Y
 import aa_tool as T
 
@@ -53,6 +54,18 @@ def at(rows, mark):
 
 read = lambda p: Path(p).read_text(encoding="utf-8").rstrip("\n").split("\n")
 
+# where the edge of a cloth turns from `/∧` into `＼` the outer stroke runs on (measured on finished works: 21-25 dots), it does not fall back under it
+E.on_white(True)
+page = E.Page(700, 24)
+bend = E.Line("capeR", E.smooth([(200, 18), (284, 12 * 18), (400, 19 * 18)]), 5, taut=True)
+page.add(bend)
+page.solve()
+E.on_white(False)
+row = [(p.cand[i][0], int(p.x[i])) for p, i in zip(bend.parts, bend.pick)]
+turn = [b[1] - a[1] for a, b in zip(row, row[1:]) if (a[0], b[0]) == ("/∧", "＼")]
+check("a taut edge turns once from `/∧` into `＼` and the outer stroke runs on", len(turn) == 1 and 20 <= turn[0] <= 26, row)
+check("a jaw read as hidden in every row asks for no mark", J.covered({"left": [[1, 2, True]], "right": [[1, 2, True]]}) and not J.covered({"left": [[1, 2, True]], "right": [[1, 2, False]]}) and not J.covered(None))
+
 # one group, one step
 d = canvas("run a V/ | 100,1 170,11\nrun b /∧ step=7 | 200,1 270,11\n")
 said = call("make", "--dir", d, "--bare")
@@ -60,7 +73,8 @@ rows = read(d / "aa.txt")
 for m in ("V/", "/∧"):
     xs = at(rows, m)
     check(f"`run` sets {m} in every row with one step", len(xs) == 10 and len(set(b - a for a, b in zip(xs, xs[1:]))) == 1, xs)
-check("`run` stays on its path", abs(at(rows, "V/")[5] + E.width("V/") / 2 - (100 + 7 * 5.5)) < 5, at(rows, "V/"))
+for m, x in (("V/", 100), ("/∧", 200)):  # the outer stroke is the edge, not the middle of the two
+    check(f"the outer stroke of {m} lies on the path of its `run`", max(abs(v + E.edge(m) - (x + 7 * (k + .5))) for k, v in enumerate(at(rows, m))) < 6, at(rows, m))
 d = canvas("run a V/ | 100,1 220,11\n")
 check("a group outside its step is named", "[RUN]" in call("make", "--dir", d, "--bare"))
 d = canvas("run a V/ | 100,9 220,1 100,3\n")
@@ -77,13 +91,13 @@ check("without it the plan's tones are there", sum("::::" in s for s in full) >=
 said = call("make", "--dir", d, "--bare", "--out", d / "bare.txt")
 check("a second bare round keeps the first", read(d / "bare.txt") == bare, said)
 
-# the tone into an approved text
+# the tone into the finished lines
 said = call("tone", "--dir", d, "--text", d / "bare.txt", "--out", d / "toned.txt")
 toned = read(d / "toned.txt")
 check("the tone fills from stroke to stroke", all("::::" in s and not re.search(r"\|　|　\|", s.strip("　 .")) for s in toned[1:11]), toned)
-check("no approved stroke moves by more than a dot", all(abs(x - y) <= 1 for s, t in zip(bare, toned) for x, y in zip([E.width(s[:m.start()]) for m in re.finditer(r"\|", s)], [E.width(t[:m.start()]) for m in re.finditer(r"\|", t)])), said)
+check("no stroke of the line-art moves by more than a dot", all(abs(x - y) <= 1 for s, t in zip(bare, toned) for x, y in zip([E.width(s[:m.start()]) for m in re.finditer(r"\|", s)], [E.width(t[:m.start()]) for m in re.finditer(r"\|", t)])), said)
 check("no stroke is lost or added", [re.sub("[　 .:]", "", s) for s in bare] == [re.sub("[　 .:]", "", s) for s in toned])
-check("the approved text is never overwritten", "another name" in call("tone", "--dir", d, "--text", d / "bare.txt", "--out", d / "bare.txt"))
+check("the line-art is never overwritten", "another name" in call("tone", "--dir", d, "--text", d / "bare.txt", "--out", d / "bare.txt"))
 (d / "face.txt").write_text(box + "area none | 60,4 150,4 150,8 60,8\nput eyeL 5 80 ~0 斗劣ミ ⏎@8 Vり\n", encoding="utf-8")
 call("make", "--dir", d, "--bare", "--plan", d / "face.txt", "--out", d / "f1.txt")
 said = call("tone", "--dir", d, "--plan", d / "face.txt", "--text", d / "f1.txt", "--out", d / "f2.txt")
@@ -169,30 +183,31 @@ said = call("steps", "--dir", d)
 check("steps names the first thing that is missing and the open parts", "next: 3  line drawing" in said and "still open jaw, hair, neck" in said and "[x] 3  both eyes in the plan" in said, said)
 
 # round 1: what is made of tone alone waits, long dotted edges get their solid line; round 2 sets it
-d = canvas("area black | 60,1 200,1 200,11 60,11\nline a straight nosnap free | 60,1 60,11\nline b straight nosnap free fold=l | 200,1 200,11\nline c ladder nosnap | 100,2.5 150,5.5\nline d nosnap free loose=3 | 210,1 264,10\n")
+d = canvas("area black | 60,1 200,1 200,11 60,11\nline a straight nosnap free | 60,1 60,11\nline b straight nosnap free fold=l | 200,1 200,11\nline c ladder nosnap | 100,2.5 150,5.5\nline d nosnap free loose=4 | 210,1 264,10\n")
 said = call("make", "--dir", d, "--bare")
 rows = read(d / "aa.txt")
 check("a ladder waits for its tone", "come with `T tone`: c" in said and not any("-_" in s for s in rows), said[:400])
 check("no fold on white", not any("=-" in s for s in rows), rows)
-check("a long dotted edge is named with its solid line", re.search(r"\[DOTTED\] d R0\d-\d\d.*run dS V/ \| 2\d\d,", said), said)
-line = re.search(r"`(run dS V/ \| [^`]+)`", said)
+check("a long dotted edge is named with its solid line", re.search(r"\[DOTTED\] d R0\d-\d\d.*run dS /∧ \| 2\d\d,", said), said)
+line = re.search(r"`(run dS /∧ \| [^`]+)`", said)
 (d / "plan3.txt").write_text(line[1] + "\n", encoding="utf-8")
 call("make", "--dir", d, "--bare", "--plan", d / "plan3.txt", "--out", d / "run.txt", "--fresh")
-check("and that line can be made as it is printed", len(at(read(d / "run.txt"), "V/")) >= 7, read(d / "run.txt"))
-(d / "approved.txt").write_text("\n".join(rows) + "\n", encoding="utf-8")
-said = call("tone", "--dir", d, "--text", d / "approved.txt", "--out", d / "toned.txt")
+span = [int(v) for v in re.search(r"\[DOTTED\] d R(\d+)-(\d+)", said).groups()]
+check("and that line can be made as it is printed", len(at(read(d / "run.txt"), "/∧")) >= span[1] - span[0], read(d / "run.txt"))
+(d / "white.txt").write_text("\n".join(rows) + "\n", encoding="utf-8")
+said = call("tone", "--dir", d, "--text", d / "white.txt", "--out", d / "toned.txt")
 toned = read(d / "toned.txt")
 check("the ladder comes with the tone", sum("-_" in s or "- _" in s for s in toned) >= 2, (said, toned))
 check("the fold too, against its line, and once", sum("=-|" in s for s in toned) >= 4 and not any("=-=-" in s for s in toned), toned)
 check("black is there", sum(bool(re.search("[ﾆニ]{4}", s)) for s in toned) >= 9, toned)
 moved = [abs(p - q) for p, q in zip(at(rows, "|"), at(toned, "|"))]
-check("the approved strokes stay", max(moved) <= 1, moved)
+check("the strokes of the line-art stay", max(moved) <= 1, moved)
 
 # an end of a tone without a stroke
 d = canvas("area black | 60,1 180,1 180,9 60,9\nline a straight nosnap free | 60,1 60,9\nline e open left=ﾆ=- nosnap | 180,1 180,9\n")
 call("make", "--dir", d, "--bare")
-(d / "approved.txt").write_text((d / "aa.txt").read_text(encoding="utf-8"), encoding="utf-8")
-call("tone", "--dir", d, "--text", d / "approved.txt", "--out", d / "toned.txt")
+(d / "white.txt").write_text((d / "aa.txt").read_text(encoding="utf-8"), encoding="utf-8")
+call("tone", "--dir", d, "--text", d / "white.txt", "--out", d / "toned.txt")
 toned = read(d / "toned.txt")
 check("an open end closes the tone by fading", sum(s.endswith("ﾆ=-") for s in toned) >= 6 and all(E.width(s) <= 190 for s in toned), toned)
 

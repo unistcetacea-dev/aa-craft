@@ -6,6 +6,7 @@ The engine decides which glyphs lie on that path, at which step, and moves whole
 until the tone between them comes out without a leftover. Both are solved together, from tables counted
 on the artist's finished works (resources/habits.json). x = dots, y = dots, 18 dots a row.
 """
+import copy
 import json
 import math
 import re
@@ -25,7 +26,7 @@ PLAIN = {"hair": r" ?:+ ?", "fine": r" ?(?:\.?(?::\.)+:?) ?", "black": r"[-=]*[�
 for _c, _p in PLAIN.items():  # half blank gaps were the open end of a tone, no filling
     HABITS["text"][_c] = {w: s for w, v in HABITS["text"][_c].items() if (s := [q for q in v if re.fullmatch(_p, q)])}
 # what every kind of mistake costs; tuned until the engine set the artist's own marks on the artist's own paths
-SET = {"bare": 3.0, "corner": .6, "turn": 1.6, "joint": .45, "rare": .22, "context": .55, "slope": .045, "dev": 1.4, "power": 1.6, "gap": 1.0, "break": 5.0, "lean1": .5, "lean2": 1.2, "lean3": 2.2, "keep": .12, "calm": 9.0, "first": .15,
+SET = {"bare": 3.0, "corner": .6, "turn": 1.6, "joint": .45, "rare": .22, "context": .55, "slope": .045, "dev": 1.4, "power": 1.6, "gap": 1.0, "break": 5.0, "aslant": 40.0, "keep": .12, "calm": 9.0, "first": .15,
        "b_ﾉ": .9, "b_(": 1.2, "b_)": 1.2, "b_{": 1.5, "b_}": 1.5, "b_│": 1.6, "b_八": 9.0, "b_l": .5, "b_Ⅵ": .8, "b_ﾔ": .1, "b_ﾟ｡": .5, "b_√": 0.0, "b_′": 0.0, "b_,′": 0.0, "b_,ﾞ": 0.0, "b_｀､": 0.0, "b_‘,": 0.0, "b_∨": 0.0, "b_∧": 0.0, "touch": .3}
 if (RES / "weights.json").exists():
     SET.update(json.loads((RES / "weights.json").read_text(encoding="utf-8")))
@@ -40,21 +41,41 @@ SET.setdefault("step", 0.6)
 SET.setdefault("by_slope", 0.0)  # the mark that belongs to this direction beside this tone
 SET.setdefault("by_slope_dense", 2.0)
 SET.setdefault("white", .45)  # the same on bare white, and what a mark costs there (`w_`)
-for _g, _v in {"√": 0.0, "‘,": .6, "`､": .8}.items():
+for _g, _v in {"√": 0.0, "‘,": .6, "`､": .8, "{": 3.0, "}": 3.0}.items():  # a lone brace in a round outline is a tooth
     SET.setdefault("w_" + _g, _v)
 SET.setdefault("bar", 2.5)
+SET.setdefault("bar_hair", 7.0)  # in hair, ribbons and sleeves on white: a round lock with `√` in it has a tooth there
+SET.setdefault("rungs", 7.0)  # `√|` over `√|`: both bars are closed at the right and stand as rungs; 19 of 362 works of the diary, two open ones under each other 158
+SET.setdefault("wave", 4.0)  # `_､＜⌒` on a line that is straight there: Tera has it on an upper swell, or as one whole run on a wavy edge; one row of it in a belt is a step
+SET.setdefault("corner_level", 2.0)
 SET.setdefault("closing", 9.0)  # there, how badly a closed tip may fit before two edges are left as they are
 SET.setdefault("early", 2.5)  # and what a row costs that it takes from the one that stops
 SET.setdefault("meet", .5)  # on bare white, a dot of crack between an end and the line it runs into
 SET.setdefault("dots_on", 3.0)  # on bare white, one dotted mark more under a dotted one, or `∧` under `∧`: a row or two carry a bend, a whole outline of them looks torn
 SET.setdefault("full", 2.0)  # a tone that does not come out at a width
 SET.setdefault("share", 0.0)  # pressure towards the share of marks a picture of the master's has: off, since it broke even runs (a leg in `ﾔ ﾔ ﾔ ﾔ`) into steps
+SET.setdefault("dots_run", 5.0)  # and each further one in a run: three dotted rows and more are one in four of the diary's on white, long lines there are blocks of solid marks
+SET.setdefault("astray", 1.0)  # on white, where the path turns as a whole (`swing`): what each dot costs that a mark lies farther beside the path than `loose` and two more allow. Without it `＼` ran on 16 dots past the bend of a head and came back as six `|`: a box
+SET.setdefault("box", 3.0)  # `Page.unbox`: a dot beside the path in a column of `|` where the path turns
+SET.setdefault("squeeze", 14.0)  # `＼` under `＼` four dots and more off its step: a slope between two marks is divided into blocks, not squeezed into one of them
+SET.setdefault("knee", 10.0)  # in a `taut` line: from one straight mark into another more than 12 dots a row away
+SET.setdefault("back_exact", 30.0)  # there a turn back is the form, but one single mark is no turn: `‘, ‘, ＼ ‘,`
+SET.setdefault("uneven", 20.0)  # the same mark under itself off its step in such a line
+SET.setdefault("exact", 6.0)  # on white, `loose=3` and less: a dot beside the source costs so much more. Arms, legs, a neck keep their swell; without it a belly of 13 dots in nine rows came out as `|||||||||`
+SET.setdefault("one_bend", 12.0)  # on white, in a `taut` line: a wobble of the source under this many dots is no bend. The line keeps one sense from end to end and the source gives way
+SET.setdefault("tread", 30.0)  # on white: an upright that goes on as an upright more than six dots aside is a stair, whatever thin `l` it is written with
+SET.setdefault("give", 1.8)  # there the marks that make a block (`| ＼ ／ /`) may stand this many times farther beside the source
+SET.setdefault("back_cloth", 60.0)  # the price of `＼ | ＼` and `| ＼ |` there, where the form itself does not turn
+SET.setdefault("stray", 6.0)  # and no `( ) { } ﾉ` between two blocks: a round mark on a straight edge is a step of a stair
+SET.setdefault("back_white", 16.0)  # on white: `＼＼＼ | ＼＼＼`. Of 550 blocks of `＼` in the diary 17 are taken up again after another mark; what is left over goes to the top or the foot
 SET.setdefault("never", 4.0)
 SET.setdefault("deep", 4.0)
 SET.setdefault("kin", 0.6)
 SET.setdefault("other", 2.0)
 SET.setdefault("off", 1.2)  # a run of one mark that leaves its step by a dot
 SET.setdefault("again", 0.8)  # the same flat piece once more
+SET.setdefault("seam", 1.2)  # in a flat piece laid anew beside a stroke: a dot by which the ink jumps from one unit to the next. For a line with all its room it is no gain: the piece without a step stopped short of its end
+SET.setdefault("torn", 0.7)  # a long flat piece laid anew beside a stroke of another line: a dot of its path without ink. `､丶｀` reads as a line only while the line runs on before it
 SET.setdefault("chain", 0.5)  # how much it counts which mark the master sets under which
 CHAIN = {a: {b: -math.log(max(p, .002)) for b, p in v.items()} for a, v in json.loads((RES / "chain.json").read_text(encoding="utf-8")).items()}
 SHARES = json.loads((RES / "shares.json").read_text(encoding="utf-8"))  # share of the strokes of a picture that each mark has: lower quartile, middle, upper quartile
@@ -65,6 +86,7 @@ def char_width(c: str) -> int:
     return int(round(FONT.getlength(c)))
 
 
+@lru_cache(maxsize=1 << 16)
 def width(s: str) -> int:
     return sum(char_width(c) for c in s)
 
@@ -83,12 +105,23 @@ def ink(text: str):
     return ys, xs - 4
 
 
+def edge(text):
+    """x at half height of the stroke of a two-stroke group that is the edge"""
+    ys, xs = ink(text)
+    if text not in ("V/", "/∧"):
+        return (xs.min() + xs.max()) / 2
+    leg = np.array([(xs[ys == y].min() if text == "V/" else xs[ys == y].max(), y) for y in sorted(set(ys.tolist()))], float)
+    return leg[:, 0].mean() + {"V/": 6, "/∧": 7}[text] / ROW * (8.5 - leg[:, 1].mean())
+
+
 @lru_cache(maxsize=None)
 def pen(text: str):
     """x of the stroke for each of the 18 heights of a row (straight on beyond its ends), and its first and last height."""
     ys, xs = ink(text)
-    if WHITE.on and text in ("V/", "/∧", "/,"):  # two strokes that are one thick line: it runs through the middle of both, at the step of the group
-        return xs.mean() + {"V/": 6, "/∧": 7, "/,": 5}[text] / ROW * (np.arange(ROW) - 8.5), 0, ROW - 1
+    if WHITE.on and text == "/,":
+        return xs.mean() + 5 / ROW * (np.arange(ROW) - 8.5), 0, ROW - 1
+    if WHITE.on and text in ("V/", "/∧"):  # two strokes, but the edge is ONE of them, the leg that falls to the right; the other is its thickness. `＼` before and after it runs on into that leg (＼ over /∧ at 0-2, /∧ over ＼ at 21-25, over | at 19-21)
+        return edge(text) + {"V/": 6, "/∧": 7}[text] / ROW * (np.arange(ROW) - 8.5), 0, ROW - 1
     at = {}
     for y in sorted(set(ys.tolist())):
         at[y] = xs[ys == y].mean()
@@ -120,13 +153,14 @@ def ridge(text: str):
 STEEP = ["|", "/", "／", "＼", "√", "ﾔ", "‘,", "｀､", "ﾟ｡", "∨", "∧", "′", ",′", ",ﾞ", "l", "Ⅵ", "ﾉ", "(", ")", "{", "}", "│", "八", "人"]
 ONLY_WHITE = ["`､", "V", "乂", "〈", "〉", "ノ", "V/", "/∧", "/,"]  # marks that a line gets on bare white only, where no tone holds the dotted ones together
 STEEP += ONLY_WHITE
+DOUBLE = ("/∧", "V/")  # on white the marks for a slope of 5-10 dots a row to the right, between `|` and `＼`: `/∧` when the open side lies at the right (an outline), `V/` when the thing itself does (the edge of a coat that stands open)
 TONED = {"｀､", "ﾟ｡", ",′", ",ﾞ", "ﾔ", "│", "∨", "Ⅵ"}  # these stand beside a tone only: on white the diary has them in one stroke of a thousand
 CLOSE = {"八": -1.8, "人": -1.6, "ﾉ": -1.4}  # what may end a line that goes on nowhere
 CLOSES = {("|", "/"): 0, ("/", "／"): 1.2, ("|", "／"): 1.5, ("＼", "|"): 1.5, ("＼", "l"): 1.9, ("＼", "/"): 1.9, ("√", "/"): 2, ("|", "√"): 2, ("l", "/"): 2}  # on white, what closes two edges in one row: -log of how many of the 358 works have it, `|/` first
-RUNS = {"|": {0: 0, 1: .5, -1: .5, 2: 1.2, -2: 1.2, 3: 2.2, -3: 2.2}, "l": {-2: .9, 2: .9, -3: 1.3, 3: 1.3, 1: .8, -1: .8}, "/": {-8: 0}, "／": {-17: 0, -18: .5},
+RUNS = {"|": {0: 0}, "l": {-2: .9, 2: .9, -3: 1.3, 3: 1.3, 1: .8, -1: .8}, "/": {-8: 0}, "／": {-17: 0, -18: .5},
         "＼": {17: 0, 18: .5}, "√": {-3: 0}, "ﾔ": {3: 0}, "‘,": {6: 0}, "｀､": {11: 0, 12: .3}, "ﾟ｡": {8: 0, 9: .3}, "∨": {7: 0}, "∧": {7: 0},
-        "′": {-6: 0, -5: .3}, ",′": {-6: 0}, ",ﾞ": {-5: 0, -6: .3}, "Ⅵ": {6: 0}, "│": {0: 0, 1: .6, -1: .6},
-        "`､": {11: 0, 12: .3}, "V/": {6: 0}, "/∧": {7: 0}, "/,": {5: 0}}  # one line, one step
+        "′": {-6: 0, -5: .3}, ",′": {-6: 0}, ",ﾞ": {-5: 0, -6: .3}, "Ⅵ": {6: 0}, "│": {0: 0},
+        "`､": {11: 0, 12: .3}, "V/": {6: 0}, "/∧": {7: 0}, "/,": {5: 0}}  # one line, one step. `|` fills its row and only stands: pushed aside row by row it is a flight of stairs (Tera); what leans gently is `l`, white above and below it, or a slanting mark
 DOTTED = {"‘,", "｀､", "`､", "ﾟ｡", "′", ",′", ",ﾞ"}
 TOPS = {g: math.log(max(1, HABITS["count"].get(g, 1))) for g in STEEP}
 
@@ -165,8 +199,8 @@ def off_step(a, b, dx):
 @lru_cache(maxsize=None)
 def joint_table(a: str, b: str):
     t = HABITS["joints"].get(f"{a} {b}")
-    if t is None and WHITE.on:  # the diary's dots spread more: of a pair the exact table does not know, only the steps it takes most
-        t = WHITE.joints.get(f"{a} {b}", {})
+    if WHITE.on and (t is None or a in ONLY_WHITE or b in ONLY_WHITE) and f"{a} {b}" in WHITE.joints:  # the diary's dots spread more: of a pair the exact table does not know, or knows from toned works only, the steps it takes most
+        t = WHITE.joints[f"{a} {b}"]
         t = {d: n for d, n in t.items() if n > 3 and 2 * n >= max(t.values())}
     return {int(d): n for d, n in (t or {}).items()}
 
@@ -179,10 +213,13 @@ def after_total(a: str) -> float:
 @lru_cache(maxsize=None)
 def joint_cost(a: str, b: str, dx: int) -> float:
     """What it costs to set `b` at `dx` dots from `a` in the row below, as one line."""
+    if a == b and a in "|│" and dx:
+        return SET["aslant"]
     t = joint_table(a, b)
     pa, pb = pen(a)[0], pen(b)[0]
     gap = abs(dx + pb[1] - pa[17])
     if WHITE.on and (a in ONLY_WHITE or b in ONLY_WHITE):  # marks without an exact table: on the diary's step or not at all
+        t = [d for d in t if abs(d + pb[1] - pa[17]) < 13]  # `＼` with `､ 13 dots back under it is another line beside it, no joint
         return 3.0 * min(abs(dx - d) for d in t) + 1.0 if t else 14.0
     if t:
         top = max(t.values())
@@ -214,7 +251,7 @@ def on_white(yes, file=None):
         WHITE.on = not yes  # the caches are of the table before
     if WHITE.on != bool(yes):
         WHITE.on = bool(yes)
-        for f in (pen, lean_of, strokes_in, gap_row, joint_table, after_total, joint_cost, slope_row, context_row, unit_table):
+        for f in (pen, lean_of, strokes_in, gap_row, joint_table, after_total, joint_cost, slope_row, context_row, unit_table, unit_ends):
             f.cache_clear()
 
 
@@ -284,6 +321,17 @@ def fits(cls: str, w: int, first: bool = False) -> bool:
     return width(filling(cls, w, first)) == w
 
 
+@lru_cache(maxsize=None)
+def spare(w: int, first: bool = False) -> bool:
+    """can a white gap of w dots be written with blanks alone, without a width dot? first = the gap at the start of a row: no halfwidth blank may begin it, so 85 and 117 go inside a row only"""
+    return w == 0 or w > 0 and not set(s := blanks(w, first)) - set(" 　") and width(s) == w
+
+
+def spared(w: int, first: bool = False, reach: int = 9) -> list:
+    """the widths near w that need no width dot, the nearest first (w itself is not among them)"""
+    return sorted((v for v in range(max(0, w - reach), w + reach + 1) if v != w and spare(v, first)), key=lambda v: (abs(v - w), v))
+
+
 def filling(cls: str, w: int, first: bool = False, left: str = "", right: str = "") -> str:
     """The text of a gap. A width that cannot be written becomes the nearest one that can; the next gap takes up the difference."""
     for d in (0, 1, -1, 2, -2, 3, -3) if w > 0 else ():
@@ -304,7 +352,7 @@ def gap_cost(cls: str, w: int, first: bool = False) -> float:
         return 14.0
     if first:
         t = HABITS["start"]
-        return 0.6 * min(4.0, t[w] if w < len(t) else 0.0) + (SET["dots"] if ".." in blanks(w, True) else 0)
+        return 0.6 * min(4.0, t[w] if w < len(t) else 0.0) + (SET["dots"] if ".:" in blanks(w, True) else 0)
     if w == 0:
         return 0.5
     if cls in ("strokes", "wood", "floor"):
@@ -320,10 +368,9 @@ def gap_cost(cls: str, w: int, first: bool = False) -> float:
     t = HABITS["gap"][cls]
     c = t[w] if w < len(t) else t[len(t) - (MOD[cls] * 3) + (w - len(t)) % MOD[cls]]
     c = min(5.0, c)
-    if cls == "none" and re.search("[.:]", blanks(w)):  # a speck in white skin or white hair
-        c += min(3.0, SET["speck"]) if WHITE.on else SET["speck"]  # a line-art takes the dot and keeps its lines on their step
-    if cls == "none" and re.search("[.][.]|::", blanks(w)):  # two or three filler dots side by side are in none of the master's works
-        c += SET["dots"]
+    if cls == "none" and re.search("[.:]", blanks(w)):  # a width dot is cheap, a line off its step is not: every fourth white gap of the diary holds one, in toned works too
+        n = len(re.findall("[.:]", blanks(w)))
+        c = SET["speck"] + SET["dots"] * (n - 1) + (6.0 if n > 2 else 0.0)  # `＼...‘,`: three in a row are seen
     if cls == "black" and 10 < w < 15:  # `:: ` and `ﾆ:` look like hair
         c += 3
     if cls in ("hair", "fine") and w > 8 and SET["full"]:  # two in three of the master's come out without a blank
@@ -364,7 +411,7 @@ def context_row(left: str, right: str, weight: float):
 
 
 def blanks(w: int, first: bool = False, left: str = "", right: str = "") -> str:
-    """Fullwidth and halfwidth blanks of exactly `w` dots; a `.` or `:` beside a stroke where these two alone do not make it."""
+    """Fullwidth and halfwidth blanks of exactly `w` dots; where these two alone do not make it a `.` or `:`, right before the stroke that follows (`:|` `./` `:＼`: three of four in the diary), not afloat in the white."""
     if w <= 0:
         return ""
 
@@ -384,15 +431,15 @@ def blanks(w: int, first: bool = False, left: str = "", right: str = "") -> str:
     p = pure(w)
     if p:
         return lay(*p)
-    for n, dots in ((3, (".", ":")), (6, ("..", "::"))):
+    for n, dots in ((3, (".", ":")), (6, (".:", ".:"))):
         p = pure(w - n) if w >= n else None
         if w == n or p:
             body = lay(*p) if p else ""
             if first:
                 return dots[0] + body
-            if right[:1] in ("/", "／", "√", "′") and right:
+            if right and right[0] in "/／√′ﾉノ_＿￣-‐":
                 return body + dots[0]
-            if right[:1] in ("|", "l", "{", "│"):
+            if right:
                 return body + dots[1]
             if left[-1:] in ("＼", ",", "､"):
                 return dots[0] + body
@@ -575,6 +622,17 @@ def one_way(y, tol):
     return best[1], best[2]
 
 
+def one_lean(path, least=5):
+    """Does this line of five rows and more lean to ONE side from its beginning to its end? Only then can it be `taut`."""
+    down = path if path[-1, 1] >= path[0, 1] else path[::-1]
+    v = np.maximum.accumulate(down[:, 1])
+    if np.ptp(v) < least * ROW or (v - down[:, 1]).max() > 3:
+        return False
+    v = v + np.arange(len(v)) * 1e-6
+    step = np.diff(np.interp(np.arange(v[0], v[-1] + 1, ROW), v, down[:, 0]))
+    return bool(abs(step.sum()) >= 2 * len(step) and (step.min() >= -2 or step.max() <= 2))
+
+
 def curve(path, tol=2.5):
     """A drawn path without the small wobbles: between two real turns its slope changes in one direction only, a little in every row, which is what makes a curve
     of it and not a zigzag. Its ends, its flat stretches and its real corners stay. -> (path, rows in which the line begins to bend the other way)"""
@@ -649,10 +707,31 @@ def flat_cost(a: str, b: str) -> float:
 
 
 UNITS = {s: math.log(n) for s, n in HABITS["units"].items()}
+ARCH = 3.0  # what a finished arch is worth where the line bulges its way within the row, and what it costs on any other line
+
+
+@lru_cache(maxsize=None)
+def arch(u):
+    """+1: `u` is a whole top (`''"~~"''` at the head of the row, `-‐━‐-` in the middle, `_,,..､､､､､､..,,_` at the foot), -1: a whole bottom (`´^''冖''^｀`), 0: neither"""
+    return -1 if re.fullmatch(r"´\^''.*''\^｀", u) else 1 if re.fullmatch(r"''\"[ﾟ~￣]+\"''|_,,\.\.､+\.\.,,_|-‐[━…‥・]+‐-", u) else 0
+
+
 UNIT, PRIOR, HEIGHT, BARE, HOLE = 4.35, .29, .066, .37, .146  # one more unit, how much a common one is worth, a dot of height off, ink beside the path, path without ink
 
 
-def flat_pieces(q, keep=14, reach=5):
+LEVEL = {"￣": 1, "―": 8, "＿": 16}  # a long level line in finished works is one mark over and over (127, 51 and 69 works of the diary), never put together
+LONG_LEVEL, FLAT_ENOUGH = 60, 3.0  # dots
+
+
+def level(want):
+    """the height of the one mark that carries a long level stretch, or None: between two of the three heights the line moves, by 4 dots at most"""
+    n = len(want)
+    if want.max() - want.min() > FLAT_ENOUGH or abs((want[:max(1, n // 8)].mean() + want[-max(1, n // 8):].mean()) / 2 - want[n // 2 - n // 16:n // 2 + n // 16 + 1].mean()) >= 1.5:
+        return None  # it leans, or it is a low arch
+    return min(LEVEL.values(), key=lambda h: abs(h - want.mean()))
+
+
+def flat_pieces(q, keep=14, reach=5, at=None, seam=0.0):
     """Pieces along a shallow stretch inside one row, put together from the artist's own units (`_､-''~`, `｀丶、` ...): [(text, x, cost)]."""
     if q[0, 0] > q[-1, 0]:
         q = q[::-1]
@@ -664,6 +743,9 @@ def flat_pieces(q, keep=14, reach=5):
         want[i] = y % ROW if np.isnan(want[i]) else (want[i] + y % ROW) / 2
     ok = ~np.isnan(want)
     want = np.interp(np.arange(n), np.nonzero(ok)[0], want[ok])
+    h = at if at is not None else level(want) if n >= LONG_LEVEL else None  # at: the stretch is the rest of a longer one, whose height is settled
+    if h is not None:
+        want = np.full(n, float(h))
     names, W, R, inkm, first, last, prior = unit_table()
     big = R.shape[1]
     lo, hi = -14, n + reach  # a glyph may have white at its side, so the text can begin before the path
@@ -676,18 +758,30 @@ def flat_pieces(q, keep=14, reach=5):
         d[np.isnan(d)] = 0
         cost[i] = HEIGHT * np.minimum(d, 9).sum(1) + BARE * (inkm & out_side).sum(1) + HOLE * (~inkm & ~out_side & WITHIN[big](W)).sum(1)
     cost += UNIT - PRIOR * prior
+    if WHITE.on:
+        m = max(2, n // 8)
+        rise = (want[:m].mean() + want[-m:].mean()) / 2 - want[n // 2 - m // 2:n // 2 + m // 2 + 1].mean()
+        even = abs(want[:m].mean() - want[-m:].mean()) < 4
+        way = 0 if abs(rise) < 1.5 or not even else 1 if rise > 0 else -1
+        cost += np.array([0.0 if not arch(u) else -ARCH if arch(u) == way and w > .7 * n else ARCH for u, w in zip(names, W)])  # one top, not two beside each other
     s_at = np.arange(lo, hi)
     late = s_at[:, None] + last[None, :]
     cost[(late > n + reach) | (s_at[:, None] + first[None, :] < -reach)] = BIG
     head = BARE * np.maximum(0, s_at[:, None] + first[None, :])  # path left bare before the first ink
     tail = BARE * np.maximum(0, n - 1 - late)
     state, done = {s: [(0.0, "", s)] for s in range(lo, reach + 1)}, []
+    into, out_of = unit_ends()
+    climbs = [np.ptp(y) if len(y := path[max(0, i - 4):i + 5][~np.isnan(path[max(0, i - 4):i + 5])]) else 0.0 for i in range(hi - lo)]
+
+    def leaps(last, i):
+        """dots by which the ink jumps from the character `last` into every unit set behind it, more than the path climbs there"""
+        return np.maximum(0.0, np.abs(into - out_of[last]) - climbs[i] - 3)
     for s in range(lo, hi):
         if s not in state:
             continue
         i = s - lo
         for c, txt, st in sorted(state.pop(s))[:3]:
-            v = c + cost[i] + (head[i] if not txt else 0)
+            v = c + cost[i] + (head[i] if not txt else seam * leaps(txt[-1:], i))
             fin = v + tail[i]
             for u in np.argsort(fin)[:6]:
                 if fin[u] < BIG / 2:
@@ -697,7 +791,18 @@ def flat_pieces(q, keep=14, reach=5):
                 e = s + int(W[u])
                 if v[u] < BIG / 2 and e < n - 2 and len(txt) < 24:
                     state.setdefault(e, []).append((float(v[u]), txt + names[u], st))
-    done.sort(key=lambda t: t[0])
+    import flat  # here, for flat.py itself needs this module
+    falls = want[-max(2, n // 6):].mean() - want[:max(2, n // 6)].mean()
+
+    def against(txt):
+        """+ dear: a piece that rises where the line falls (`､丶｀` on a falling one): each of its marks lies near the path, the whole leans the other way"""
+        if abs(falls) < 6 or not txt.strip():
+            return 0.0
+        h = flat.shape(txt)[0]
+        return 6.0 if (h[-1] - h[0]) * falls < -6 * abs(falls) else 0.0
+    done = sorted((c + flat.STRANGE * flat.strange(txt) + against(txt), txt, st) for c, txt, st in done if not flat.NEVER.search(txt))
+    if h == LEVEL["―"]:  # the table of units has the master's `─`, of the same width; the long line of the diary is `―`
+        done = [(c, txt.replace("─", "―"), st) for c, txt, st in done]
     out, seen = [], set()
     for c, txt, st in done:
         if (st, width(txt)) in seen or (txt, st) in seen:
@@ -730,6 +835,14 @@ class WITHIN:
 
 
 @lru_cache(maxsize=1)
+def unit_ends():
+    """(height at which the ink of every unit begins, {character: height at which its ink ends})"""
+    ends = lambda v, k: (w[k] if len(w := v[~np.isnan(v)]) else np.nan)
+    names = unit_table()[0]
+    return np.nan_to_num(np.array([ends(shape(u), 0) for u in names]), nan=8.0), {c: float(np.nan_to_num(ends(ridge(c), -1), nan=8.0)) for c in {u[-1] for u in names}}
+
+
+@lru_cache(maxsize=1)
 def unit_table():
     """names, widths, ink height per column (padded), where there is ink, first and last ink column, log of how often"""
     units = WHITE.units if WHITE.on else UNITS
@@ -743,10 +856,20 @@ def unit_table():
     return names, np.array([len(v) for v in r]), table, has, has.argmax(1), big - 1 - has[:, ::-1].argmax(1), np.array([units[u] for u in names])
 
 
+def leans(rows):
+    """dots a row of a path, row by row"""
+    return np.clip(np.array([(q[-1, 0] - q[0, 0]) / max(3.0, abs(q[-1, 1] - q[0, 1])) * ROW * (1 if q[-1, 1] >= q[0, 1] else -1) for _, q in rows]), -26, 26)
+
+
+def swing(rows, reach=3):
+    """for every row, 0-1: does the path turn as a whole here, over seven rows? A cape that hangs, flares and hangs turns by 4-6 dots a row and may be laid in blocks beside its path; the side of a head turns by 10 and more, there a block is a corner."""
+    v = leans(rows)
+    return np.array([min(1.0, max(0.0, (np.ptp(v[max(0, i - reach):i + reach + 1]) - 6) / 4)) for i in range(len(v))])
+
+
 def roundness(rows):
     """for every row of a path, 0-1: how much its slope changes there. A straight line keeps one mark; on a round one every row takes the mark that has its slope."""
-    lean = [(q[-1, 0] - q[0, 0]) / max(3.0, abs(q[-1, 1] - q[0, 1])) * ROW * (1 if q[-1, 1] >= q[0, 1] else -1) for _, q in rows]
-    lean = np.clip(np.array(lean), -26, 26)
+    lean = leans(rows)
     out = np.zeros(len(lean))
     for i in range(len(lean)):
         a, b = max(0, i - 1), min(len(lean) - 1, i + 1)
@@ -755,8 +878,9 @@ def roundness(rows):
     return out
 
 
-def steep_pieces(q, loose, allow, bias, near=12, bent=0.0):
-    """Marks for one row of a steep line: [(text, x, cost)]. bent = roundness of the path in this row"""
+def steep_pieces(q, loose, allow, bias, near=None, bent=0.0, calm=False, exact=False, round_=0.0):
+    """Marks for one row of a steep line: [(text, x, cost)]. bent = roundness of the path in this row, round_ = swing around it"""
+    near = near or (20 if calm else 24 if WHITE.on else 12)
     loose = max(2.5, loose - 2.0 * bent)
     ys = np.clip((q[:, 1] % ROW).astype(int), 0, ROW - 1)
     lean = (q[-1, 0] - q[0, 0]) / max(3.0, abs(q[-1, 1] - q[0, 1])) * ROW * (1 if q[-1, 1] >= q[0, 1] else -1)
@@ -769,10 +893,10 @@ def steep_pieces(q, loose, allow, bias, near=12, bent=0.0):
         x = int(round(float(d.mean()))) + off
         dev = np.abs(d[:, None] - x[None, :]).mean(0)
         against = SET["against"] if own * lean < 0 and abs(own - lean) > 9 else 0.0  # a mark that leans the other way
-        c = against + SET["dev"] * (np.maximum(0.0, dev - .7) / loose) ** SET["power"] + (SET["slope"] + SET["round"] * bent) * max(0.0, abs(own - lean) - 2) + (SET["leg"] * bent if g in ("∨", "∧") else 0.0) + bias.get(g, SET.get("w_" + g, 6.0 if g in TONED else SET.get("b_" + g, 0.0)) if WHITE.on else SET.get("b_" + g, 0.0))
+        c = against + (SET["stray"] if (calm or exact) and g in "(){}ﾉ" else 0.0) + (SET["exact"] if exact else SET["dev"]) * (np.maximum(0.0, dev - .7) / (loose * (SET["give"] if calm and g in "|＼／/" else 1))) ** SET["power"] + (SET["astray"] * round_ * np.maximum(0.0, dev - loose - 2) if WHITE.on and not (calm or exact) else 0.0) + (SET["slope"] + SET["round"] * bent) * max(0.0, abs(own - lean) - 2) + (SET["leg"] * bent if g in ("∨", "∧") else 0.0) + bias.get(g, SET.get("w_" + g, 6.0 if g in TONED else SET.get("b_" + g, 0.0)) if WHITE.on else SET.get("b_" + g, 0.0))
         out += [(g, int(v), float(w)) for v, w in zip(x, c) if w < 9]
     out.sort(key=lambda t: t[2])
-    return out[:120]
+    return out[:120] + ([t for t in out[120:] if t[0] in "|＼／/"] if WHITE.on else [])  # on white a slope between two marks is two blocks of them, and at their bend they lie far beside the path
 
 
 # the edge of black cloth without a stroke: the tone itself steps down, `ﾆﾆ-_` twelve dots a row, `ﾆﾆ- _` twenty-two
@@ -799,7 +923,7 @@ ALSO = {"|": ["|", "l", "│"], "/": ["/", "′"], "‘,": ["‘,", "ﾟ｡", "�
 
 def joint_grid():
     """joint costs of all pairs of marks at every offset, for the weights that hold now"""
-    key = (WHITE.on, *(SET[k] for k in ("turn", "joint", "rare", "break", "step", "chain", "never", "dots_on")))
+    key = (WHITE.on, *(SET[k] for k in ("turn", "joint", "rare", "break", "step", "chain", "never", "dots_on", "squeeze", "tread")))
     chain = WHITE.chain if WHITE.on else CHAIN
     if joint_grid.key != key:
         joint_cost.cache_clear()
@@ -809,7 +933,7 @@ def joint_grid():
             for b, j in now:
                 for d in range(-45, 46):
                     v = joint_cost(a, b, d)
-                    g[i, j, d + REACH] = (6.0 if a == b and a in ONLY_WHITE and a not in RUNS else 0) + (SET["dots_on"] if WHITE.on and (a in DOTTED and b in DOTTED or a == b == "∧") else 0) + SET["chain"] * chain[a][b] + (SET["break"] + abs(v) if a == b and a in RUNS else SET["turn"] + min(14.0, v))
+                    g[i, j, d + REACH] = (SET["tread"] if WHITE.on and a in "|l│" and b in "|l│" and abs(d) > 6 else 0) + (6.0 if a == b and a in ONLY_WHITE and a not in RUNS else 0) + (SET["dots_on"] if WHITE.on and (a in DOTTED and b in DOTTED or a == b == "∧") else 5.0 if WHITE.on and (a == "∧" and b in DOTTED or b == "∧" and a in DOTTED) else 0) + SET["chain"] * chain[a][b] + (SET["break"] + abs(v) + (SET["squeeze"] if WHITE.on and a in "＼／/" and min(abs(d - s) for s in RUNS[a]) > 3 else 0) if a == b and a in RUNS else SET["turn"] + min(14.0, v))
         joint_grid.key, joint_grid.value = key, g
     return joint_grid.value
 
@@ -829,10 +953,12 @@ def corner_pieces(q, ends):
     """q = the flat stretch of one row; ends = {"R": 1, "L": -1}: at its right end it turns into a steep line going down, at its left into one going up: [(text, x, cost)]"""
     if q[0, 0] > q[-1, 0]:
         q = q[::-1]
+    inner = q[(q[:, 0] > q[0, 0] + 3) & (q[:, 0] < q[-1, 0] - 3)]  # without the uprights that stand in this row
+    at = level(inner[:, 1] % ROW) if np.ptp(q[:, 0]) + 1 >= LONG_LEVEL else None
 
     def marks(side, way):
         tx = q[:, 0].max() if side == "R" else q[:, 0].min()
-        hy = float(np.median(q[np.abs(q[:, 0] - tx) <= 9, 1])) % ROW
+        hy = float(np.median(q[np.abs(q[:, 0] - tx) <= 9, 1])) % ROW if at is None else at
         for n, g in enumerate(AT[side, way]):
             low, up, bar = CORNER[g]
             yield g, round(tx - (low if up is None else up)), SET["corner"] + .25 * n + HEIGHT * 7 * max(0.0, abs(bar - hy) - 2)
@@ -854,11 +980,13 @@ def corner_pieces(q, ends):
                 else:
                     out += [(a or b, (ax if a else bx) + d, ac + bc + .5 * abs(d) + BARE * max(0.0, np.ptp(q[:, 0]) - width(a or b))) for d in range(-3, 4)]
                 continue
-            for t, x, c in flat_pieces(rest):
+            for t, x, c in flat_pieces(rest, at=at):
                 d = abs(x - width(a) - ax) if a else 0
                 e = abs(x + width(t) - bx) if b else 0
                 if d <= 4 and e <= 4:
                     out.append((a + t + b, x - width(a), c + ac + bc + .5 * (d + e)))
+    if at == LEVEL["―"]:  # a level line in the middle of its row meets an upright at the very height of the corner: closed in 14 of 26 places of the diary
+        out = [(t, x, c - SET["corner_level"]) for t, x, c in out]
     out.sort(key=lambda t: t[2])
     return out[:24]
 
@@ -872,6 +1000,47 @@ def point_pieces(q, sign):
     if s < .4:
         return []
     return [(g, round(q[i, 0] - x) + d, SET["corner"] + 1.2 * abs(slope - s) + .5 * abs(d)) for g, (slope, x) in POINT[sign].items() for d in range(-3, 4)]
+
+
+# a line that goes up and comes down again (1) or down and up (-1) inside one row, each in five and more of 400 finished works: (text, works)
+BOWS = {1: {"／￣＼": 118, "/￣＼": 102, "／⌒＼": 50, "／￣￣＼": 36, "/^＼": 27, "(⌒)": 23, "〈￣＼": 19, "/⌒＼": 17, "/￣￣＼": 17, "／^＼": 16, "(⌒＼": 15, "／⌒)": 13, "/^〉": 11, "/￣〉": 11, "ノ￣＼": 11, "(^＼": 7, "/⌒)": 6, "(￣＼": 6, "ノ⌒＼": 6, "/⌒丶": 6},
+        -1: {"＼_/": 62, "＼__/": 55, "＼__／": 41, "＼＿／": 35, "＼＿ノ": 34, "(_)": 26, "(__)": 26, "＼_／": 23, "＼__ノ": 22, "＼＿＿／": 22, "＼＿＿ノ": 19, "＼_)": 15, "乂__／": 15, "＼＿/": 14, "＼_ノ": 14, "乂__ノ": 12, "＼＿＿/": 12, "＼__〉": 10, "〈_/": 10, "＼__)": 10}}
+PAIRS = json.loads((RES / "pairs.json").read_text(encoding="utf-8"))  # character -> those that finished works set right behind it
+ROOM = 3  # dots by which two pieces may lie on each other and still make room by going aside (`shoved`)
+LONG = 60  # dots of a level stretch from which on solid groups exist for it; a shorter slant has only dotted ones
+
+
+def beside(t, x, q):
+    """what a flat piece costs, laid anew where a stroke of another line stands beside it: holes in a long one, leaps up or down that are no step of a band, neighbours no finished work has"""
+    ink_, way = np.flatnonzero(~np.isnan(shape(t))) + x, np.arange(int(q[:, 0].min()), int(q[:, 0].max()) + 1)
+    holes = int((np.abs(way[:, None] - ink_[None, :]).min(1) > 2).sum()) if len(ink_) and len(way) > LONG else 0
+    pairs = [(a, b) for a, b in zip(t, t[1:]) if not (a + b).isspace() and " " not in (a, b) and "　" not in (a, b)]
+    end = lambda c, k: next(iter((v := ridge(c))[~np.isnan(v)][k:][:1]), 8.0)
+    leaps = sum(max(0.0, abs(end(a, -1) - end(b, 0)) - 5) for a, b in pairs if not {a, b} <= set("￣-=ﾆ_＿"))
+    return SET["torn"] * holes + leaps + 3 * sum(b not in PAIRS.get(a, "") for a, b in pairs)
+
+
+BOW = 5  # dots that both ends lie lower (higher) than the middle
+
+
+def bow_pieces(q, way):
+    """q = a row in which the line comes back to the height it began at, with both legs in the row below (1: the loop of a strand) or above (-1: the floor of a pocket): written as one arch, not as the two halves of a flat line"""
+    y = q[:, 1]
+    i = int((-y * way).argmax())
+    if not (min((y[0] - y[i]) * way, (y[-1] - y[i]) * way) >= BOW and np.ptp(y) >= max(8, .3 * np.ptp(q[:, 0])) and min(abs(q[i, 0] - q[0, 0]), abs(q[-1, 0] - q[i, 0])) >= 4 and (q[i, 0] - q[0, 0]) * (q[-1, 0] - q[i, 0]) > 0):
+        return []
+    p, out = np.stack([q[:, 0], y % ROW], 1), []
+    for t, works in BOWS[way].items():
+        ys, xs = ink(t)
+        if not .6 <= np.ptp(xs) / max(1, np.ptp(q[:, 0])) <= 1.6:
+            continue
+        mid = round((q[:, 0].min() + q[:, 0].max() - xs.min() - xs.max()) / 2)
+        foot = xs[ys >= ys.max() - 1] if way > 0 else xs[ys <= ys.min() + 1]  # there the legs go on in the next row
+        for x in range(mid - 5, mid + 6):
+            far = np.hypot(xs[:, None] + x - p[None, :, 0], ys[:, None] - p[None, :, 1])
+            legs = abs(foot.min() + x - q[:, 0].min()) + abs(foot.max() + x - q[:, 0].max())
+            out.append((t, x, UNIT / 2 - PRIOR * math.log(works) + far.min(0).mean() + far.min(1).mean() + .2 * legs))
+    return sorted(out, key=lambda c: c[2])[:12]
 
 
 def open_end(t, x, edge):
@@ -889,29 +1058,33 @@ SOFT = lambda name: False  # aa_tool puts watch.soft here: which names mean hair
 class Line:
     pale = False
 
-    def __init__(self, name, path, loose=4.0, marks=None, bias=None, solid=False, left="", right="", ladder=False, keep=None, alone=False, open_=False, strict=False):
+    def __init__(self, name, path, loose=4.0, marks=None, bias=None, solid=False, left="", right="", ladder=False, keep=None, alone=False, open_=False, strict=False, taut=False):
         self.name, self.path, self.loose = name, path, loose
         self.fade = left, right  # text that hugs the line on either side in every row, such as `-=ﾆ三`; `=-` of a fold keeps its tone beyond it
         self.alone = alone or open_  # no joining mark at its ends
         self.strict = bool(marks and strict)
         self.soft = SOFT(name)  # hair, ribbon, sleeve: no `＞ ＜` as a corner (bare.md 4)
-        known = [g for g in STEEP if g != "人" and (g not in ONLY_WHITE or WHITE.on and g == "`､")]  # `V/` belongs to bands, `乂 〈 〉 V` to ends: only where the plan names them
+        self.calm = bool(WHITE.on and taut and not marks and one_lean(path))  # said in the plan, never guessed from a name: a long edge that falls taut bends once; an arm, a leg, a lock keeps every swell
+        self.exact = bool(WHITE.on and loose <= 3 and not marks)
+        known = [g for g in STEEP if g != "人" and (g not in ONLY_WHITE or WHITE.on and g == "`､" or self.calm and g in DOUBLE) and not (self.exact and g in "八∧∨" or WHITE.on and not solid and g in "∧∨")]  # a limb that forks nowhere ends in no `八` and wears no `∧` as a hat; `∧ ∨` stand on white only where the plan names them or says `solid`: over a `|` they are a hat; `乂 〈 〉 V` belong to ends, and `V/ /∧` to a `taut` line: elsewhere only where the plan names them
         allow = [g for g in known if not (solid and g in DOTTED)]
         b = dict(bias or {})
         if marks and strict:
             allow = list(marks)
         elif marks:  # who names the marks gets these and no others
             allow = list(marks)
+        self.allow, self.bias = allow, b
         self.named = bool(marks)
         self.strange = []  # rows in which none of the named marks lies near the path
         self.parts = []
         turns = self.turns = set()
         if SET["curve"] and not (ladder or open_ or self.strict):
-            path, turns = curve(path, min(4.0, SET["curve"] * loose))
+            path, turns = curve(path, SET["one_bend"] if self.calm else min(4.0, SET["curve"] * loose))
             self.path, self.turns = path, turns
         rows = portions(path)
         bent = roundness(rows) if loose < 7 and not self.strict and not ladder and not open_ else np.zeros(len(rows))  # inside hair (loose 7 and more) a line stays plain
-        for (r, q), arc in zip(rows, bent):
+        far = swing(rows) if bent.any() else bent
+        for k, ((r, q), arc) in enumerate(zip(rows, bent)):
             dx, dy = np.ptp(q[:, 0]), np.ptp(q[:, 1])
             cand = []
             if open_:  # an end of a tone without any stroke
@@ -923,11 +1096,15 @@ class Line:
                 self.parts.append(Part(r, q, cand, self))
                 continue
             if dx <= 30 and not (dy < 5 and dx > 9):
-                cand += [(t, x, c, True) for t, x, c in steep_pieces(q, loose, allow, b, bent=arc)]
+                cand += [(t, x, c, True) for t, x, c in steep_pieces(q, loose, allow, b, (14 if self.calm else 10) if WHITE.on and k in (0, len(rows) - 1) else None, arc, self.calm, self.exact, far[k])]  # its middle may leave the path for one even step, its ends hang on something
             if (dx > 17 or dy < 8 and dx > 7) and not (marks and cand):  # who names the marks wants no flat unit
-                cand += [(t, x, c + (0 if dx > 24 else .6), False) for t, x, c in flat_pieces(q)]
+                cand += [(t, x, c + (0 if dx > 24 else .6) + SET["wave"] * (1 - arc) * ("＜⌒" in t), False) for t, x, c in flat_pieces(q)]
             if SET["corner"] < 9 and not self.strict:
                 cand += [c for c in self.corners(rows, r, q, bool(marks)) if not self.soft or c[0] not in ("＞", "＜")]
+            legs = {rows[j][0] - r for j in (k - 1, k + 1)} if 0 < k < len(rows) - 1 else set()  # both ends go on in the same next row: an arch whose one end stops here is the shoulder of a strand
+            bows = bow_pieces(q, *legs) if legs in ({1}, {-1}) and not marks and not self.strict and 12 <= dx <= 60 else []
+            if bows:  # neither a flat group nor a single stroke shows such a loop: they put a line there which the source does not have
+                cand = [(t, x, c, False) for t, x, c in bows]
             if not cand:
                 cand += [(t, x, c, True) for t, x, c in steep_pieces(q, loose, allow, b, 20.0)]
             if not cand and marks:
@@ -940,10 +1117,24 @@ class Line:
             if keep:  # what stood there in the round before stays, unless something speaks clearly against it
                 cand = [(t, x, c - (SET["stay"] if keep(r, x, t) else 0), st) for t, x, c, st in cand]
             self.parts.append(Part(r, q, cand, self))
-            self.parts[-1].bent = float(arc)
+            self.parts[-1].bent, self.parts[-1].bow = float(arc), bool(bows)
             self.parts[-1].way = direction(path, r)
         self.free = [bool({a.row, b.row} & turns) for a, b in zip(self.parts, self.parts[1:])]  # here the line really swings the other way
-        self.links = [self.link(a, b) - SET["bend"] * min(getattr(a, "bent", 0.0), getattr(b, "bent", 0.0)) for a, b in zip(self.parts, self.parts[1:])]
+        self.relink()
+
+    def now_at(self, p):
+        """the text that one of its rows has now"""
+        return p.cand[self.pick[self.parts.index(p)]][0] if p in self.parts else ""
+
+    def joined(self, a, b):
+        """An exact line keeps the step of a mark as strictly as any other: it follows the form by CHANGING the mark, never by pushing the same one 8 8 5 8."""
+        m = self.link(a, b)
+        if self.calm:  # `|` straight into `＼` leaves the slope between them out: two rulers with a knee
+            m = m + SET["knee"] * (np.abs(np.nan_to_num(a.own)[:, None] - np.nan_to_num(b.own)[None, :]) > 12)
+        return m + SET["uneven"] * ((a.num[:, None] == b.num[None, :]) & (a.num[:, None] >= 0)) if self.exact else m
+
+    def relink(self):
+        self.links = [self.joined(a, b) - SET["bend"] * min(getattr(a, "bent", 0.0), getattr(b, "bent", 0.0)) for a, b in zip(self.parts, self.parts[1:])]
         self.runs = [self.run(a, b) for a, b in zip(self.parts, self.parts[1:])]
         self.pick = [min(range(len(p.cand)), key=lambda i: p.cand[i][2]) for p in self.parts]
 
@@ -969,6 +1160,19 @@ class Line:
         if len(q) >= 12 and 6 <= dx <= 40 and not named:
             for sign in (1, -1):
                 out += [(t, x, c, False) for t, x, c in point_pieces(q, sign)]
+        return out
+
+    def stiff(self, least=5, most=8):
+        """[(first row, last row, dots)]: an upright kept through five rows and more while the source goes that many dots aside from it: a round thing comes out as a box"""
+        p, out, k = sorted(((q.row, q.cand[i][0], q.q[:, 0] - q.x[i]) for q, i in zip(self.parts, self.pick) if q.on and q.cand[i][3]), key=lambda t: t[0]), [], 0
+        while k < len(p):
+            e = k
+            while e + 1 < len(p) and p[e + 1][0] == p[e][0] + 1 and p[k][1] in "|l│" and p[e + 1][1] in "|l│":
+                e += 1
+            way = [x.mean() for _, _, x in p[k:e + 1]]
+            if e - k + 1 >= least and max(way) - min(way) >= most:
+                out.append((p[k][0], p[e][0], round(max(way) - min(way))))
+            k = e + 1
         return out
 
     def zigzag(self, swing=5, near=4):
@@ -1023,7 +1227,7 @@ class Line:
                 k = a.index.get((g, x - dx if b.row > a.row else x + dx))
                 if k is not None:
                     i[j, s], ok[j, s] = k, True
-                    w[j, s] = SET[f"lean{abs(dx)}"] + (SET["lean_pale"] if Line.pale else 0) if dx and g in ("|", "│") else c + (SET["off"] if s > 1 else 0)
+                    w[j, s] = c + (SET["off"] if s > 1 else 0)
                     w[j, s] += SET["chain"] * (WHITE.chain if WHITE.on else CHAIN)[g][g] + (SET["dots_on"] if WHITE.on and (g in DOTTED or g == "∧") else 0)
         return i, w, ok
 
@@ -1056,24 +1260,27 @@ class Line:
             new = np.full((m, S, 3), BIG)
             frm = np.zeros((m, S, 3, 3), int)
             turn = p.own[None, :] - prev.own[:, None]
+            again = (SET["back_cloth" if self.calm else "back_exact" if self.exact else "back_white"] if WHITE.on else SET["back"]) * (.4 if self.free[k - 1] else 1)
             bend = np.where(np.isnan(turn), -1, np.where(np.abs(turn) < 2, 0, np.where(turn > 0, 1, 2)))  # -1 = a flat piece: the line begins anew
             flat, fs = cost.min(1), cost.argmin(1)
+            both = SET["rungs"] * (prev.rung[:, None] & p.rung[None, :]) if prev.rung is not None and p.rung is not None else np.zeros((len(prev.cand), m))
             for was in range(3):
-                t = flat[:, was, None] + self.links[k - 1]
+                t = flat[:, was, None] + self.links[k - 1] + both
                 for now in range(3):
                     ok = (bend == now) & (now > 0) | (bend == 0) & (now == was) | (bend == -1) & (now == 0)
-                    c = np.where(ok, t + (SET["back"] * (.4 if self.free[k - 1] else 1) if was and now and was != now else 0.0), BIG)
+                    c = np.where(ok, t + (again if was and now and was != now else 0.0), BIG)
                     i = c.argmin(0)
                     v = c[i, np.arange(m)]
                     j = np.nonzero(v < new[:, 0, now])[0]
                     new[j, 0, now] = v[j]
                     frm[j, 0, now] = np.stack([i[j], fs[i[j], was], np.full(len(j), was)], 1)
             frm_i, w, ok = self.runs[k - 1]
+            on = np.array([SET["dots_run"] if WHITE.on and (c[0] in DOTTED or c[0] == "∧") else 0.0 for c in p.cand])
             if ok.any():
                 j, s = np.nonzero(ok)
                 i = frm_i[j, s]
                 for d in range(3):
-                    a, c = cost[i, 0, d] + w[j, s] + SET["first"], cost[i, s, d] + SET["keep"] * w[j, s]
+                    a, c = cost[i, 0, d] + w[j, s] + SET["first"] + both[i, j], cost[i, s, d] + SET["keep"] * w[j, s] + on[j] + both[i, j]
                     new[j, s, d] = np.minimum(a, c)
                     frm[j, s, d] = np.stack([i, np.where(a < c, 0, s), np.full(len(i), d)], 1)
             cost = new + local[:, None, None]
@@ -1091,6 +1298,8 @@ class Part:
     def __init__(self, row, q, cand, line):
         self.row, self.q, self.cand, self.line = row, q, cand, line
         self.mid = float(q[:, 0].mean())
+        self.unboxed = False  # set by `Page.unbox`
+        self.bow = False  # an arch that goes up and down in this row, `(^＼`: it is a stroke and gives way to none
         self.on, self.shut = True, False  # shut = left out below a tip that `close_tips` has closed
         self.refresh()
 
@@ -1100,6 +1309,7 @@ class Part:
         self.x = np.array([c[1] for c in cand])
         self.w = np.array([width(c[0]) for c in cand])
         self.num = np.array([NUM[c[0]] if c[3] else -1 for c in cand])
+        self.rung = None  # which of them is a `√` closed at its right, set by `Page.extra`
         self.own = np.array([PACE.get(c[0], lean_of(c[0])) if c[3] else np.nan for c in cand], float)  # dots a row at which the mark runs
 
 
@@ -1130,11 +1340,16 @@ class Put:
         return best[1], best[0]
 
 
+NET = 24  # `V/` with `/∧` at its right nearer than this: one of 400 finished works has it through three rows
+
+
 class Page:
     def __init__(self, cols, rows, classes=None):
         """`classes(row, x0, x1)` names the tone that the source has there."""
         self.cols, self.rows, self.classes = cols, rows, classes or (lambda r, a, b: "none")
         self.lines = []
+        self.nudged = {}  # (row, name) -> dots a piece went aside because it lay on its neighbour
+        self.short = []  # (row, name, from, to): a stretch of a flat line for which no room was found
         self.lost = {}  # (row, name) -> (name of the piece in the way, dots they shared)
         self.keep = None  # keep(row, x, text): did this piece stand there in the round before?
         self.new, self.stir = set(), None  # names of the lines the plan has changed since; [row, x] where it has changed a tone
@@ -1159,9 +1374,9 @@ class Page:
             end = max((p.q[0], p.q[-1]), key=lambda v: v[1])
             if p.row >= self.rows - 1 or not p.on or not p.cand[0][3] or self.meets.get((id(ln), k)) or any(abs(t[0] - end[0]) < 12 and -8 < t[1] - end[1] < 16 for t in tops):
                 continue
-            p.cand = [c for c in p.cand if c[0] not in CLOSE] + [(*c, True) for c in steep_pieces(p.q, ln.loose, list(CLOSE), CLOSE, 8)][:40]
+            p.cand = [c for c in p.cand if c[0] not in CLOSE] + [(*c, True) for c in steep_pieces(p.q, ln.loose, ["ﾉ"] if getattr(ln, "exact", False) else list(CLOSE), CLOSE, 8)][:40]
             p.refresh()
-            ln.links = [ln.link(a, b) for a, b in zip(ln.parts, ln.parts[1:])]
+            ln.links = [ln.joined(a, b) for a, b in zip(ln.parts, ln.parts[1:])]
             ln.runs = [ln.run(a, b) for a, b in zip(ln.parts, ln.parts[1:])]
 
     def rest(self):
@@ -1344,7 +1559,7 @@ class Page:
                 gone = [p for p in q.parts if p.row > r] if q is (o if goes == 0 else ln) or abs(ends[0] - ends[1]) <= 1 else []  # both end here: the tip is the end, no tail under it
                 for p in gone:
                     p.on, p.shut = False, True
-                q.links = [q.link(a, b) for a, b in zip(q.parts, q.parts[1:])]
+                q.links = [q.joined(a, b) for a, b in zip(q.parts, q.parts[1:])]
                 q.runs = [q.run(a, b) for a, b in zip(q.parts, q.parts[1:])]
                 k = q.parts.index(P[r])
                 self.meets[id(q), k] = [(None, q is ln, o if q is ln else ln)]
@@ -1423,7 +1638,9 @@ class Page:
             wide_a = p.x - a if left else np.full(len(p.cand), 99.0)
             out = out + np.array([SET["bare"] * ("〔" in c[0] and cb == "none" and wb > 18 or any(q in c[0] for q in ("〕", ")ｈ")) and ca == "none" and wa > 18) for c, wa, wb in zip(p.cand, wide_a, wide_b)])
         if WHITE.on and (p.num == NUM["√"]).any():  # its bar runs on into what stands at its right; before an open white it reads as `厂`
-            out = out + SET["bar"] * (p.num == NUM["√"]) * (np.full(len(p.cand), True) if b is None else b - p.x - p.w > 6)
+            free = np.full(len(p.cand), True) if b is None else b - p.x - p.w > 6
+            p.rung = (p.num == NUM["√"]) & ~free
+            out = out + SET["bar_hair" if getattr(ln, "soft", False) else "bar"] * (p.num == NUM["√"]) * free
         return out + self.tied(ln, k) + self.met(ln, k) - self.held.get((id(ln), k), 0.0)
 
     def settle(self, along=.55):
@@ -1467,7 +1684,8 @@ class Page:
             self.tone_of[id(g[4][1]), g[4][2], 0] = n
 
     def join(self):
-        """One mark where two lines part or meet inside a row: 八 under the point where a line forks, ∧ ∨ V where both begin or end in one point."""
+        """One mark where a line leaves another inside a row: 八 under the point where it forks. Where two lines only begin or end in one point each keeps its own mark:
+        no `∧` over them, no `V ∨` under them (Tera: a way they never use; 4 of 362 finished works have such a tip)."""
         self.joined = []
         long = [ln for ln in self.lines if not isinstance(ln, Put) and not ln.alone]
 
@@ -1499,17 +1717,14 @@ class Page:
                         apart = (there - near) * (far - tip[0]) < 0 or min(abs(there - near), abs(far - tip[0])) < 3
                         if not 8 <= spread <= 24 or not apart:
                             continue
-                        if both:
-                            mark = "∧" if top else "V" if spread < 11 else "∨"
-                        elif top and spread >= 10:
-                            mark = "八"
-                        else:
+                        if both or not top or spread < 10:
                             continue
+                        mark = "八"
                         x = round((there + far) / 2 - width(mark) / 2)
                         o.cand = [(mark, x + d, .3 * abs(d), mark in NUM and (WHITE.on or mark not in ONLY_WHITE)) for d in range(-3, 4)]
                         o.on = True
                         o.refresh()
-                        other.links = [other.link(a, b) for a, b in zip(other.parts, other.parts[1:])]
+                        other.links = [other.joined(a, b) for a, b in zip(other.parts, other.parts[1:])]
                         other.runs = [other.run(a, b) for a, b in zip(other.parts, other.parts[1:])]
                         p.on = False
                         self.joined.append((p.row, mark, ln.name, other.name))
@@ -1519,6 +1734,7 @@ class Page:
 
     def corner(self):
         """Where a flat line ends on the end of a steep one, one character carries both: `-─┐`, `└‐-`."""
+        self.cornered = []  # (flat line, its part, part of the upright that the corner stands for)
         if SET["corner"] >= 9:
             return
         long = [ln for ln in self.lines if not isinstance(ln, Put) and not ln.alone and not ln.strict]
@@ -1555,13 +1771,45 @@ class Page:
                 if new:
                     p.cand = p.cand + new
                     p.refresh()
-                    ln.links = [ln.link(a, b) for a, b in zip(ln.parts, ln.parts[1:])]
+                    ln.links = [ln.joined(a, b) for a, b in zip(ln.parts, ln.parts[1:])]
                     ln.runs = [ln.run(a, b) for a, b in zip(ln.parts, ln.parts[1:])]
                     for q, o in off:
                         if q is p:
                             o.on = False
+                            self.cornered.append((ln, p, o))
+
+    def sides(self):
+        """`/∧` or `V/`: an edge with 60 dots of open white at its right is an outline and takes `/∧`, every other one `V/`"""
+        at = {}
+        for ln in self.lines:
+            for p in ln.parts:
+                at.setdefault(p.row, []).append((p.q[:, 0].min(), id(ln)))
+        for ln in self.lines:
+            if not getattr(ln, "calm", False) or not any(c[0] in DOUBLE for p in ln.parts for c in p.cand):
+                continue
+            gap = [min([x - p.q[:, 0].max() for x, who in at[p.row] if who != id(ln) and x > p.q[:, 0].max()], default=999) for p in ln.parts if any(c[0] in DOUBLE for c in p.cand)]
+            drop = "V/" if np.median(gap) > 60 else "/∧"
+            for p in ln.parts:
+                p.cand = [c for c in p.cand if c[0] != drop] or p.cand
+                p.refresh()
+            ln.relink()
+            ln.open_side = float(np.median(gap))
+        calm = [ln for ln in self.lines if hasattr(ln, "open_side")]
+        for a in calm:
+            for b in calm:
+                if a.open_side > 60 or b.open_side <= 60:
+                    continue
+                mine, theirs = ({p.row: p.q[:, 0] for p in ln.parts} for ln in (a, b))
+                near = [r for r in mine if r in theirs and max(mine[r].min(), theirs[r].min()) - min(mine[r].max(), theirs[r].max()) <= NET]
+                if len(near) > 2:  # `V/ /∧` side by side through three rows is a net: the one with less white at its right is drawn with one stroke a row
+                    for p in a.parts:
+                        p.cand = [c for c in p.cand if c[0] not in DOUBLE] or p.cand
+                        p.refresh()
+                    a.relink()
+                    break
 
     def solve(self, rounds=6, say=None):
+        self.sides()
         self.join()
         self.corner()
         self.meetings()
@@ -1580,6 +1828,8 @@ class Page:
             if n < 5:
                 self.tie()
             total = 0.0
+            if n < 4:
+                self.unbox()
             self.tally()
             for ln in (self.lines if n % 2 == 0 else self.lines[::-1]):
                 self.pushed = self.push(ln)
@@ -1594,8 +1844,179 @@ class Page:
             if last is not None and abs(last - total) < 1:
                 break
             last = total
+        self.uncorner()
+        self.yields()
         self.clear()
         return total
+
+    def unbox(self):
+        """The side of a body that turns, in and out again, came back as four and five `|` in one column: each stood only a little beside its path, and a change of mark is dear.
+        Where that happens, and only there, standing beside the path costs more. Hair, limbs, `taut` cloth and a straight slope laid in two blocks are left as they are."""
+        for ln in self.lines if WHITE.on else ():
+            if not isinstance(ln, Line) or ln.soft or ln.calm or ln.exact or ln.named or ln.loose > 6 or not (runs := ln.stiff(4, 7)):
+                continue
+            turn = {p.row: v for p, v in zip(ln.parts, swing([(p.row, p.q) for p in ln.parts]))}
+            for p in ln.parts:
+                if not p.unboxed and any(a <= p.row <= b and max(turn[r] for r in range(a, b + 1)) >= .5 for a, b, _ in runs):
+                    p.unboxed = True
+                    p.cand = [(t, x, c + (SET["box"] * max(0.0, abs(float(p.q[:, 0].mean() - x - pen(t)[0].mean())) - 1.5) if st else 0.0), st) for t, x, c, st in p.cand]
+
+    def uncorner(self):
+        """an upright that made room for a corner which the flat line did not take in the end stands again"""
+        for ln, p, o in self.cornered:
+            t = ln.now_at(p)
+            if p.on and t and not o.shut:
+                o.on = not set(t[:1] + t[-1:]) & set("".join(AT.values()))
+                o.shut = not o.on  # the corner stands there for it: nothing is left out
+
+    def anew(self, lines, new=(), rounds=2):
+        """these lines once more, everything else as it stands now. Their marks stay and only find back to their places; the parts `new` are chosen freely"""
+        self.order()
+        self.settle()
+        self.tie()
+        self.tally()
+        for _ in range(rounds):
+            for ln in lines:
+                self.pushed = self.push(ln)
+                self.flats = self.flat_texts(ln)
+                same = [0.0 if any(p is q for q in new) or not p.on else np.array([BIG / 10 * (c[0] != p.cand[i][0]) for c in p.cand]) for p, i in zip(ln.parts, ln.pick)]
+                ln.pick, _ = ln.solve([(self.extra(ln, k) if p.on else np.zeros(len(p.cand))) + v for (k, p), v in zip(enumerate(ln.parts), same)])
+
+    def yields(self):
+        """A flat piece that lies on a stroke of another line gives way by its LENGTH: it ends where the stroke stands and goes on behind it (`|＿＿＿`, `￣＼￣`; 304 of 400 finished works
+        have a flat line against a stroke, 67 one on both sides of it). What finds no room at the very top or foot of its row stands as `＿` in the row above, as `￣` in the row below.
+        Before, one of the two went out as a whole, or the stroke was pushed off its path."""
+        flat = lambda it: isinstance(it[1], Line) and not it[1].parts[it[2]].cand[it[1].pick[it[2]]][3] and bool(self.now(it)[0]) and self.now(it)[0] not in LADDER and not it[1].parts[it[2]].bow
+        self.order()
+        cut, beside = {}, {}
+        for r, row in self.by_row.items():
+            for i, a in enumerate(row):
+                for b in row[i + 1:]:
+                    lap = min(self.now(a)[2], self.now(b)[2]) - max(self.now(a)[1], self.now(b)[1])
+                    if not (flat(a) or flat(b)) or lap <= ROOM and not (one := next((q for q, p in ((a, b), (b, a)) if flat(q) and self.aside(q, p)), None)):
+                        continue
+                    if lap > ROOM:
+                        one = a if not flat(b) or flat(a) and self.dearer(b, a) else b
+                    cut[id(one[1]), one[2]] = r, one[1], one[2]
+                    for it in (a, b):
+                        beside[id(it[1])] = it[1]
+        if not cut:
+            return
+        for r, ln, k in cut.values():
+            ln.parts[k].on = False
+        pushed = [p for ln in beside.values() for p, i in zip(ln.parts, ln.pick) if p.cand[i][2] > min(c[2] for c in p.cand) + 3]
+        self.anew([ln for ln in beside.values() if any(p.on for p in ln.parts)], pushed)  # the strokes go back to where they belong, now that nothing pushes them
+        fresh = []
+        for r, ln, k in sorted(cut.values(), key=lambda t: (t[0], t[1].parts[t[2]].mid)):
+            fresh += self.fitted(ln, k)
+        self.lines += fresh
+        self.anew([ln for ln in [*beside.values(), *fresh] if any(p.on for p in ln.parts)], [ln.parts[k] for _, ln, k in cut.values()] + [ln.parts[0] for ln in fresh])
+
+    def aside(self, one, two):
+        """did the flat piece `one` take a worse place or worse marks because its best would lie on `two`?"""
+        p, (_, a, b) = one[1].parts[one[2]], self.now(two)
+        t, x, c, _ = min(p.cand, key=lambda v: v[2])
+        return np.ptp(p.q[:, 0]) >= LONG and min(x + width(t), b) - max(x, a) >= 1 and p.cand[one[1].pick[one[2]]][2] > c + 1
+
+    def dearer(self, a, b):
+        """two flat pieces lie on each other: would more of the drawing be lost if `a` gave way than if `b` did?"""
+        def loss(one, two):
+            q, (_, x0, x1) = one[1].parts[one[2]].q, self.now(two)
+            under = (q[:, 0] > x0) & (q[:, 0] < x1)
+            his = two[1].parts[two[2]].q
+            far = sum(min(9.0, float(np.hypot(his[:, 0] - x, his[:, 1] - y).min())) for x, y in q[under])
+            left = max((np.ptp(v) for v in np.split(q[:, 0], np.flatnonzero(np.diff(under.astype(int))) + 1) if len(v) and not x0 < v.mean() < x1), default=0)
+            _, a, b = self.now(one)
+            return 0 if b - a <= 12 else far + (200 if left < 12 else 0)  # for a single `-` no other line is cut; who would go as a whole stays
+        return loss(a, b) > loss(b, a)
+
+    def free(self, r, x0, x1, but=None):
+        """the free stretches of a row between two places: [(from, to)]"""
+        taken = sorted((a, b) for it in self.by_row.get(r, ()) if it[1].parts[it[2]].on and it[1].parts[it[2]] is not but for _, a, b in [self.now(it)] if b > a)
+        out, at = [], 0
+        for a, b in [*taken, (self.cols, self.cols)]:
+            if a > at:
+                out.append((at, a))
+            at = max(at, b)
+        return [(a, b) for a, b in out if b > x0 and a < x1]
+
+    def fitted(self, ln, k):
+        """the flat part `k` of a line laid anew into what is free of its row -> the pieces beside it that carry the rest"""
+        p, more = ln.parts[k], []
+        q = p.q if p.q[0, 0] <= p.q[-1, 0] else p.q[::-1]
+        r, xs, high = p.row, q[:, 0], q[:, 1] - p.row * ROW
+
+        def lay(q, r, a, b):
+            """candidates for the points `q` between the dots `a` and `b` of row `r`"""
+            every = []
+            for less in (0, 3, 6):  # the ends of the stretch may stay bare, at a price
+                s = q[(q[:, 0] >= a - 2 + less) & (q[:, 0] <= b + 2 - less)] if less else q
+                if len(s) < 4 or np.ptp(s[:, 0]) < 5 and np.ptp(s[:, 1]) < 8:
+                    break
+                c = [(t, x, c + BARE * less + beside(t, x, s), False) for t, x, c in flat_pieces(s, 60, 3, seam=SET["seam"]) if "＜" not in t] if np.ptp(s[:, 0]) > 7 else []  # beside a stroke the lower arm of `＜⌒` is a stroke of its own
+                if np.ptp(s[:, 0]) <= 30 and np.ptp(s[:, 1]) >= 8:
+                    c += [(*v, True) for v in steep_pieces(s, ln.loose, ln.allow, ln.bias, 8)]
+                crack = lambda t, x: 3.0 * ((0 < x - a < 5) + (0 < b - x - width(t) < 5))  # right against the stroke, `|＿＿＿`, or well away from it: a crack of three dots is filled with a speck
+                c = [(t, x, v + crack(t, x), steep) for t, x, v, steep in c] + [(t, y, v + .3 * abs(y - x), False) for t, x, v, steep in c if not steep for y in (a, b - width(t)) if 0 < abs(y - x) <= 4]
+                every += [v for v in c if a <= v[1] and v[1] + width(v[0]) <= b and v[0].strip()]
+            low = min((v[2] for v in every), default=0)
+            return sorted((v for v in every if v[2] < low + 7), key=lambda v: v[2])
+
+        def part(at, r, q, cand):
+            new = Part(r, q, cand, at)
+            new.bent, new.way = 0.0, direction(q, r)
+            return new
+        def cuts(mask):
+            """the runs of True in a mask, as index ranges"""
+            return [v for v in np.split(np.arange(len(mask)), np.flatnonzero(np.diff(mask.astype(int))) + 1) if len(v) and mask[v[0]]]
+        open_ = np.zeros(len(q), bool)
+        for a, b in self.free(r, xs.min(), xs.max(), p):
+            open_ |= (xs >= a) & (xs <= b)
+        gone, here = np.ones(len(q), bool), np.ones(len(q), bool)  # not drawn yet; to be drawn in its own row
+        for near, way, at in ((high <= 4, -1, ROW - 1.5), (high >= ROW - 4, 1, 1.0)):  # at the rim of the row, and strokes take a good part of it: the whole stretch goes into the row beside, where it lies as high
+            for s in cuts(near):
+                if np.ptp(xs[s]) < 20 or (~open_[s]).sum() / len(s) * np.ptp(xs[s]) < 14 or not 0 <= r + way < self.rows:
+                    continue
+                t = q[s].copy()
+                t[:, 1] = (r + way) * ROW + at
+                for a, b in self.free(r + way, t[0, 0], t[-1, 0]):
+                    u = (t[:, 0] >= a) & (t[:, 0] <= b)
+                    if u.sum() > 3 and np.ptp(t[u, 0]) >= max(14, .6 * np.ptp(xs[s])) and (c := lay(t[u], r + way, a, b)):
+                        more.append((r + way, t[u], c))
+                        gone[s[u]] = here[s[u]] = False
+        runs = []
+        for a, b in self.free(r, xs.min(), xs.max(), p):
+            for s in cuts((xs >= a) & (xs <= b) & here):
+                if len(s) > 3 and (np.ptp(xs[s]) >= 9 or np.ptp(high[s]) >= 8) and (c := lay(q[s], r, a, b)):
+                    runs.append((np.ptp(xs[s]), s, c))
+        runs = sorted((t for t in runs if t[0] >= min(20, .6 * np.ptp(xs[here]))), key=lambda t: -t[0])  # half a stretch, too short to be read as this line, is a dash in the air
+        for n, (_, s, c) in enumerate(runs):
+            gone[s] = False
+            if n:
+                more.append((r, q[s], c))
+            else:
+                ln.parts[k] = part(ln, r, q[s], c)
+        if not runs:
+            ln.parts[k].on, ln.parts[k].shut = False, bool(more) or np.ptp(xs) < 14 and np.ptp(high) < 9  # the mere tip of a line under another stroke is no loss
+            laps = [(min(b, xs.max()) - max(a, xs.min()), it[1].name) for it in self.by_row.get(r, ()) if it[1].parts[it[2]].on for _, a, b in [self.now(it)]]
+            if not ln.parts[k].shut and laps and max(laps)[0] > 0:
+                self.lost[r, ln.name] = (max(laps)[1], round(max(laps)[0]))
+        lost = [s for s in cuts(gone) if np.ptp(xs[s]) >= 20]
+        self.short += [(r, ln.name, round(xs[s[0]]), round(xs[s[-1]])) for s in lost] if runs or more else []
+        ln.links = [ln.joined(a, b) for a, b in zip(ln.parts, ln.parts[1:])]
+        ln.runs = [ln.run(a, b) for a, b in zip(ln.parts, ln.parts[1:])]
+        ln.pick[k] = min(range(len(ln.parts[k].cand)), key=lambda i: ln.parts[k].cand[i][2])
+        if runs:
+            self.by_row.setdefault(r, []).append((ln.parts[k].mid, ln, k))
+        out = []
+        for r, s, c in more:
+            new = copy.copy(ln)
+            new.parts, new.turns = [part(new, r, s, c)], set()
+            new.rest = True
+            new.relink()
+            out.append(new)
+            self.by_row.setdefault(r, []).append((new.parts[0].mid, new, 0))
+        return out
 
     def clear(self):
         """Where two pieces still lie on each other, the row end of the weaker line gives way; the lines the tool has set itself go first."""
@@ -1608,9 +2029,11 @@ class Page:
                 if not laps:
                     continue
                 hit = True
-                _, a, b, lap = min(laps, key=lambda q: q[0])
+                _, a, b, lap = min(laps, key=lambda q: (q[0], -q[3]))  # the widest first: when that one is out of the way the narrow ones find room
                 pick = min((a, b), key=lambda it: (weak(it), isinstance(it[1], Put), len(it[1].parts) if it[2] not in (0, len(it[1].parts) - 1) else 0, len(it[1].parts)))
                 if lap <= 2 and self.squeezed(row, a, b, int(lap)):  # one or two dots: a piece moves over, no line is lost for that
+                    continue
+                if self.shoved(row):
                     continue
                 if self.narrowed(row, a, b):  # another mark of the same line, or the same one a few dots aside, beats a hole in it
                     continue
@@ -1618,6 +2041,47 @@ class Page:
                 self.lost[r, pick[1].name] = ((b if pick is a else a)[1].name, int(lap))
             if not hit:
                 return
+
+    def shoved(self, row, most=ROOM):
+        """pieces of a row that share three dots at most make room for each other, all together and each as little as it can: written numbers are often off by a dot or two, and a dropped piece is a hole.
+        A row of a piece of several rows gives two dots at most, the face and what is nailed only when nothing else helps"""
+        if max(self.now(a)[2] - self.now(b)[1] for a, b in zip(row, row[1:])) > most:
+            return False
+        ways = self.shifts(row, most)
+        if ways is None:
+            return False
+        for (_, ln, k), d in zip(row, ways):
+            if d:
+                p = ln.parts[k]
+                t, x, c, steep = p.cand[ln.pick[k]]
+                p.cand = [*p.cand, (t, x + d, c, steep)]
+                p.refresh()
+                ln.pick[k] = len(p.cand) - 1
+                self.nudged[p.row, ln.name] = self.nudged.get((p.row, ln.name), 0) + d
+        return True
+
+    def shifts(self, row, most=3, blank=3.0, nails=True):
+        """the cheapest shift of every piece of a row at which none lies on another; `blank` = what a gap in white costs that cannot be written. nails=False: what is nailed stays"""
+        best = {0: (0.0, [])}  # end of the piece before -> (cost, shifts so far)
+        for it in row:
+            ln, k, (t, x, _) = it[1], it[2], self.now(it)
+            put = isinstance(ln, Put)
+            face = re.match("eye|iris|lash|brow|nose|mouth|lip|jaw|chin|cheek", ln.name.lower())
+            dear = (8 if face else 5 if getattr(ln, "nail", False) else 1) if put else 2
+            far = 0 if put and not nails and getattr(ln, "nail", False) else min(most, 2) if put and len(ln.parts) > 1 or face or not put else most
+            cls, new = self.tone_of.get((id(ln), k, 0), "none"), {}
+            for d in range(-far, far + 1):
+                for end, (c, way) in best.items():
+                    gap = x + d - end
+                    if gap < 0:
+                        continue
+                    q = c + dear * abs(d) ** 1.5 + (0 if not gap or cls != "none" or fits("none", gap, not way) else blank)
+                    if (e := x + d + width(t)) not in new or new[e][0] > q:
+                        new[e] = q, [*way, d]
+            if not new:
+                return None
+            best = new
+        return min(best.values())[1]
 
     def narrowed(self, row, a, b, far=6):
         """two pieces lie on each other: the next choice of one of them that is free of both its neighbours, near its place"""

@@ -1,15 +1,18 @@
 """Eyes, nose, mouth and chin against each other: how the source has them (0 = floor of the iris, 1 = tip of the chin), where that is on the canvas, and how far the drawing is off. And the jaw row by row: which marks lie on the line that was read."""
-import json
+import itertools
 import math
 import re
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 import diary as D
 import engine as E
 import jaw as J
+import mouth as MO
+import watch as W
 from jaw import LEFT, RIGHT
+from strokes import lab
 
 USUAL = {"nose": .29, "mouth": .57}  # where a face of the usual build has them, when the source shows none
 REACH = {"nose": 8, "mouth": 5}  # dots a mark may sit from its place; for the nose the plain mark comes first
@@ -92,25 +95,91 @@ def places(meta, face):
     return out
 
 
+BROW = 1.35  # how far above the floor of the irises a forehead can be bare, in ways from there to the chin
+
+
+def within(meta, face, source=None):
+    """The face from the forehead to the chin, `mask[row, x]` = bare face there: between the outer ends of the eyes, the lines of the jaw and the hair. With the colour picture (one pixel a dot) only what has the colour of its skin, so that a lock over the forehead is none of it; None when no two eyes are measured or no chin"""
+    eye = eyes_of(meta)
+    if not eye or not face.get("chin"):
+        return None
+    e = sorted(meta["eyes"], key=lambda q: q["x"][0])
+    (fx, fy), (vx, vy), chin = eye["from"], eye["down"], (face["chin"][0], face["chin"][1] * E.ROW)
+    full = (chin[0] - fx) * vx + (chin[1] - fy) * vy
+    ends = min(e[0]["lash"], key=lambda p: p[0])[:2], max(e[1]["lash"], key=lambda p: p[0])[:2]
+    up = [(x - vx * h, y - vy * h) for x, y in ends for h in [BROW * full + (x - fx) * vx + (y - fy) * vy]]
+    jaw, low = face.get("jaw") or {}, []
+    for side in ("left", "under", "right"):
+        q = [p[:2] for p in J.way(jaw[side])] if jaw.get(side) else []
+        low += q[::-1] if side == "right" else q
+    shape = Image.new("1", (meta["cols"], meta["rows"] * E.ROW), 0)
+    ImageDraw.Draw(shape).polygon([tuple(p) for p in (up[0], ends[0], *(low or [chin]), ends[1], up[1])], fill=1)
+    shape = np.array(shape)
+    if source is not None:
+        px = lab(np.array(source.convert("RGB").resize((meta["cols"], meta["rows"] * E.ROW), Image.LANCZOS)))
+        yy, xx = np.nonzero(shape)
+        cheek = ((xx - fx) * vx + (yy - fy) * vy > .1 * full)  # under the eyes: there most of the face is skin
+        if cheek.sum() > 60:
+            skin = np.median(px[yy[cheek], xx[cheek]], 0)
+            far = np.abs(px - skin)
+            shape &= (far[..., 0] < 26) & (np.hypot(far[..., 1], far[..., 2]) < 14)
+    rows = shape.reshape(meta["rows"], E.ROW, meta["cols"]).mean(1)
+    soft = np.apply_along_axis(np.convolve, 1, rows, np.ones(9) / 9, "same")
+    mask = soft >= .5
+    for q in e:  # the white and the iris of an eye have other colours and are face all the same
+        x0, x1 = min(p[0] for p in q["lash"]), max(p[0] for p in q["lash"])
+        for r in range(int(min(p[1] for p in q["lash"]) // E.ROW), int(q["y"][1] // E.ROW) + 1):
+            mask[max(0, r):r + 1, max(0, int(x0)):int(x1) + 1] = True
+    for r in range(int(eye["floor"] // E.ROW) + 1, meta["rows"]):  # an open mouth, a strand across the cheek
+        if len(at := np.flatnonzero(mask[r])):
+            mask[r, at[0]:at[-1] + 1] = True
+    return mask
+
+
+def words(name):
+    """`tipNeck` -> tipneck, neck: the whole name first, then every word in it but the first"""
+    return [name.lower(), *(w.lower() for w in re.findall("[A-Z]?[a-z]+|[A-Z]+", name)[1:])]
+
+
+WORD = re.compile("(?!face)[a-z]{4}")  # `stud`, `chokB`, `sideTip`: a word that is none of the face is the name of another thing; `jL1`, `m3`, `out2` are codes
+
+
 def by_name(name):
     """the part a name says, None when it says nothing (`jL1`, `p0`, `ch`)"""
-    return next((k for k, w in NAMED if w.match(name.lower())), None)
+    return next((k for q in words(name) for k, w in NAMED if w.match(q)), None)
+
+
+def says(name):
+    """what a piece is by its name, else by the comment above it (`# left eye`, `# pins`); None when neither says anything and only its place is left"""
+    if what := by_name(name):
+        return what
+    under = W.UNDER.get(name.lower(), "").lstrip("=")
+    if (under or name.lower()).startswith("face"):  # `# face` and `faceR` leave open which part of it
+        return None
+    return by_name(under) or ("the rest" if under or W.kind(name) or W.plain(name) else None)
+
+
+def on_jaw(face, r, x, text):
+    return bool(face.get("jaw")) and J.near(face["jaw"], r, x, text, 7)
 
 
 def part(meta, face, name, r, x, text):
-    """which part of the face a piece is: by its name, else by where it stands"""
-    y, mid = r * E.ROW + 9, (eyes_of(meta) or {}).get("mid", 0)
-    side = "left " if x + E.width(text) / 2 < mid else "right "
-    what = by_name(name)
+    """Which part of the face a piece is: by what name or comment say, else by where it stands. By its place alone only a piece with a code for a name is a jaw: ear-rings, chokers and the tips of side locks stand just as near to its line."""
+    y, middle_, mid = r * E.ROW + 9, x + E.width(text) / 2, (eyes_of(meta) or {}).get("mid", 0)
+    side = "left " if middle_ < mid else "right "
+    what = says(name)
     if what:
         return side + what if what in ("brow", "eye") else what
-    if face.get("jaw") and J.near(face["jaw"], r, x, text, 7):
+    for e in meta.get("eyes") or ():  # inside the measured eye it is the eye, also where the cheek passes close by
+        if min(p[0] for p in e["lash"]) <= middle_ <= max(p[0] for p in e["lash"]) and int(min(p[1] for p in e["lash"]) // E.ROW) <= r <= int(e["y"][1] // E.ROW) + (not text.strip("´｀`'\"~, 　")):
+            return side + "eye"
+    if on_jaw(face, r, x, text) and not WORD.match(name.lower()):
         return "jaw"
     for e in meta.get("eyes") or ():
         lo, hi = min(p[0] for p in e["lash"]) - 12, max(p[0] for p in e["lash"]) + 12
         if lo < x + E.width(text) / 2 < hi:
             top = int(min(p[1] for p in e["lash"]) // E.ROW)
-            if top <= r <= int(e["y"][1] // E.ROW) + (not text.strip("´｀'\"~ 　")):
+            if top <= r <= int(e["y"][1] // E.ROW) + (not text.strip("´｀`'\"~, 　")):
                 return side + "eye"
             if top - 5 <= r < top:  # a kanji of the lash one row too high is still the eye
                 return side + ("eye" if r == top - 1 and re.search("[\u4e00-\u9fff]", text) else "brow")
@@ -118,40 +187,53 @@ def part(meta, face, name, r, x, text):
         return "mouth"
     if face.get("nose") and abs(y - face["nose"][1] * E.ROW) < 22 and abs(x + E.width(text) / 2 - face["nose"][0]) < 14:
         return "nose"
-    if face.get("jaw") and (J.near(face["jaw"], r, x, text) or any(c in "＞＜≧≦" for c in text) and abs(y - face["chin"][1] * E.ROW) < 20):
+    if face.get("jaw") and not WORD.match(name.lower()) and (J.near(face["jaw"], r, x, text) or any(c in "＞＜≧≦" for c in text) and abs(y - face["chin"][1] * E.ROW) < 20):
         return "jaw"
     return "the rest"
 
 
+def rows_of(p):
+    """[(row, x, text)] of a `put`, row by row"""
+    x, got = p["x"], []
+    for k, (dx, t) in enumerate([(0, p["text"]), *p["more"]]):
+        x += dx
+        if t.strip():
+            got.append((p["row"] + k, x, t))
+    return got
+
+
+def owners(meta, face, plan):
+    """[(piece, [(row, x, text)], [the part each row belongs to])] of all `put`s that draw something"""
+    return [(p, got, [part(meta, face, p["name"], *g) for g in got]) for p in plan["put"] if (got := rows_of(p))]
+
+
+def most(kinds):
+    """the part a piece of several rows belongs to"""
+    return max(dict.fromkeys(kinds), key=lambda k: (kinds.count(k), k != "the rest"))
+
+
 def label(meta, face, plan):
-    """{part: [(row, x, text)]} of all `put`s, and the names that said nothing: {part: [names]}"""
+    """{part: [(row, x, text)]} of all `put`s, and those neither name nor comment say anything about: {part: [names]}"""
     out, blind = {}, {}
-    for p in plan["put"]:
-        x, got = p["x"], []
-        for k, (dx, t) in enumerate([(0, p["text"]), *p["more"]]):
-            x += dx
-            if t.strip():
-                got.append((p["row"] + k, x, t))
-        if not got:
-            continue
-        kinds = [part(meta, face, p["name"], *g) for g in got]
-        what = max(dict.fromkeys(kinds), key=lambda k: (kinds.count(k), k != "the rest"))
+    for p, got, kinds in owners(meta, face, plan):
+        what = most(kinds)
         out.setdefault(what, []).extend(got)
-        if by_name(p["name"]) is None and what != "the rest":
+        if says(p["name"]) is None and what != "the rest":
             blind.setdefault(what.split()[-1], []).append(p["name"])
     return out, blind
 
 
 def called(meta, face, plan):
-    """the plan for the checks that go by name: a piece whose name says nothing gets the name of the part it stands on in front of its own"""
-    blind = {n: k for k, names in label(meta, face, plan)[1].items() for n in names}
-    return {**plan, "put": [{**p, "name": f"{blind[p['name']]}:{p['name']}"} if p["name"] in blind else p for p in plan["put"]]}
+    """The plan for the checks that go by name: a piece whose own name does not say to which part of the face it belongs gets that part in front of it, and so does an eye piece that is not called `eye..` (`irisL`, `lashR`) and a brow that is."""
+    part_of = {id(p): most(kinds).split()[-1] for p, _, kinds in owners(meta, face, plan)}
+    told = lambda p, k: k == "rest" or by_name(p["name"]) == k and (k not in ("eye", "brow") or p["name"].lower().startswith("eye") == (k == "eye"))
+    return {**plan, "put": [p if told(p, k := part_of.get(id(p), "rest")) else {**p, "name": f"{k}:{p['name']}"} for p in plan["put"]]}
 
 
 def jaw_words(face, pieces):
     """[(r, x, text)] of a jaw -> (marks no finished jaw has, the mark that lies farthest from the line). Along the underside a level stroke is the line itself; a double one (`=`, `ﾆ`) never"""
     new, far = [], []
-    for r, x, t in pieces:
+    for r, x, t in J.groups(face["jaw"], pieces)[1] if face.get("jaw") else [(r, x, g) for r, x, t in pieces for g in J.incline.SPLIT.split(t) if g.strip(" 　")]:
         got = J.marks(face["jaw"], [(r, x, t)]) if face.get("jaw") else []
         floor = {g["mark"] for g in got if (g["side"] == "under" or set(g["mark"]) <= set("_＿￣")) and g["far"] <= 9 and not re.search("[=ﾆ]", g["mark"])}
         if floor:
@@ -170,12 +252,12 @@ def coverage(meta, face, plan):
     n = lambda k: sum(len(v) for q, v in parts.items() if q.endswith(k))
     looks = D.looks_of(meta, called(meta, face, plan)) if eyes else {}
     say.append(f"eyes {n('eye')} rows" + (" (iris " + ", ".join(f"{s} {v:+.0f}" for s, v in sorted(looks.items())) + " dots beside the source's)" if looks else "") if eyes and n("eye") else "eyes NOT: " + ("this frame knows no two eyes (`T frame --eyes`)" if not eyes else "no piece stands there"))
-    say.append(f"jaw {n('jaw')} pieces" if n("jaw") and face.get("jaw") else "jaw NOT: " + ("its line was not read (`T face --jaw`)" if not face.get("jaw") else "no piece is called `jaw..` or `chin` and none lies on its line"))
+    say.append(f"jaw {n('jaw')} pieces" if n("jaw") and face.get("jaw") else "jaw NOT: " + ("its line was not read (`T face --jaw`)" if not face.get("jaw") else "no piece is called `jaw..` or `chin`" + (f"; {', '.join(f'`{q}`' for q in stray[:6])} on its line would be asked under such a name" if (stray := [p["name"] for p, got, kinds in owners(meta, face, plan) if says(p["name"]) is None and set(kinds) == {"the rest"} and any(on_jaw(face, *g) for g in got)]) else " and none lies on its line")))
     for k in ("nose", "mouth"):
         say.append(f"{k} {n(k)}" if n(k) and face.get("chin") and eyes else f"{k} NOT: " + ("the face was not measured (`T face`)" if not (face.get("chin") and eyes) else "no piece is called so" + (" or stands there" if face.get(k) else f", and its place was not read (`T face --{k}`)")))
     out = ["checked on the face: " + " | ".join(say)]
     if blind:
-        out.append("[NAMES] read by their place, for their names say nothing: " + "; ".join(f"{k}: {', '.join(v[:8])}" for k, v in blind.items()) + ". Call them eyeL, eyeR, jawL, jawR, chin, nose, mouth: other checks and the tone go by the name")
+        out.append("[NAMES] read by their place, for their names say nothing: " + "; ".join(f"{k}: {', '.join(v[:8])}" for k, v in blind.items()) + ". Call them eyeL, eyeLiris, eyeLcor, eyeLlow, eyeR .., jawL, jawR, chin, nose, mouth: other checks and the tone go by the name")
     return out
 
 
@@ -210,7 +292,7 @@ def faults(meta, face, plan):
     jaw, want = parts.get("jaw", []), places(meta, face)
     new = jaw_words(face, jaw)[0]
     out = [f"[JAW] in no jaw on record here: {', '.join(new)}. Take the marks `T face` prints for these rows"] if new else []
-    out += J.faults(face.get("jaw"), jaw)
+    out += J.faults(face.get("jaw"), jaw, [q for p, v in parts.items() if p.split()[-1] == "rest" for q in v])
     if not want:
         return out
     chin, eye = want["chin"], want["eye"]
@@ -231,8 +313,13 @@ def faults(meta, face, plan):
         if n == "mouth" and (ends := face.get("mouth_ends")):
             wide, true = max(g[1] for g in got) - min(g[0] for g in got), ends[1][0] - ends[0][0]
             if abs(wide - true) > max(8, .3 * true):
-                out.append(f"[FACE] mouth {wide:.0f} dots wide, the source {true:.0f}. One mark on each corner, nothing between them: `T mouth` lays the pairs (face.md 5)")
+                out.append(f"[FACE] mouth {wide:.0f} dots wide, the source {true:.0f}. " + ("Its outermost ink stands on the two corners (`T mouth --marks`)" if face.get("mouth_floor") else "One mark on each corner, nothing between them: `T mouth` lays the pairs") + " (face.md 5)")
         by = shift(eye, chin, tip, wy)
+        if n == "mouth" and face.get("mouth_line"):
+            line = MO.outline([(px + by, r) for px, r in face["mouth_line"]])
+            here = [(r, x, t) for r, x, t in parts[n]]
+            if broken := MO.bad(line, here):
+                out.append("[MOUTH JOIN] " + ", ".join(f"`{a[2]}` R{a[0]:02d} x {a[1]} and `{b[2]}` R{b[0]:02d} x {b[1]} miss each other by {j:.0f} dots" for a, b, j in broken[:3]) + ": the mouth reads as single marks there. `T mouth --marks` lays them again so that each begins where the last one ended; move the whole mouth, never one mark (face.md 5)")
         side = [x - wx - by] + ([x - axis(eye, tip or chin, y)] if n == "mouth" and not seen else [])
         if min(map(abs, side)) > (5 if n == "mouth" else 8):
             out.append(f"[FACE] {n} {abs(side[0]):.0f} dots too far {'right' if side[0] > 0 else 'left'}: its middle belongs at x {wx + by:.0f}" + (f" ({wx:.0f} in the source, but the chin was drawn {abs(tip[0] - chin[0]):.0f} dots {'right' if tip[0] > chin[0] else 'left'} of its place, and the {n} goes with it)" if abs(by) > 2 else ""))
@@ -322,23 +409,31 @@ def mouths(ends, most=6, reach=5):
     return sorted(got, key=lambda g: g[0])[:most]
 
 
-def seated(pieces, marks, slide=5):
-    """the marks moved by a few dots, both alike when it goes, until every blank beside them can be written with blanks alone, without a width dot that would stand in the white of the face; None when nothing near does"""
-    def good(two):
+def seated(pieces, marks, slide=5, loose=False, whole=False):
+    """the marks moved by a few dots, alike when it goes, until every blank beside them can be written with blanks alone, without a width dot that would stand in the white of the face; None when nothing near does, or, `loose`, (where the fewest cannot, the rows of those blanks). Two marks move one by one; an open mouth is one line and goes as one piece, never mark by mark"""
+    def bad(two):
+        out = []
         for r in {m[0] for m in two}:
             at, last, q0, ends = 0, None, r, {(q, x) for q, x, _ in two}
             for x, t in sorted([(x, t) for q, x, t in pieces if q == r] + [(x, t) for q, x, t in two if q == r]):
-                if x < at or x > at and ((q0, x, t) in two or (q0, last) in ends) and set(E.blanks(x - at, not at)) - set("　 "):
-                    return False
+                if x < at:
+                    return None
+                if x > at and ((q0, x, t) in two or (q0, last) in ends) and (set(s := E.blanks(x - at, not at)) - set("　 ") or E.width(s) != x - at):
+                    out.append(r)
                 at, last = x + E.width(t), x
-        return True
+        return out
 
-    way = [(abs(a) + abs(b) + abs(a - b) * .8, a, b) for a in range(-slide, slide + 1) for b in range(-slide, slide + 1)]
-    for _, a, b in sorted(way):
-        two = [(marks[0][0], marks[0][1] + a, marks[0][2]), (marks[1][0], marks[1][1] + b, marks[1][2])]
-        if good(two):
-            return two
-    return None
+    part = [0] * len(marks) if whole or len(marks) > 2 else list(range(len(marks)))
+    way = [(sum(map(abs, q)) + sum(abs(a - b) for a, b in zip(q, q[1:])) * .8, q) for q in itertools.product(range(-slide, slide + 1), repeat=max(part) + 1)]
+    best = None
+    for _, q in sorted(way):
+        two = [(r, x + q[k], t) for (r, x, t), k in zip(marks, part)]
+        not_ = bad(two)
+        if not_ == []:
+            return (two, []) if loose else two
+        if not_ and (best is None or len(not_) < len(best[1])):
+            best = (two, not_)
+    return best if loose else None
 
 
 def strange(text):
@@ -397,6 +492,10 @@ def sheet(source, ink, meta, face, want, out, z=5):
         for h in J.ways(face["jaw"]).values():
             for a, b in zip(h, h[1:]):
                 d.line([at(a), at(b)], fill=(170, 170, 170) if a[2] or b[2] else (0, 0, 0), width=z + 1)
+        for a, b, c, e, tilt in J.incline.stretches(J.underside(face["jaw"])):  # how steep the low part is, right under it
+            if c - a >= 12:
+                u = at(((a + c) / 2, (b + e) / 2))
+                d.text((u[0] - 12, u[1] + 10), f"{tilt:+.0f}", font=ImageFont.truetype(str(E.RES / "HeadKasen-Web.ttf"), 26), fill=(200, 0, 0))
         big.insert(1, q)
         small.insert(1, q.resize((x1 - x0, y1 - y0), Image.LANCZOS))
     page = Image.new("RGB", (sum(q.width + 8 for q in big), size[1] + (y1 - y0) + 8), "white")

@@ -2,7 +2,7 @@
 
 ## The five that decide
 
-1. **An edge of cloth or skin follows its form.** Look where the form really bends (shoulder, elbow, breast, waist, hip, knee, where cloth hangs free, where it lies on something) and give the path its points there; between two bends it is straight, on one mark with one step. A swelling side goes through its slopes in one sense: out, upright, in. Marks by slope (dots a row, + = to the right going down): `／` -17, `/` -8, `√` -3, `|` `l` 0 to +2, `ﾔ` +3, `‘,` +6, `∨ ∧` +7, `｀､` +11, `＼` +17. What the usual edges look like (one mark a row, then the steps to the next row):
+1. **An edge of cloth or skin follows its form.** Look where the form really bends (shoulder, elbow, breast, waist, hip, knee, where cloth hangs free, where it lies on something) and give the path its points there; between two bends it is straight, on one mark with one step. A swelling side goes through its slopes in one sense: out, upright, in. Marks by slope (dots a row, + = to the right going down): `／` -17, `/` -8, `√` -3, `|` 0, `l` 1 to 3 either way, `ﾔ` +3, `‘,` +6, `∨ ∧` +7, `｀､` +11, `＼` +17. What the usual edges look like (one mark a row, then the steps to the next row):
 ```
 fold swings down    ＼＼＼｀､∨ﾔﾔ|   +17 +17 +17 +13 +6 +3 +3 0      O8 O20
 side bulges         //{＼∧∧}       -8 -8 -2 +3 +10 +7 +11         O2 O10 O16 O20
@@ -40,20 +40,20 @@ Notation. `O10 R22: row ⏎dx next row`: dx counts from the left edge of **the r
 
 | edge | in the plan |
 |---|---|
-| contour of arm, leg, skirt, cape | one `line` from joint to joint with a point at every **real** bend, seldom more than one in five rows: a point in every row traces the wobbles of the source, a ruler line over the whole length takes the calf away (toe, instep, cuff, hip and breast are round forms: lines.md 3, another step in every row); `loose=4` for arm and leg, 7 for cloth. No stacks of `put` |
+| contour of arm, leg, skirt, cape | one `line` from joint to joint with a point at every **real** bend, seldom more than one in five rows: a point in every row traces the wobbles of the source, a ruler line over the whole length takes the calf away (toe, instep, cuff, hip and breast are round forms: lines.md 3, another step in every row); `loose=3` for arm and leg (a line so named has it by itself; glyphs.md 1), 7 for cloth, `taut` for its long straight side. No stacks of `put` |
 | black that ends on a slant flatter than `＼` `／`: rim of a cup, calf, outer side of a cape | `ladder`; 11, 12 or 22 dots a row, nothing between; 2-7 rows, then a stroke takes over. Never hair or lining |
 | fold in black | `line` with `nosnap`, 3-7 rows, path from point 1; `fold=l` or `fold=r` only on one or two lines that carry light in the source, in the last 4 rows above the hem. |
 | wall or door held by a hand | `left=-=ﾆ三 straight`, first to last row [O3 O5] |
 | black that stops short of its border; floor shadow | a `line` where it ends: `open left==-` for a right end, `open right=-=` for a left end; what is left of the thing is `area none` |
 | tone against white ground | a stroke; only lining on skin ends by itself. A tone fills the gap **between two lines**: black needs a line on both sides, or it is lost |
 
-**Flat contours** (over 14 dots a row: shoulder, forearm, hem) are chains of flat units; the next begins where the last ended (±2 dots). Give the path a step out of this table, two or three rows long, then bend it. `T flat "x,row x,row"` shows what lies on it. **A straight flat edge repeats one piece with one step**: `_､‐^` in three rows, each 26 dots further left (finger [L28]); three different pieces on one straight edge (`_､-''~`, then `／`) make it look broken.
+**Flat contours** (over 14 dots a row: shoulder, forearm, hem) are chains of flat units; the next begins where the last ended (±2 dots). Give the path a step out of this table, two or three rows long, then bend it. `T flat "x,row x,row"` shows what lies on it: first the groups finished works have as a whole; what the engine puts together with `ｈ iト ｡` only beside a tone. Never one out of your head (closeup.md 1, 4). **A straight flat edge repeats one piece with one step**: `_､‐^` in three rows, each 26 dots further left (finger [L28]); three different pieces on one straight edge (`_､-''~`, then `／`) make it look broken.
 
 | falls to the right | dots a row | rises to the right | dots a row |
 |---|---|---|---|
 | `｀ヽ` | 15 | `_､‐^` | 26-28 |
 | `)ｈ､` | 22 | `_､ ''~` | 30 |
-| `｀丶、` | 27-30 | `_､-''~` | 32-34 |
+| `｀丶、` | 26-30 | `_､-''~` | 32-34 |
 | ``｀`～､、`` | 42-44 | two in one row | 60 |
 
 Nearly level (a row or less over 60 dots): `-‐=''^｀`, `´"''～`, `_､rf〔`, `)ｈ｡,,__,,､く`.
@@ -80,7 +80,7 @@ far          O21 R24: _ ⏎-23 ／_∧ ⏎-23 _ -ﾆニニ} ⏎-37 个＜ﾆニ�
 ```
 **The form of the breast is told by its underside, not by the black.** Under **each** breast one sagging line of its own, 70-100 dots, the two ends higher than the middle, the second breast 0-2 rows lower, a gap or the cleavage between them; never one line or one black row under both; also when the source shows black on black: `)ｈ｡,,_ニ_,,､イ` [O2 O5], `'＜ﾆニニ_,,､イ` [O16], or a white gap `´^''=‐-‐=''^｀` [O1 O12].
 
-**Round lines** (breast, belly, hip, shoulder, tail, ball): lines.md 3, `straight or round`. Give the path a point in every row, where the source has it; the engine then changes its mark with the slope. What a round side looks like in the master's works, from top to bottom: `/ / { ﾔ ﾔ ‘, ‘,`, `／ / √ { ∨ ＼`, `/ / / √ | ﾔ`, `＼ ﾔ | | / / ／`, `‘, ‘, } ﾉ`: the steepest place has one to three marks, never four `|` with a corner above and below (a box), never `/` straight into `＼` (a diamond). The flattest place is a flat piece that ends in `イ`, `ｲ` or `く` at one side and `)ｈ｡` or `〕iト` at the other. The top of a breast is a shallow arc of one or two flat pieces (`_､-''~`, `｀～､､`), not a slanting `／／`. No single `∧` or `∨` in a round line that has white on both sides.
+**Round lines** (breast, belly, hip, shoulder, tail, ball): first their angles row by row with `T curve`, then the marks (lines.md 3, `straight or round`). Give the path a point in every row, where the source has it; the engine then changes its mark with the slope. What a round side looks like in the master's works, from top to bottom: `/ / { ﾔ ﾔ ‘, ‘,`, `／ / √ { ∨ ＼`, `/ / / √ | ﾔ`, `＼ ﾔ | | / / ／`, `‘, ‘, } ﾉ`: the steepest place has one to three marks, never four `|` with a corner above and below (a box), never `/` straight into `＼` (a diamond). The flattest place is a flat piece that ends in `イ`, `ｲ` or `く` at one side and `)ｈ｡` or `〕iト` at the other (beside a tone; on white bare.md 3). The top of a breast is a shallow arc of one or two flat pieces (`_､-''~`, `｀～､､`), not a slanting `／／`. No single `∧` or `∨` in a round line that has white on both sides.
 
 **From the side, from behind, bent forward**: a white ball, crescent of 3-5 rows on its lower outer edge, widest two rows above the end:
 ```
@@ -97,11 +97,28 @@ Bodice without straps over a black skirt: `sheer`, so that face and bust stay li
 - **underside, a parabola**: `__,,.､vヽ`` (right part), `⌒〕Iｯ｡,,_` (54, left part), or both in one row, `⌒〕Iｯ｡,,_ __,,.､vヽ`` (112). The `⌒` or `√` that leads into `〕I` stands within a dot of the side line that comes down;
 - in three-quarter view the two sides stand at different heights. The skin in the middle stays white around the Y of the cleavage.
 
+**Pale cloth with a soft shade and no black** (the user's own drawing over a source; the breast half under a jacket). **First the curve, then the marks**: `T curve --dir D "x,row .." --name bust --aa D/aa.txt --out D/c.png` writes its angle row by row (lines.md 3). Here, from level: 65° → 56° in R34, 55° → 41° in R35, 41° → 38° in R36; it lies down in every row, most of all where it leaves the side and becomes the underside. x in dots, dotted places every 8:
+```
+R33 叭 95                       the jacket edge and the breast part here
+R34 /∧ 95    own angle 67°      : : . . .  119-151
+R35 )>｡ 118  45° -> 31°         : : . . .  143-175
+R36 )>｡ 140  45° -> 31°         . . . .    165-277, across to the other edge
+R37 ∧ 139    67° and 113°       . . .      199-271, under the middle only
+R38 / 144   ‘, 152              . . . 160-192, then ´^''=―=''^｀ 198-267
+R39 / 136   ‘, 155
+```
+- **Where it comes out**: `叭` or `八` in the row where the covering edge and the breast part; in the next `/∧`, `/` = the covering edge going on, `∧` = the beginning of the breast (it lies on the line to half a dot), the dark wedge between them.
+- **The outer side: marks that turn with it.** `∧` has the steep beginning; from the row on in which the line passes through 50 degrees a mark that bends in itself, `)>｡`, +15 and +22 (two of them stand 22 apart in 20 other works), 2-3 dots beside the source, up to 4. Ours was `＼ ＼`, 45° twice where the source goes from 65° to 41°: 7 and 9 dots outside, a straight cut, the fullness gone (`[BEND]`).
+- **Where the outer side ends the line divides, and it is read as two lines.** One runs on into the underside, 38°, and dies away after some 20 dots; the marks of the breast follow THIS one. The other turns down again, 60°, and is the body: it begins under the last `)>｡` with `∧`, whose two legs are its two ways, the side of the waist going back (113° to 119°, `/ /`, -8 a row) and the fold that the weight pulls (`‘, ‘,`). Drawn as one line through all rows it bends back in the middle: the first sign that it is two.
+- **The underside is a flat bow, 19° down, 7°, level, then 10° up again, over some 110 dots.** Where the source has only the edge of a shadow there, the shade tells it, not a line: dots begin right at the contour, `:` twice, then `.`, and stop free where the light begins; each row starts where the contour has moved to. In the row of the deepest shadow they run across to the other edge, in the next they stand only under the middle, and the lowest part, where the bow is flatter than about 17°, gets one arc with that slope (`´^''=―=''^｀` 17° · 0 · 17° over 74 dots; `´^''冖''^｀` 58, `´^''=‐- -‐=''^｀` 95: by the width of that part), within 3 dots of the edge of the shadow, its two ends open. Where the source does draw a line there, it is the parabola above, from end to end.
+- **Above, white**: only the pull from the ribbon, `／`, one row. The lining and what lies behind get one even tone (`::::`) up to the contour; that is what brings the pale form forward.
+- In the round without tone the contour, the divided line, the arc and the pull stand; the dots come with the tone.
+
 ## 3. Skirt and waist
 
 - **Waist**: 2-4 rows of `ニ` right under the bust, each with one or two different things: a flower, a sagging line, the start of a fold: `|匂ニ___ニノ_`, `|-lニ｀¨´ニニ／ニニ＼` [O5]. Chain and piping are left out, and a plain belt. One that is a thing of its own (pearls, buckles) stays and **bends round the body between them**, `O''"ﾟ~￣~ﾟ"''O''^~￣￣O`: with `＿＿＿` it was a ruler laid across her.
 - **Folds** fan out: from the left `/`, `√`, `l` or `|`, `∨`, `｀､` or `＼`; some hang from the waist or the flower, some rise from the hem.
-- **Side** bulges once and never twice alike: seven rows, seven marks.
+- **Side** bulges once and never twice alike: seven rows, seven marks. One that hangs or stands off straight does not bulge: `taut` (bare.md 2).
 ```
 left   O2 R28: √- ⏎+2 |／ニ ⏎-14 Υニニ ⏎+6 |ニニ ⏎+0 ∨ニﾆ ⏎+9 ＼二/ ⏎+6 l ｀¨
 right  O12 R29: _〔 ⏎-7 ニ〔 ⏎+8 ﾆ〔 ⏎+0 ﾆ- ⏎-1 ニ‘, ⏎+14 _∧ ⏎-6 -ニ} ⏎-17 ＜__／
@@ -142,7 +159,7 @@ The strap round a thigh is left out, its bow stays (`{><}`); buttons are left ou
 - **An ornament that lies on an edge is the edge there**: diamonds down the side of a boot or sleeve (`∧ ∨ { 〉 や や`, `<_>` one under the other) take the place of the contour, they do not stand beside it; two diamonds that touch share their upright (`／|` over `|／`) [L26].
 - A band or strap thinner than about 6 dots is left out; its bow or stone stays, in its place [L26].
 - **Elbow of a tight sleeve or long glove: one `<` or `>`**, the point outside, both edges run into its arms [L26].
-- White leg: contour `|` `/` `,ﾞ`, no stroke where lining ends on it. The same seven lines.
+- White leg: contour `|` `/` `,ﾞ` (without a tone near it no `,ﾞ`: bare.md 2), no stroke where lining ends on it. The same seven lines.
 - Knees on the floor as two white balls, crescent at the outer edge:
 ```
 O21 R33: ニ〔 ⏎+6 ﾆ〔 ⏎+6 _〔 ⏎+6 〔 ⏎-10 ﾉ}「 ⏎-17 -ﾆア
@@ -158,7 +175,7 @@ from the side  O18 R37: ﾔﾆニニﾆ/ ⏎+7 ､ニニ／ ⏎+6 ｀¨¨´
 sneaker        O19 R33: /:i:i:i:i:i:i:￣:i:､ ⏎-8 人:i:i:i:i:i:i:i:i:i:i:i:i＼ ⏎+25 ｀`丶:i:i:i:i:i:i:i:i｀ヽ
 ```
 - **Cuff of a boot or thigh boot**: a round upper rim whose steps shrink (`-‐-` `｀丶、` `｀丶` `＼` `｀､` [L22], `_､-''^~~￣＼` `＼` `､` `｀､` [L21]), a side with one notch; a band on it is two parallels, one row apart, with the same marks; a band under ten dots is left out [L22].
-- **Floor shadow**: normally none, also when the source has one [O13 O15 O19 O21]. Draw it only when both feet of a whole figure stand or kneel on nothing [O2 T24 T25 T112 T113]: a lens that follows the feet, 4-10 rows, no stroke around it. Rows in choose.md 4.6; left end beside one foot: out 29, 16, 5, then in 25 dots [O2 R43-47].
+- **Floor shadow**: normally none, also when the source has one [O13 O15 O19 O21]. Draw it only when both feet of a whole figure stand or kneel on nothing [O2 T24 T25 T112 T113]: a lens that follows the feet, no stroke around it, its rows in choose.md 4.6; left end beside one foot: out 29, 16, 5, then in 25 dots [O2 R43-47].
 
 ## 5. Cape and shoulder band
 
@@ -169,7 +186,7 @@ sneaker        O19 R33: /:i:i:i:i:i:i:￣:i:､ ⏎-8 人:i:i:i:i:i:i:i:i:i:i:i:
 ```
 O2 R40: -ニ∧ ⏎+4 ＼ﾆ∧ ⏎+17 ＼_|
 ```
-- **Narrow black band anywhere** (strap, ribbon, belt of 10-18 dots): the same two strokes with one glyph between them, `|ﾆ|`, or `＼ﾆ＼` when it slants; under 10 dots one stroke.
+- **Narrow black band anywhere** (strap, ribbon, belt of 10-18 dots): the same two strokes with one glyph between them, `|ﾆ|`, or `＼ﾆ＼` when it slants; under 10 dots one stroke, or the pair of glyphs.md 5 where one has to see that it is a strap.
 - **Shoulder band, puffed sleeve**: a block 40-70 dots wide, 2-5 rows; first row a cap, last row leaning in. Gold on it is left out [O1 O2 O5 O9 O13 O15]. The arm starts under it without a line.
 ```
 O5 R24: |ニニア ⏎+0 |ニﾆ/ ⏎+1 |∨_{ ⏎-5 │∨_

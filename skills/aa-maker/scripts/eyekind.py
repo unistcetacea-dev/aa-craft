@@ -7,6 +7,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 RES = Path(__file__).resolve().parent.parent / "resources"
@@ -452,14 +453,8 @@ def level_bars(font, ch: str) -> list[int]:
     return [y for y in range(LINE_HEIGHT) if any(all((x + k, y) in pts for k in range(7)) for x in range(24))]
 
 
-def lid_too_low(font, ch: str, top: float, thick: float) -> bool:
-    """its highest level stroke lies so far under the upper edge of the lash that the lid looks fitted from below"""
-    first = next(iter(level_bars(font, ch)), None)
-    return first is not None and first - top > max(HANGS, .75 * thick)
-
-
-def lash_mix(font, e: dict) -> dict:
-    """How the row in which the lash ends is shared between lash and iris, at the middle of the iris: {row, top and end of the lash (dots down), iris (dots left for it), name, how, glyphs whose last level stroke ends with the lash; those whose first one hangs under the lid come last}
+def lash_mix(font, e: dict, job: int = 0) -> dict:
+    """How the row in which the lash ends is shared between lash and iris, at the middle of the iris: {row, top and end of the lash (dots down), iris (dots left for it), name, how, glyphs whose last level stroke ends with the lash, those that fit its upper edge too first, and with `job` none that does another one; over = the known ones whose first one stands above it}
 
     A lash whose upper edge lies low in its row (more than 4 dots down) gets no character with a level stroke above it: that stroke is read as the lid."""
     middle = iris_shape(e["iris"])[0]
@@ -471,10 +466,11 @@ def lash_mix(font, e: dict) -> dict:
     name, how = next((n, h) for most, n, h in MIXES if iris < most + .5)
     bars = {g: last_bar(font, g) for g in LID_MID if is_kanji(g)}
     goal = min(end, 12)  # no kanji of a lash has its last level stroke lower than 11
-    near = sorted((g for g, y in bars.items() if y is not None and -5 <= y - goal <= 3), key=lambda g: (lid_too_low(font, g, top, end - top), abs(bars[g] - goal + 1)))
-    if top > LOW_LASH:
-        near = [g for g in near if level_bars(font, g)[0] >= top - 2.5]
-    return {"row": row, "top": top, "end": end, "iris": iris, "name": name, "how": how, "glyphs": [] if iris > 14.5 else near}
+    near = sorted((g for g, y in bars.items() if y is not None and -5 <= y - goal <= 3), key=lambda g: abs(bars[g] - goal + 1) + abs(level_bars(font, g)[0] - top) / 2)
+    jobs = {g: j["n"] for j in steps()["parts"]["eyes"]["jobs"] for g in j["glyphs"]}
+    near = [g for g in near if jobs.get(g, job) == job] or near if job else near
+    over = [g for g, y in bars.items() if y is not None and level_bars(font, g)[0] < top - 2.5] if top > LOW_LASH else []
+    return {"row": row, "top": top, "end": end, "iris": iris, "name": name, "how": how, "glyphs": [] if iris > 14.5 else [g for g in near if g not in over], "over": over}
 
 
 def rest_offers(font, line: list[tuple[float, float]], marks: tuple, step: int = 9) -> list[tuple[int, int, float, float, list[str]]]:
@@ -792,6 +788,9 @@ def top_bar(font, ch: str) -> tuple[int, int, int] | None:
     return None
 
 
+HANGS = 3  # dots its highest level stroke may lie under the lower edge of the lash: 43 of 44 kanji of finished eyes, laid over their sources, keep to it. Inside the lash its height says nothing: 10 of them have it in the lowest quarter
+
+
 def hangs(font, g: str, p: dict) -> float:
     """how many dots the lid stroke of a glyph lies below the upper edge of the lash on this stretch; 0 when it has none"""
     bar = top_bar(font, g) if len(g) == 1 else None
@@ -824,6 +823,22 @@ def eye_places(e: dict) -> tuple[list[dict], list[dict], tuple[float, float]]:
     return lash, rows, (shape[0] - shape[2] - x0, x1 - shape[0] - shape[2])
 
 
+def white_beside(im, px: int, e: dict) -> list[tuple[int, int]]:
+    """Left and right of the iris, out to the end of the lash: (dots of white, dots of dark behind them), looked up in the picture. A black tail beside the iris is ink, no white, though the lash line runs on over it."""
+    grey, low, shape, out = np.asarray(im.convert("L")), under(e), iris_shape(e["iris"]), []
+    floor = shape[1] + shape[3]
+    for x, end, way in ((shape[0] - shape[2], e["lid"][0][0], -1), (shape[0] + shape[2], e["lid"][-1][0], 1)):
+        light = []
+        for u in np.arange(x - (way < 0), end - (way < 0) / 2, way):
+            y = min(lid_height(low, u) + 1, floor - 3)
+            part = grey[round(max(0, y) * px):round(floor * px), round(max(0, u) * px):round(max(0, u) * px) + px]
+            light.append(part.size == 0 or np.median(part) >= 128)
+        rim = next((k for k, v in enumerate(light[:3]) if v), 0)  # up to two dots of the dark rim of the iris
+        white = next((k for k, v in enumerate(light[rim:]) if not v), len(light) - rim)
+        out.append((white, light[rim + white:].count(False)))
+    return out
+
+
 def lid_tail(e: dict, r: int) -> tuple[list[tuple[int, float]], bool]:
     """How the lash runs on through row `r`, right of the middle of the iris: its points, and whether it hides the side of the iris there. Nothing when it only grazes the row."""
     mid, line = iris_shape(e["iris"])[0], under(e)
@@ -832,9 +847,6 @@ def lid_tail(e: dict, r: int) -> tuple[list[tuple[int, float]], bool]:
         return [], False
     x, y = on[len(on) // 2]
     return on, lid_height(iris_sides(e["iris"])["R"], y) >= x - 4
-
-
-HANGS = 5  # dots below the upper edge: from there on the stroke lies in the lower half of the lash and the lid looks lowered
 
 
 SIDE_MARKS = (",", "x", ",x", "r", "i", "f", "ｨ", "jI")  # step up to the first kanji
@@ -847,7 +859,7 @@ def edge_words(font, g: str, p: dict) -> tuple[float, str]:
     hs = list(lash_heights(lash_line(font, g)).values())
     drop = sum(hs) / len(hs) - sum(p["low"]) / 2
     low = hangs(font, g, p)
-    return drop, ", ".join(filter(None, ({2: "dark below", 3: "light below"}.get(jobs.get(g), ""), f"LID STROKE {low:.0f} BELOW THE EDGE" if low > max(HANGS, .375 * (sum(p["low"]) - sum(p["y"]))) else f"lid stroke {low:+.0f}" if top_bar(font, g) and len(g) == 1 else "", "flat top" if flat_top(font, g) else "", f"bar {drop:.0f} into the white" if drop > 3 and p["over"] == "white" and len(hs) > 9 else "")))
+    return drop, ", ".join(filter(None, ({2: "dark below", 3: "light below"}.get(jobs.get(g), ""), f"LID STROKE {beneath:.0f} UNDER THE LASH" if (beneath := low - (sum(p["low"]) - sum(p["y"])) / 2) > HANGS else f"lid stroke {low:+.0f}" if top_bar(font, g) and len(g) == 1 else "", "flat top" if flat_top(font, g) else "", f"bar {drop:.0f} into the white" if drop > 3 and p["over"] == "white" and len(hs) > 9 else "")))
 
 
 def stands(font, g: str, p: dict) -> tuple[str, float, str]:
@@ -965,24 +977,23 @@ def fit_tops(font, text: str, e: dict, row: int, x: int | None = None) -> tuple[
 
 
 def lowered(font, tokens: dict[int, list[tuple[int, str]]], points: list[dict]) -> list[dict]:
-    """The eyes whose lid is drawn along the lower edge of the lash or below it: at the highest stretch every long stroke lies in the lowest quarter of the lash or deeper."""
+    """The eyes whose lid is drawn below the lash: at the highest stretch every long stroke lies under its lower edge."""
     mid, out = (points[0]["lid"][-1][0] + points[1]["lid"][0][0]) / 2, []
     for side, e in enumerate(points):
         mine = {r: [(x, t) for x, t in v if (x + str_width(font, t) / 2 < mid) == (side == 0)] for r, v in tokens.items()}
         r = next((r for r in sorted(mine) if mine[r]), None)
         if r is None:
             continue
-        a, b, peak, seen, thick = e["lid"][0][0], e["lid"][-1][0], min(y for _, y in e["lid"]), [], HANGS
+        a, b, peak, seen = e["lid"][0][0], e["lid"][-1][0], min(y for _, y in e["lid"]), []
         for x, t in mine[r]:
             for ch in t:
                 w, bar = str_width(font, ch), top_bar(font, ch)
                 m = x + w / 2
                 if w > 9 and a <= m <= b and lid_height(e["lid"], m) - peak < 4:  # the arch itself, not its two ends
-                    seen.append((ch, None if bar is None else bar[0] + r * LINE_HEIGHT - lid_height(e["lid"], m)))
-                    thick = max(thick, .75 * (lid_height(under(e), m) - lid_height(e["lid"], m)))
+                    seen.append((ch, None if bar is None else bar[0] + r * LINE_HEIGHT - lid_height(under(e), m)))
                 x += w
         bars = [d for _, d in seen if d is not None]
-        if bars and min(bars) > thick:  # inside a thick band a low stroke is still lash; without any level stroke the points are the lid (`ぞ`, `笊`)
+        if bars and min(bars) > HANGS:  # inside the band a low stroke is still lash; without any level stroke the points are the lid (`斗`, `笊`)
             out.append({"side": EYE_SIDES[side], "row": r, "glyphs": seen})
     return out
 

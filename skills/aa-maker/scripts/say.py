@@ -2,8 +2,8 @@
 import re
 
 FACE = ("EYE", "GAZE", "LID", "TWO EYES", "CORNER", "JAW", "CHIN", "FACE", "NOSE", "MOUTH", "ROOF", "ONE PART")
-GONE = ("HOLD", "NO DRAWING", "EMPTY", "LEFT", "OUT", "WIDE", "GAP", "FLOOD", "HOLE", "OPEN", "ENDS", "HANG", "LOOSE", "FAR", "RUN", "FONT", "SHIFTED", "UNDIVIDED", "SMALL", "SOFT", "SUNK", "SAME TONE", "TONE HOLE")
-KNOW = ("ZIGZAG", "BESIDE", "MOVED", "OPTION", "JOINED", "MORE", "NAMES", "NAME", "UNSEEN", "STACK")
+GONE = ("HABIT", "MADE UP", "HOLD", "NO DRAWING", "EMPTY", "LEFT", "OUT", "WIDE", "GAP", "FLOOD", "HOLE", "OPEN", "ENDS", "HANG", "LOOSE", "FAR", "RUN", "FONT", "SHIFTED", "UNDIVIDED", "SMALL", "SOFT", "SUNK", "SCRAP", "SAME TONE", "TONE HOLE", "OPTION")
+KNOW = ("BESIDE", "MOVED", "NUDGED", "JOINED", "MORE", "NAMES", "NAME", "UNSEEN", "STACK")
 HEADS = ("THE FACE", "MISSING OR BROKEN", "READS BADLY", "GOOD TO KNOW")
 
 # places of 100 rows in finished works: middle and nine of ten (357 of one artist, 49 of another, whose dots are the evenest)

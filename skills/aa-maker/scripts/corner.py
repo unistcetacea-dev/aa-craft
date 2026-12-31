@@ -1,5 +1,5 @@
 """Where lines meet, turn or end, one group of characters does the work of several strokes. This looks through all groups the master has written
-and finds those whose ink lies on the strokes that meet in a place."""
+and through the small groups that come back in the diary (small.json, three works and more), and finds those whose ink lies on the strokes that meet in a place."""
 import re
 from functools import lru_cache
 
@@ -7,6 +7,7 @@ import numpy as np
 
 import engine as E
 import manner as M
+import small as N
 
 SKIP = re.compile(r"[ぁ-ゖ一-龯匚-龠]")  # kanji and kana carry too much ink of their own, except the ones that are shapes
 SHAPES = set("人八乂く厂辷介个丁寸ノハトアイミメソリレヽヾ々")
@@ -14,7 +15,7 @@ SHAPES = set("人八乂く厂辷介个丁寸ノハトアイミメソリレヽヾ
 
 @lru_cache(maxsize=1)
 def groups():
-    """[(text, number of works, number of times, ink rows, ink columns)]: what stands between two gaps in the master's finished works, up to 90 dots wide"""
+    """[(text, number of works, number of times, ink rows, ink columns)]: what stands between two gaps in finished works, up to 90 dots wide"""
     seen = {}
     for f in sorted((E.RES / "works").glob("*.txt")):
         for row in f.read_text(encoding="utf-8").split("\n"):
@@ -25,6 +26,11 @@ def groups():
                 n = seen.setdefault(t, [set(), 0])
                 n[0].add(f.stem)
                 n[1] += 1
+    for t, diary, master in N.known()[2]:
+        if diary and 3 <= E.width(t) <= 90 and not any(SKIP.match(c) and c not in SHAPES for c in t):
+            q = seen.setdefault(t, [set(), 0])
+            q[0] |= {f"diary {k}" for k in range(diary)}
+            q[1] += diary
     out = []
     for t, (w, n) in seen.items():
         a = np.array(E.draw([t], 1).convert("L"))[:E.ROW, :E.width(t)] < 128
@@ -69,7 +75,7 @@ def fit(strokes, row, slide=5, keep=10, worst=4.2):
     out = []
     for c, t, at, works, times, y, x in first[:260]:
         d = np.sqrt(((ty[:, None] - y[None, :]) ** 2 + (tx[:, None] - x[None, :] - at) ** 2).min(1))
-        out.append((c + 1.3 * float(np.minimum(d, 12).mean()) - .9 * np.log(1 + works) + .5, t, at + x0, works, times))
+        out.append((c + 1.3 * float(np.minimum(d, 12).mean()) - .6 * np.log(1 + works) + .5, t, at + x0, works, times))
     out.sort(key=lambda q: q[0])
     return [q for q in out if q[0] <= worst][:keep]
 

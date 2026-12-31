@@ -28,6 +28,12 @@ def near(w):
     return out
 
 
+def unheard(want):
+    """the words of a question that stand with no entry, neither as part nor as tag nor in what is told of it"""
+    named = {w for e in json.loads((HOME / "parts.json").read_text(encoding="utf-8-sig")) for w in words(e["part"]) | words(e["tags"]) | words(e["how"])}
+    return [w for q in want for w in re.findall("[a-z]+", q.lower()) if len(w) > 2 and not near(w) & named]
+
+
 def search(want, size=None, n=6):
     """entries by how well they answer the words; size = (dots, rows) of the thing in your picture"""
     found, all_ = [], json.loads((HOME / "parts.json").read_text(encoding="utf-8"))

@@ -5,3 +5,6 @@ tests/local.json
 cases/*/lineart*.png
 cases/*/color*.png
 cases/*/source*
+
+# 프로젝트에서 그리는 그림 (원본이 들어 있어 올리지 않는다)
+drawings/

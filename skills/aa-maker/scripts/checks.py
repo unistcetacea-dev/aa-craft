@@ -131,8 +131,8 @@ def unknown(rows):
     return [v[:4] for v in joins(rows, True)]
 
 
-def joins(rows, strange=False):
-    """[(row, x of the upper stroke, upper, lower, dots off the master's step)] of all strokes that stand under one another; strange = those without a counted step instead"""
+def joins(rows, strange=False, both=False):
+    """[(row, x of the upper stroke, upper, lower, dots off the master's step)] of all strokes that stand under one another; strange = those without a counted step instead; both = the x of the lower stroke behind it"""
     line = []
     for row in rows:
         q, x, at = [], 0, 0
@@ -156,7 +156,7 @@ def joins(rows, strange=False):
             if strange:
                 out += [] if steps else [(r, a[0], a[3], b[3], 0)]
             elif steps:
-                out.append((r, a[0], a[3], b[3], min((b[0] - a[0] - s for s in steps), key=abs)))
+                out.append((r, a[0], a[3], b[3], min((b[0] - a[0] - s for s in steps), key=abs), *([b[0]] if both else [])))
     return out
 
 

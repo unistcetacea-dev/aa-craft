@@ -10,7 +10,8 @@ Angle of the line in the source, 90 = upright. Dots = step from row to row.
 
 | falls to the right `＼` | dots | | falls to the left `／` | dots |
 |---|---|---|---|---|
-| 90-85 `|`, `l` for a seam | 0-1 | | 90-96 `|`, `l` | 0-1 |
+| 90 `|`, `l` for a seam | 0 | | 90 `|`, `l` for a seam | 0 |
+| 87-83 `l` | 1-2 | | 93-97 `l` | 1-2 |
 | 78 `ﾔ` | 3 | | 100 `√` | 3 |
 | 71 `‘,` | 6 | | 106 `,ﾞ` | 5 |
 | 69 `∧ ∨` | 7 | | 111 `/` | 8 |
@@ -20,14 +21,27 @@ Angle of the line in the source, 90 = upright. Dots = step from row to row.
 | 35 `｀丶、` | 26 | | 155-165 `_,,､ -''~` | 40 and more |
 | 20 `｀～､、` | 48 | | | |
 
-- **A dotted mark is a slope, not a weak line.** Between `|` and `＼` the font has no plain slash that falls to the right; so beside a tone the darkest outline of a picture is `ﾟ｡ ﾟ｡ ｀､ ｀､` (without tones: `V/`, bare.md 2) on its right side and `/ / / /` on its left, in the same garment [L18, both edges of one cape]. Do not answer a dotted outline with `＼ |` by turns, and do not use dots to make a line faint.
+- **On white this table has gaps**: 3-6 and 9-14 a row to the right, 4-6 and 9-14 to the left. How finished pictures draw such a line: bare.md 2 (`T map` prints it under your lines).
+- **A dotted mark is a slope, not a weak line.** Between `|` and `＼` the font has no plain slash that falls to the right; so beside a tone the darkest outline of a picture is `ﾟ｡ ﾟ｡ ｀､ ｀､` (without tones: `/∧`, bare.md 2) on its right side and `/ / / /` on its left, in the same garment [L18, both edges of one cape]. Do not answer a dotted outline with `＼ |` by turns, and do not use dots to make a line faint.
 - **1a. A dotted line has nothing but its step to hold it together.** `‘,` goes +6 in 312 of the master's 342 steps, `ﾟ｡` +8, `｀､` +11, `,ﾞ` -5, and 266 of 281 steps are the same as the one before, to the dot; two dots off, and the line is dirt.
   - **It is short.** Half of them stand in one row only (the bend between `＼` and `|`), a quarter in two rows, one in seven in three. Four rows and more: the outermost edge, alone on white, up to ten `‘,` at +6.
   - **It comes out of a solid mark and ends on one**: `∧` over `ﾟ｡ ﾟ｡ ﾟ｡` over `_∨`, `|` over `‘, ‘,` over `＼`.
   - **Two of them side by side (within 34 dots) for two rows at most**; then one goes on solid or is left out: `‘,　‘,　‘,` two rows, then `/∧　∨_` three rows, then `＼　＼` [L28]. Two dotted lines that run down beside each other are the first thing that reads as dirt.
   - **Three edges side by side beside a face** (side lock, its inner strand, jaw): the jaw stays with its marks, the inner strand becomes the cheek or goes, the lock keeps its outer edge and one row that closes it.
 - **How thick or dark the source line is never shows.** Outlines four dots thick, hair, folds: all the same thin stroke [L20].
-- `l` is a line ON a thing (seam, fold, trim), `|` the edge OF a thing.
+- **`|` only stands. Never build a slant of `|` pushed aside row by row** (Tera's correction): it fills its row, so every dot of the shift is seen as a step. One x for the whole stretch, also when the source leans by a few dots there; where the line really turns away, ONE slanting mark or two at that end (`/ | | | |`, `| | | | ＼`, `/ / | | |`: so eight of ten gentle lines in the diary).
+- **`l` gives way without being seen.** It has seven dots of white above and below, and the eye joins the pieces: so it stands where an upright must shift by a dot or two (one `l` in the row of the shift), where a long line leans by 1-3 dots in every row (`l l l l l`, one step), and for a line ON a thing (seam, fold, trim), where `|` is the edge OF a thing.
+- **No line goes there and back** (`＼ | ＼`), of whatever thing. How much simpler than the source it may be, the thing decides (Tera's correction):
+  - **An arm, a leg, bare skin keeps every swell** (`loose=3`, which a line named `arm..`, `leg..`, `thigh..`, `neck..` has by itself). Each row takes the mark of its slope, and each mark keeps its own step: `‘, ‘, | | | | | l l l`, `/ / / √ √ √ | |`, `l l l l ‘, ‘, ‘, ‘, | |`. A belly of 13 dots drawn as nine `|` is a stick, `| | | ＼ ＼ | | |` is a stair, and a mark pushed off its step to get nearer (8 8 5 8) is crumpled.
+  - **A long edge that hangs taut is simplified** (`taut`): next point.
+  - **A sleeve or a waist goes by what shows**: tight on the body like the limb (`loose=3`), wide like cloth (5; its long straight stretch `taut`).
+  - Hair lies between the two: `loose` 4 on white, with tones 4 to 8 by its place (hair.md, In the plan).
+- **The slope of a taut edge is divided, never pressed into one mark.** Corrections on the edges of one cape: `＼` pressed to 13 a row is crumpled, `＼ | ＼` is a stair, and a long `|` with a long `＼` under it is two rulers with a knee.
+  - **First the mark that has this slope.** On white 5-10 a row to the right is `/∧` (7; bare.md 2 says when `V/`), to the left `/` (8). The side of a coat in the diary: `＼` at the shoulder, then `/∧` nine rows down.
+  - **Then one turn, one way**: the marks in the order of their slopes, `|` → `/∧` → `＼`, or `／` → `/` → `√` → `|`, each in ONE block (`[TURNS]`). `＼` `／` run on at 17 only: of n rows that fall d dots, (d - 7n) / 10 are `＼`, the rest `/∧`. A wobble of the source under 12 dots is no turn.
+  - **Five rows and more of `|` and of `＼` in one line are rare** (7 of 268 in the diary): one is long, the other short. Where the edge parts from a fold, `八` or `人` stands in the turn.
+  - **The source gives way, not the step.** In the middle the line may lie 15-20 dots beside it; its two ends hang on something and stay within 10. Two edges of one cloth that run side by side get the same slope.
+  - **The steep rest is often not drawn**: seven of ten long blocks of `＼` have no steeper mark at either end. They come out of a flat stroke or from behind a thing and stop on the hem, on a tassel, on white. Ask of the rest whether another thing already closes it there.
 
 ## 2. What the line touches picks the family
 
@@ -42,20 +56,21 @@ The darkest tone beside the stroke decides. Shares among the single marks of all
 | 104-112 | `/` 47, `√` 13 | `,ﾞ` 43, `/` 36 | `/` 46 | `/` 57 |
 | flatter than 45 | `＼ ／` everywhere, whatever the tone | | | |
 
+- `|` at 75-82 and 93-104 is for you one straight stretch on an edge that leans a little (section 1); where every row has to move, `l` on white and `ﾔ` `√` beside a tone.
 - **Black takes no `‘,` `ﾟ｡`.** `‘,` drowns between `ﾆ` and `ニ`; there the slope is a wedge, `∧` when the black lies left of the line, `∨` when it lies right. (`｀､` stands there only between two solid marks, where an edge passes from `＼` to `∨`.)
 - **Tights, gloves, dark shoes (`:i:i`)**: gentle lines are `ﾔ ﾔ ﾔ ﾔ` and `,ﾞ ,ﾞ ,ﾞ`, up to twelve rows without a change. `|` only where the line really stands.
-- **On white** a gentle line is a run of `|` or `l`, each row moved by the same amount (2 2 2 2 2), or `ﾔ`; `√ √ √ √` to the left.
+- **On white** a gentle line is a run of `l`, each row moved by the same amount (2 2 2 2 2); to the left `l`, or `√` where bare.md 2 allows it. `ﾔ` and `,ﾞ` need a tone beside them.
 
 ## 3. Ends, turns and meetings: one group, not one mark per line
 
-A program writes `/ | ＼` beside each other where three edges meet. The master writes one group that carries them. What the group has to do picks it:
+A program writes `/ | ＼` beside each other where three edges meet. The master writes one group that carries them. What the group has to do picks it (the pieces with `ｈ iト ｡` only beside a tone; on white: bare.md 3):
 
 | what happens there | marks |
 |---|---|
 | right corner, top / bottom | `┐ 7 ¬ ￢` / `┘ 」 _>` |
 | left corner, top / bottom | `┌ 厂 ｢ r` / `└ L 〈_ ∠` |
 | point to the left / right | `＜ < く 〈` / `＞ > 〉` |
-| a line opens into two / two close into one | `八 ∧ 介` / `人 ∨ V 乂` |
+| a line opens into two / two close into one | `八 介` / `人 乂`, or the two strokes themselves, `/＼` / `＼／`. Never `∧` over two lines or `V ∨` under them (Tera's rule; 4 of 362 works). Where it stands there it is the end of an ornament or of a gap in cloth, and both legs run on, each further out: `/` 3-5 dots to the left of the left foot, `‘,` 4-5 to the right of the right one. One leg that turns back into a `|` makes it a hat |
 | the widest place of a round thing, or two edges that meet at a neck | `Υ Ｙ` |
 | three or more edges in one place: elbow, tied cloth, crotch, armpit | `公 込 沁 仝`; `迄 必 匂` only in dark cloth |
 | a flat line bends down, falls to the right | `〕iト ｀ｰ ､_` |
@@ -82,7 +97,7 @@ These marks stand at joints, tips and corners, never in the middle of a long lin
 
 Braid, chain, ribs, row of diamonds: the master does not follow the lobes of the source, **one unit in every row, only its place moves** (while a lobe is about one row high; from two rows a lobe on its outline is drawn as it is, kinds.md 3). A frill keeps its unit `辷` as well, but what is fastened to it changes in two rows of three (closeup.md 3); clasps and straps one under the other differ a little as well.
 
-- Braid: upright `〈Υ〉` `〈V〉` `〈_〉`, slightly leaning `r{Υ` `r|Υ` (6 dots a row), at 45 degrees `{__ﾉ` (17 dots a row), leaning the other way `厂}ﾉ`. Its last two rows: the narrower unit, then the ferrule or `∨`. A **dark** braid from about 45 dots on is drawn crossing by crossing, its inner mark another in every row (hair.md 9) [O3 O7 O10 O12].
+- Braid: upright `〈Υ〉` `〈V〉` `〈_〉`, slightly leaning `r{Υ` `r|Υ` (6 dots a row), falling left by 9 `厂}ﾉ`, at 45 degrees `{__ﾉ` (17 dots a row); all of them: hair.md 9. Its last two rows: the narrower unit, then the ferrule or `∨`. A **dark** braid from about 45 dots on is drawn crossing by crossing, its inner mark another in every row (hair.md 9) [O3 O7 O10 O12].
 - Small bows on one axis `〔＞＜〕`.
 - Zigzag, lozenges, teeth: the first or the last corner stands for the row, `┘`, `└ └ ┘` [L15 L21].
 
@@ -100,7 +115,7 @@ Braid, chain, ribs, row of diamonds: the master does not follow the lobes of the
 
 | inside | marks | calm tone between two strokes (half of all / the widest quarter) | what a line there is |
 |---|---|---|---|
-| black `ニ` | solid: `/ | ＼ ／ √ ∧ ∨ l` | 33 / 55 dots and more | a hard fold that reaches the hem; a soft fold is a break of the tone, `ﾆ-_ニ`, `=-` on its lit side |
+| black `ニ` | solid: `/ | ＼ ／ √ ∧ ∨ l` | 33 / 55 dots and more (sleeve and strap counted in; the folds of one skirt stand 50-70 apart) | a hard fold that reaches the hem; a soft fold is a break of the tone, `ﾆ-_ニ`, `=-` on its lit side |
 | dense `:i:i` | seams: `ﾔ , ,ﾞ /`; almost never `|` or `／` | 35 / 50 | the seam parallel to the edge, 18-25 dots inside; between two fingers or two legs a white slit |
 | hair `::::` | solid `| / ＼ ／`; `‘, ﾟ｡ ｀､` only at their slope | 19 / 31; 6-20 beside the face, 30 and more in the long hair, 60-150 on the crown | the edge of a lock |
 | fine `.:.:` | few near-uprights `| l /` | 26 / 39; lining 60-110 | one to four folds in a whole skirt |

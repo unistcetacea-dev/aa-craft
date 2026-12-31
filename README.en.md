@@ -22,12 +22,13 @@ This is not the Western kind that fills a picture with `@#%*` by brightness. The
 ## What works so far
 
 - **0.17.0 has a new drawing tool.** Characters are no longer put on a canvas one by one: the lines read off the source are written into a plan (`plan.txt`), and the tool lays characters on them. A line keeps the same step from row to row, and the tool works out the places and joins between the characters.
-- **Lines first, tone later.** You get to see the lines alone on white, and tone goes in only after you have approved them. Where two edges of hair or ribbon run into one point, they are closed in a single row, for example with `|/`.
+- **Lines first, tone later.** The lines are finished alone on white, then tone goes on them, and you get both versions. You can also ask for the lines only. Where two edges of hair or ribbon run into one point, they are closed in a single row, for example with `|/`.
 - **The eyes decide the size.** Lash and iris are measured in the source to find the size, height and turn at which both eyes sit well on the rows; only then are characters chosen. The jaw is first drawn as one line, to see whether the face is right, before any character goes on it. Nose and mouth are placed by the proportions of the source.
 - **What is not known is looked up.** For hands, shoes, bows or folded arms the tool finds similar places in finished works (`find`), to see how many strokes were used and how the form was closed.
 - **The tool tells, it does not block.** It names joins that are off their step, ends that hang in the air, long lines that nobody drew and proportions that differ from the source, each with its row. No notice does not mean a good picture.
+- **Backgrounds and scenes (0.18.0).** It draws places such as a stage, a city or a forest and sets a finished figure in them. It can add colour, and it makes a page that copies the text to the letter. For a night or a silhouette it lays a dark tone of kanji and cuts its edges into curves. Shapes smaller than one row and hair whose kanji lean with the flow are still beyond it, and pasting on a real board has not been checked yet.
 - **Still weak**: tips where more than three strokes meet, and the ends of skin and clothes, do not close by themselves. Long lines that fall gently to the right still come out dotted too often. Only a few pictures have been drawn with the new tool, and there is no perfect one yet.
-- Drawing from scratch with nothing but this repository was tested once, with an old version. The result is in [ROADMAP.md](ROADMAP.md). It has not been tested with 0.17.0.
+- Drawing from scratch with nothing but this repository was tested once, with an old version. The result is in [ROADMAP.md](ROADMAP.md). It has not been tested with the new tool (0.17.0 and later).
 - Canvases made with versions up to 0.16 (`stage1.json`) cannot be opened with the new tool. To go on with one, take the [old version](https://github.com/unistcetacea-dev/aa-craft/tree/5c72d44e6ce8adb31b4501b5e757ec5def54b792).
 
 ## Installing
@@ -110,9 +111,9 @@ python -X utf8 skills/aa-maker/scripts/aa_tool.py check --text draft.txt
 ## What is inside
 
 - `skills/aa-maker/SKILL.md`: the order of work and how to use the tool
-- `skills/aa-maker/references/`: the rules for lines, characters, face, eyes, hair, body, small things and tone, part by part, and how to improve the skill
+- `skills/aa-maker/references/`: the rules for lines, characters, face, eyes, hair, body, small things and tone, part by part, how to make backgrounds, scenes and colour, and how to improve the skill
 - `skills/aa-maker/resources/`: pieces from the diary, the finished works that may be used and texts that take them apart line by line, tables counted from them, the font. The source pictures are not included, so the sheets show the text alone
-- `skills/aa-maker/scripts/aa_tool.py`: the tool for measuring eyes, placing, drawing, looking things up, aligning dots, tone and checking
+- `skills/aa-maker/scripts/aa_tool.py`: the tool for measuring eyes, placing, drawing, looking things up, aligning dots, tone, checking and a page to copy from; `scene.py` is for scenes, `dark.py` for dark planes
 - `agents/aa-reviewer.md`, `agents-claude/aa-reviewer.md`: the reviewer, who looks at one part that somebody else drew. The text is the same; there is one file for Antigravity and one for Claude Code because their tools have different names. In Codex and ChatGPT a new helper reads `skills/aa-maker/references/critic.md`
 - `.claude-plugin/`, `.codex-plugin/`, `.antigravity-plugin/`: what the programs read when installing the plugin
 - `dist/aa-craft-chatgpt.zip`: the ZIP for ChatGPT on the web, made again with `tools/chatgpt_zip.py`

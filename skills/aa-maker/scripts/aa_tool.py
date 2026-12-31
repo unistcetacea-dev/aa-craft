@@ -9,7 +9,7 @@ AA Maker: draws a picture as line-and-tone AA in the manner of one master.
   steps  what is there and what is still open
   faces  finished faces of the diary whose eyes stand like these; forms: how it closes a chin, a lock, a bust, a finger
   make   plan.txt (paths, pieces, colour areas) -> finished rows, pictures, and what still does not fit; --bare: without any tone
-  tone   the tones of the plan into an approved line-art, its strokes stay
+  tone   the tones of the plan into the finished line-art, its strokes stay
   flat   which flat pieces lie on a shallow stretch
   widths which gap widths a tone fills without a leftover
   colour the colour of the source at points (blush: red minus green; which tone a thing asks for)
@@ -21,6 +21,7 @@ import math
 import re
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import numpy as np
@@ -33,13 +34,18 @@ import atlas as A
 import corner as C2
 import strokes as K
 import eyekind as Y
+import bend
+import outline as B
 import overlook as O
 import proportion as F
 import jaw as J
+import mouth as MO
 import tidy as D
 import seat as Z
 import say as H
 import watch as W
+import flat as L
+import small as N
 
 E.SOFT = W.soft
 import diary as Q
@@ -191,8 +197,12 @@ def cmd_eyes(a):
         raise SystemExit("eyes wants --out sheet.png")
     if a.move and not (1 <= a.move <= len(kept.get("places", [])) and kept.get("said")):
         raise SystemExit(f"--move wants the number of a place that `eyes` has found before, 1 to {len(kept.get('places', []))}, and --save its file")
-    if not (a.iris_l or a.iris_r or a.move or a.lash_l or a.lash_r):
-        boxes = [(n, tuple(float(v) for v in b.split(","))) for n, b in zip(SIDES, (a.box_l, a.box_r)) if b]
+    read = bool(a.iris_l or a.iris_r or a.lash_l or a.lash_r)
+    again = not (read or a.move or a.box_l or a.box_r) and bool(a.scales or a.turns or a.lines or a.also)  # another size or turn for the points that were read before
+    if again and not kept.get("said"):
+        raise SystemExit(f"--scales, --turns, --lines and --also go with points that were read, and {log} holds none: --lash-l with --iris-l, --lash-r with --iris-r")
+    if not (read or a.move or again):
+        boxes = [(n, tuple(float(v) for v in b.split(","))) for n, b in zip(SIDES, (a.box_l, a.box_r)) if b] or list(kept.get("boxes", {}).items())
         if not boxes:
             raise SystemExit("eyes needs a box round each eye in pixels of the source, --box-l x0,y0,x1,y1 --box-r x0,y0,x1,y1; brow, lash tips and lower lid inside")
         plain = Path(a.out).with_suffix(".kind.png")
@@ -264,7 +274,7 @@ def cmd_eyes(a):
             raise SystemExit(f"the {e['side']} eye has no width or no height: read its points again, x,y with x to the right and y downwards")
     if len(said) == 2 and sum(x for x, _ in said[0]["lash"]) / len(said[0]["lash"]) >= sum(x for x, _ in said[1]["lash"]) / len(said[1]["lash"]):
         raise SystemExit("left and right are changed over: `-l` is the eye at the left of the picture, `-r` the one at the right")
-    if not said and not a.move:
+    if not said and not a.move and not again:
         raise SystemExit("no eye was read: --lash-l with --iris-l, --lash-r with --iris-r (a closed eye: its lash alone)")
     awake = next((e for e in said if "iris" in e), None)
     for e in said:
@@ -272,8 +282,8 @@ def cmd_eyes(a):
             (x0, _), (x1, _), y = e["lash"][0], e["lash"][-1], sum(v for _, v in e["lash"]) / len(e["lash"])
             wide, high = (awake["iris"][2] - awake["iris"][0], awake["iris"][3] - awake["iris"][1]) if awake else (.5 * (x1 - x0), .5 * (x1 - x0))
             e["iris"] = [(x0 + x1 - wide) / 2, y - high / 2, (x0 + x1 + wide) / 2, y + high / 2]
-    if a.move:
-        said, a.lines = kept["said"], kept["lines"]
+    if a.move or again:
+        said, a.lines = kept["said"], again and a.lines or kept["lines"]
     if any((len(e.get("ring", ())) < 5 and not e.get("shut")) or "low" not in e for e in said):
         print("[EYES] an iris read as a box or with fewer than five points has no lean and no angle, a lash without its lower edge no thickness: enough to place the eye, too little to choose glyphs")
     if any(n not in types for n in (e["side"] for e in said)):
@@ -290,17 +300,17 @@ def cmd_eyes(a):
         long = [e["lash"][-1][0] - e["lash"][0][0] for e in said]
         lo, hi = (v / f(long) for v, f in zip({1: (26, 38), 2: (42, 55), 3: (62, 84), 4: (86, 110)}[lines], (max, min)))
     else:
-        lo, hi = {1: (12 / max(span), 18 / max(span)), 2: (20 / min(tall), 28 / max(tall)), 3: (31 / min(tall), 40 / max(tall)), 4: (44 / min(tall), 56 / max(tall))}[lines]
+        lo, hi = {1: (12 / max(span), 18 / max(span)), 2: (18 / max(tall), 34 / max(tall)), 3: (31 / max(tall), 46 / max(tall)), 4: (44 / min(tall), 56 / max(tall))}[lines]
     if hi <= lo:
         lo, hi = hi * .95, hi
     if a.scales:
         lo, hi = (float(v) for v in a.scales.split(","))
-    sizes = [lo + (hi - lo) * i / 12 for i in range(13)]
-    also = [(q.split("=")[0], *(float(v) for v in q.split("=")[1].split(","))) for q in (a.also or "").split()]
+    sizes = [lo + (hi - lo) * i / 24 for i in range(25)]
+    also = [(q.split("=")[0], *(float(v) for v in q.split("=")[1].split(","))) for q in (a.also or "").split()] or [tuple(q) for q in kept.get("also", []) if again]
     level = math.degrees(math.atan2(mid[0][1] - mid[1][1], mid[1][0] - mid[0][0])) if len(mid) == 2 else 0
     near = {0.0}
     if len(mid) == 2:  # a tilted head is turned until its eyes are level or a whole number of rows apart, whichever asks for less
-        far = math.dist(*mid) * (lo + hi) / 2
+        far = math.dist(*mid) * ({2: 24, 3: 35.5}[lines] / (sum(tall) / 2) if lines in (2, 3) and not a.scales and not all(e.get("shut") for e in said) else (lo + hi) / 2)  # the turn for the size most eyes have
         ways = [level + math.degrees(math.asin(k * E.ROW / far)) for k in range(-3, 4) if abs(k * E.ROW) < far]
         near |= {round(t * 2) / 2 for t in sorted(ways, key=abs)[:2] if 1 <= abs(t) <= min(12, abs(min(ways, key=abs)) + 2)}
     turns = [float(v) for v in a.turns.split(",")] if a.turns else sorted(near)
@@ -348,7 +358,7 @@ def cmd_eyes(a):
     places = []
     for t in turns:
         for q in sorted((f for f in found if f["turn"] == t), key=lambda f: f["cost"]):
-            if sum(p["turn"] == t for p in places) < 2 and all(abs(p["scale"] - q["scale"]) > .06 * q["scale"] for p in places if p["turn"] == t):
+            if sum(p["turn"] == t for p in places) < 3 and all(abs(p["scale"] - q["scale"]) > .06 * q["scale"] for p in places if p["turn"] == t):
                 places.append(q)
     places.sort(key=lambda f: f["cost"])
     if a.move:
@@ -398,9 +408,31 @@ def cmd_eyes(a):
           f"then: frame --eyes {out} --take N --x .. --cols .. --rows .. --dir D   (--down 3 moves everything three rows down); other sizes: --scales a,b; other turns: --turns 0,3,6")
 
 
+def drawn_over(pic, done, out):
+    """the drawing in blue on the pale picture"""
+    z = min(1, 2200 / max(pic.size))
+    size = (round(pic.width * z), round(pic.height * z))
+    over = Image.blend(pic.convert("RGB").resize(size, Image.LANCZOS), Image.new("RGB", size, "white"), .45)
+    over.paste((0, 40, 255), mask=done.resize(size, Image.LANCZOS).point(lambda v: 255 - v))
+    over.save(out)
+
+
 def cmd_drawing(a):
-    """lays a line drawing from an image tool on the picture it was made of: finds size and shift, writes it in the size of the picture"""
-    pic, art = picture(a.image), picture(a.lineart).convert("L")
+    """lays a line drawing from an image tool on the picture it was made of: finds size and shift, writes it in the size of the picture; with --own the outlines the picture itself has"""
+    pic, own = picture(a.image), getattr(a, "own", False)
+    if bool(a.lineart) == own:
+        raise SystemExit("drawing wants --lineart L.png (what an image tool made), or --own (the outlines the picture itself has, when no image tool answers)")
+    if own:
+        done = B.own(pic)
+        long = B.whole(done)
+        done.save(a.save)
+        drawn_over(pic, done, a.out)
+        print(f"the outlines of the picture itself, to the pixel -> {a.save}; {long * 100:.0f} of 100 parts of their ink stand in long lines (crisp drawn outlines: 58 to 91)")
+        if long < B.WHOLE:
+            print("[BROKEN] this picture has no crisp outlines, they came out in bits (soft, glowing, modelled or painted ones have 8 to 48). No line drawing: lines found in it are crumbs. Ask the user for one, or trace the long lines by hand (lineart.md 1)")
+        print(f"open: {a.out}. It never holds what is solid black (thick lash, pupil, brow) nor an edge between two colours without a drawn line, and it brings the background along. Read those in the colour picture and write them into D/lines.md. Then `frame .. --lineart {a.save}`")
+        return
+    art = picture(a.lineart).convert("L")
     if abs(art.width / art.height - pic.width / pic.height) > .04:
         raise SystemExit(f"the drawing is {art.width} x {art.height}, the picture {pic.width} x {pic.height}: another cut of it. Ask for the same framing again")
     if np.asarray(art).min() > 128:
@@ -427,11 +459,7 @@ def cmd_drawing(a):
     done = Image.new("L", pic.size, 255)
     done.paste(art.resize((round(pic.width * sx), round(pic.height * sy)), Image.LANCZOS), (round(x / k), round(y / k)))
     done.save(a.save)
-    z = min(1, 2200 / max(pic.size))
-    size = (round(pic.width * z), round(pic.height * z))
-    over = Image.blend(pic.convert("RGB").resize(size, Image.LANCZOS), Image.new("RGB", size, "white"), .45)
-    over.paste((0, 40, 255), mask=done.resize(size, Image.LANCZOS).point(lambda v: 255 - v))
-    over.save(a.out)
+    drawn_over(pic, done, a.out)
     off = max(abs(x / k), abs(y / k)) / max(pic.size)
     print(f"drawing {art.width} x {art.height} on picture {pic.width} x {pic.height}: size {sx * 100:.1f} x {sy * 100:.1f} %, moved {x / k:+.0f},{y / k:+.0f} pixels -> {a.save}")
     if not all(.945 < v < 1.055 for v in (sx, sy)):
@@ -459,21 +487,26 @@ def cmd_frame(a):
     im = picture(a.image)
     size = im.size
     d = Path(a.dir)
-    if any(d.glob("plan*.txt")) and (d / "frame.json").exists():
-        raise SystemExit(f"{d} already holds a plan drawn on another frame. Another size, place or turn is a new folder: numbers of found lines and all coordinates belong to one frame")
-    d.mkdir(parents=True, exist_ok=True)
     im = turned(im, a.turn)
-    if a.turn:
-        im.save(d / "turned.png")
     cols, rows = a.cols or round(im.width * a.scale + a.x), a.rows or -(-round(im.height * a.scale + a.y) // E.ROW)
     if cols < 1 or rows < 1:
         raise SystemExit(f"a canvas of {cols} dots by {rows} rows: --cols, --rows, --x and --scale leave nothing of the picture")
+    k = 3  # pixels a dot
+    meta = {"image": str(a.image), "scale": a.scale, "x": a.x, "y": a.y, "cols": cols, "rows": rows, "px": k, "box": [round(v, 1) for v in (a.x, a.y, a.x + im.width * a.scale, a.y + im.height * a.scale)], **({"turn": a.turn} if a.turn else {})}
+    old = json.loads((d / "frame.json").read_text(encoding="utf-8")) if (d / "frame.json").exists() else {}
+    other = [f"{n} {old.get(n, 0)} -> {meta.get(n, 0)}" for n in ("scale", "turn", "x", "y", "cols", "rows", "box") if old and np.abs(np.subtract(old.get(n, 0), meta.get(n, 0))).max() > 1e-6]
+    if a.lineart and old and not other and not chosen and old.get("eyes"):  # only the line drawing is new
+        chosen, log = old["eyes"], old
+    if any(d.glob("plan*.txt")) and (other or old and old.get("eyes") != json.loads(json.dumps(chosen))):
+        raise SystemExit(f"{d} already holds a plan drawn on another frame ({', '.join(other) or 'its eyes stand elsewhere'}). Another size, place or turn is a new folder: numbers of found lines and all coordinates belong to one frame. A new line drawing on the same numbers may stay here")
+    d.mkdir(parents=True, exist_ok=True)
+    if a.turn:
+        im.save(d / "turned.png")
     for e in chosen or ():
         lo, hi = e["lash"][0][0], e["lash"][-1][0]
         if e["lid"] < 0 or e["iris"] >= rows or hi < 0 or lo > cols:
             raise SystemExit(f"the {e['side']} eye would stand at R{e['lid']}-{e['iris']}, x {lo:.0f}-{hi:.0f}, outside the canvas of {rows} rows and {cols} dots: "
                              + (f"--down {a.down - e['lid']} or more" if e["lid"] < 0 else f"--rows {e['iris'] + 4} or more, or a smaller --down" if e["iris"] >= rows else f"--x {a.x - lo + 33:.0f} or more" if hi < 0 else f"--cols {hi + 20:.0f} or more, or a smaller --x"))
-    k = 3  # pixels a dot
     s = a.scale * k
     full = im.transform((cols * k, rows * E.ROW * k), Image.AFFINE, (1 / s, 0, -a.x / a.scale, 0, 1 / s, -a.y / a.scale), Image.BICUBIC, fillcolor=(255, 255, 255))
     if a.scale * k < .8:
@@ -490,28 +523,34 @@ def cmd_frame(a):
         art = turned(art.resize(size, Image.LANCZOS), a.turn)
         drawn = art.transform((cols * k, rows * E.ROW * k), Image.AFFINE, (1 / s, 0, -a.x / a.scale, 0, 1 / s, -a.y / a.scale), Image.BICUBIC, fillcolor=(255, 255, 255))
         drawn.save(d / "lineart.png")
-    for name in ("turned.png", "face.json", *(() if a.lineart or not (d / "frame.json").exists() else ("lineart.png",))):  # of the frame before this one
+    elif old and not other and (d / "lineart.png").exists():  # the same frame once more: its drawing still fits
+        drawn = Image.open(d / "lineart.png").convert("RGB")
+    for name in ("turned.png", *(("face.json",) if other or not old else ()), *(() if drawn or not (d / "frame.json").exists() else ("lineart.png",))):  # of the frame before this one
         if (d / name).exists() and (name != "turned.png" or not a.turn):
             (d / name).replace(d / name.replace(".", ".old."))
             if name == "face.json":
                 print("[FACE] what `T face` measured in this folder belongs to the frame before and is called face.old.json now: measure again")
-    if not a.lineart and (d / "lineart.old.png").exists() and not (d / "lineart.png").exists() and (d / "frame.json").exists():  # it belongs to the frame before this one: another size, another place
+    if not drawn and (d / "lineart.old.png").exists() and not (d / "lineart.png").exists() and (d / "frame.json").exists():  # it belongs to the frame before this one: another size, another place
         print("[NO DRAWING] the line drawing of an earlier frame lay in this folder. It does not fit this one and is called lineart.old.png now")
-    meta = {"image": str(a.image), "scale": a.scale, "x": a.x, "y": a.y, "cols": cols, "rows": rows, "px": k, "box": [round(v, 1) for v in (a.x, a.y, a.x + im.width * a.scale, a.y + im.height * a.scale)]}
     if a.turn:
-        meta["turn"] = a.turn
         meta["quad"] = [[round(x * a.scale + a.x, 1), round(y * a.scale + a.y, 1)] for x, y in (spun(*c, *size, a.turn) for c in ((0, 0), (size[0], 0), size, (0, size[1])))]
     if chosen:
         meta["eyes"] = chosen
         meta["eye_types"] = log.get("eye_types", {})
     (d / "frame.json").write_text(json.dumps(meta), encoding="utf-8")
-    found = K.find(beyond(drawn or full, meta), cols, rows)
+    found = [] if getattr(a, "scene", False) else K.find(beyond(drawn or full, meta), cols, rows)
     found = inside(found, meta["box"], quad=meta.get("quad"))
+    if named := sorted({f"{p.name} line {n}" for p in d.glob("plan*.txt") for n, t in enumerate(p.read_text(encoding="utf-8-sig").split("\n"), 1) if re.match(r"\s*(line|area|tone|run|leave)\b.*@\d", t)}):
+        (d / "lines.json").replace(d / "lines.old.json")
+        print(f"[LINES] the found lines have new numbers. These still speak of the old ones (lines.old.json): {', '.join(named[:8])}{f' and {len(named) - 8} more' if len(named) > 8 else ''}. Look them up again: `T look --lines`")
     (d / "lines.json").write_text(json.dumps([{"long": round(q["long"]), "dark": round(q["dark"]), "path": [[round(float(x), 1), round(float(y), 1)] for x, y in q["path"][::3]] + [[round(float(v), 1) for v in q["path"][-1]]]} for q in found]), encoding="utf-8")
+    if getattr(a, "scene", False):
+        print(f"canvas {cols} dots x {rows} rows -> {d}: a place, so no line drawing, no eyes, no found lines. Measure with `T look --dir {d} --rows .. --x .. --zoom 3 --out ..`, then scene.md 1")
+        return
     print(f"canvas {cols} dots x {rows} rows -> {d}; {len(found)} lines found in the source (look --lines shows their numbers)")
-    firm = O.firmness(art if a.lineart else im, a.scale)
-    if not a.lineart:
-        print("[NO DRAWING] framed without a line drawing. It comes first with every picture (references/lineart.md: the prompt for an image tool, `T drawing` to fit it); then `frame .. --lineart L.png` into a new folder. Going on without one is the last way out, and the user hears about it")
+    firm = O.firmness(art, a.scale) if a.lineart else O.firmness(drawn, 1 / k) if drawn else O.firmness(im, a.scale)
+    if not drawn:
+        print("[NO DRAWING] framed without a line drawing. It comes first with every picture (references/lineart.md: the prompt for an image tool, `T drawing` to fit it); then the same `frame ..` once more with `--lineart L.png`. Going on without one is the last way out, and the user hears about it")
     if not found:
         print("[SOFT] no line at all was found in this picture. Is it empty, or the wrong file?")
     elif firm < .36:
@@ -522,7 +561,7 @@ def cmd_frame(a):
         top = min(y for _, y in e["lash"])
         print(f"{e['side']} eye: lash x {e['lash'][0][0]:.0f}-{e['lash'][-1][0]:.0f} ({e['lash'][-1][0] - e['lash'][0][0]:.0f} wide), left end {e['lash'][0][1] - top:.0f} and right end {e['lash'][-1][1] - top:.0f} dots below its highest point; iris x {e['x'][0]:.0f}-{e['x'][1]:.0f}; lid in R{e['lid']:02d}, iris in R{e['iris']:02d}")
     if chosen:
-        print(f"next, before any line: eyeparts --dir {d} (face.md 1)")
+        print(f"next, before any line: eyeparts --dir {d} (eyes.md 4)")
     if not chosen:
         print("[EYES] framed without looking at the eyes first. They decide turn, size and height: `T eyes`. Only a picture without a visible eye goes without")
 
@@ -638,12 +677,12 @@ def pair(t, lo, hi, one=False):
 SHEET = 1850  # a picture with a side over about 2000 pixels is shrunk when it is opened
 
 
-def fitted(zoom, w, h, n=1):
+def fitted(zoom, w, h, n=1, enough=7):
     """Size at which `n` parts of w x h dots are shown, and whether they lie side by side: as large as one sheet allows, 12 at most."""
     across, down = min((SHEET - 42 * n) / (n * w), (SHEET - 20) / h), min((SHEET - 40) / w, (SHEET - 26 * n) / (n * h))
     z = zoom or min(12, max(across, down))
     z = int(z) if z >= 3 else round(z, 1)
-    if not zoom and z < 7:
+    if not zoom and z < enough:
         print(f"[SMALL] {z} times: enough to follow long lines, too small to place characters. Large enough here: " + " or ".join(dict.fromkeys((f"{int((SHEET - 40) / 7)} dots by {int((SHEET - 26 * n) / (7 * n * E.ROW))} rows", f"{int((SHEET - 42 * n) / (7 * n))} dots by {int((SHEET - 20) / 7 / E.ROW)} rows"))) + " (--rows, --x)")
     return z, across >= down
 
@@ -661,7 +700,7 @@ def cmd_look(a):
     d, meta, src = load(a.dir)
     r0, r1 = pair(a.rows, 0, meta["rows"] - 1, one=True)
     x0, x1 = pair(a.x, 0, meta["cols"])
-    a.zoom, beside_ = fitted(a.zoom, x1 - x0, (r1 + 1 - r0) * E.ROW, 1 + a.lines + 2 * bool(a.aa))
+    a.zoom, beside_ = fitted(a.zoom, x1 - x0, (r1 + 1 - r0) * E.ROW, 1 + a.lines + 2 * bool(a.aa), 4 if a.lines and not a.aa else 7)  # with the numbered lines one follows lines, no character is set
     base = crop(d, meta, src, r0, r1, x0, x1, a.zoom)
     tiles = [ruled(base, r0, r1, x0, x1, a.zoom)]
     if a.lines:
@@ -677,12 +716,14 @@ def cmd_look(a):
 
 def apart(ready, parts, face):
     """Candidates that differ in more than one part of the face are no choice: the one with the better mouth brings its jaw along. Only the first part that differs stays on the sheet, the jaw without nose and mouth; a jaw with marks of no finished jaw is not laid."""
-    of = lambda got, p: sorted(g for g in got if parts.get(g, "the rest") == p)
-    differ = [p for p in [*F.ORDER, "the rest"] if len({tuple(of(got, p)) for _, got in ready}) > 1]
+    # the two eyes are one choice: they are judged as a pair
+    whose = lambda g: "eyes" if parts.get(g, "the rest").endswith(" eye") else parts.get(g, "the rest")
+    of = lambda got, p: sorted(g for g in got if whose(g) == p)
+    differ = [p for p in dict.fromkeys("eyes" if q.endswith(" eye") else q for q in [*F.ORDER, "the rest"]) if len({tuple(of(got, p)) for _, got in ready}) > 1]
     if len(ready) > 1 and len(differ) > 1 and differ[0] != "the rest":
         now, later = differ[0], differ[1:]
         print(f"[ONE PART] the candidates differ in {', '.join(differ)}. Whoever takes one of them for its {later[-1]} takes its {now} along unseen. This sheet shows the {now} alone; {', '.join(later)} come in the next calls, each with the {now} you chose")
-        ready = [(name, [g for g in got if parts.get(g, "the rest") not in later]) for name, got in ready]
+        ready = [(name, [g for g in got if whose(g) not in later]) for name, got in ready]
         seen, once = set(), []
         for name, got in ready:
             key = tuple(of(got, now))
@@ -709,6 +750,83 @@ def apart(ready, parts, face):
     return ready
 
 
+def cleared(meta, face, ink, rows, ready, parts):
+    """For each candidate the old text without what it replaces: whole characters under its own pieces, and those of the same part of the face between the first and the last piece any candidate has in that row. What belongs to another part stays, or is named."""
+    room = {}
+    for r, x, t in {g for _, got in ready for g in got}:
+        lo, hi, of = room.get(r, (9999, 0, set()))
+        room[r] = (min(lo, x), max(hi, x + E.width(t)), of | {parts.get((r, x, t), "the rest")})
+    old = []
+    for r, (lo, hi, of) in room.items():
+        x = 0
+        for ch in rows[r] if r < len(rows) else "":
+            if ch.strip() and x < hi + 2 and x + E.width(ch) > lo - 2:
+                old.append((r, x, ch, (what := F.part(meta, face, "", r, x, ch)) in of, what))
+            x += E.width(ch)
+    out, under, gone = [], [], []
+    for name, got in ready:
+        page = ink.copy()
+        gone.append(set())
+        for r, x, ch, same, what in old:
+            on = any(q == r and x < y + E.width(t) + 2 and x + E.width(ch) > y - 2 for q, y, t in got)
+            if same or on:
+                page.paste(255, (x, r * E.ROW, x + E.width(ch), (r + 1) * E.ROW))
+                gone[-1].add((r, x))
+            if on and not same:
+                under.append(f"{name}: R{r:02d} x {x} `{ch}` ({what})")
+        out.append(page)
+    return out, under, gone
+
+
+def gaps_said(name, got, rows, gone, reach=5):
+    """in words: which white gaps beside the pieces of a candidate need a width dot, and by how many dots a piece moves until none does. rows = the text round it, [] = nobody gave one, then only the gaps inside the candidate"""
+    said, others = [], {}
+    for r in sorted({g[0] for g in got}):
+        line, x = [], 0
+        for px, t, gap in M.pieces(rows[r].rstrip()) if r < len(rows) else ():
+            if gap:
+                if M.tone_name(t) != "none":
+                    line.append((px, t, "tone"))
+                continue
+            for i, ch in enumerate(t):
+                at = px + E.width(t[:i])
+                if (r, at) not in gone and ch.strip():
+                    if line and line[-1][2] == "text" and line[-1][0] + E.width(line[-1][1]) == at:
+                        line[-1] = (line[-1][0], line[-1][1] + ch, "text")
+                    else:
+                        line.append((at, ch, "text"))
+        others[r] = sorted(line + [(x, t, "new") for q, x, t in got if q == r], key=lambda q: q[:2])
+
+    def beside(r, k, by=0, whole=False):
+        """[(width, at the start of a row?, before or after)] of the white gaps at both sides of piece k when it moves by so many dots; whole = the other new pieces go with it"""
+        line, out = others[r], []
+        x, t, _ = line[k]
+        for j, side in ((k - 1, "before"), (k + 1, "after")):
+            if not 0 <= j < len(line):
+                if side == "before" and rows:
+                    out.append((x + by, True, side))
+                continue
+            y, u, kind = line[j]
+            if kind != "tone":
+                y += by if whole and kind == "new" else 0
+                out.append((x + by - y - E.width(u) if j < k else y - x - by - E.width(t), False, side))
+        return out
+
+    new = [(r, k) for r, line in others.items() for k, q in enumerate(line) if q[2] == "new"]
+    good = lambda gaps: all(E.spare(w, first) for w, first, _ in gaps)
+    bad = [(r, k) for r, k in new if not good([g for g in beside(r, k) if g[0] >= 0])]
+    if not bad:
+        return f"{name}: every white gap {'beside' if rows else 'inside'} it is written with blanks alone" + ("" if rows else " (`--aa` with the text round it asks the outer ones too)")
+    for r, k in bad:
+        x, t, _ = others[r][k]
+        ways = [by for by in sorted(range(-reach, reach + 1), key=abs) if by and good(beside(r, k, by))][:2]
+        off = [(w, first, side) for w, first, side in beside(r, k) if w >= 0 and not E.spare(w, first)]
+        said.append(f"R{r:02d} `{t}` x {x} ({' and '.join(f'{w} dots {side} it' for w, _, side in off)}; " + (f"x {' or '.join(str(x + by) for by in sorted(ways))} needs none" if ways else
+                    f"no x within {reach} dots serves both sides: its neighbour moves too, {', '.join(' or '.join(map(str, sorted(E.spared(w, first)[:2]))) + f' {side} it' for w, first, side in off)} needs none") + ")")
+    whole = next((by for by in sorted(range(-reach, reach + 1), key=abs) if by and all(good(beside(r, k, by, True)) for r, k in new)), None) if len(new) > 1 else None
+    return f"{name}: `make` sets a width dot (`:` `.`) beside " + " | ".join(said[:8]) + (f" and {len(said) - 8} more" if len(said) > 8 else "") + (f". All of it {abs(whole)} dots to the {'right' if whole > 0 else 'left'}: none" if whole else "")
+
+
 def cmd_try(a):
     """Candidates for one place (an eye, the whole face, a hand) under each other: alone at real size in the finished text around it, enlarged over the source, enlarged alone."""
     d, meta, src = load(a.dir)
@@ -731,24 +849,18 @@ def cmd_try(a):
     for name, puts in sets:
         f = Path(a.out).with_suffix(".try.txt")
         f.write_text("\n".join(puts), encoding="utf-8")
-        got, plan = [], read_plan(f)
-        for n in eye_glyphs(meta, plan["put"]):
-            print(f"{name}: {n}" if len(sets) > 1 else n)
-        for q in plan["put"]:
-            r, x = q["row"], q["x"]
-            got.append((r, x, q["text"]))
-            for i, (dx, t) in enumerate(q["more"], 1):
-                x += dx
-                got.append((r + i, x, t))
-            parts.update({g: F.part(meta, face, q["name"], *g) for g in got if g not in parts})
+        plan = read_plan(f)
         f.unlink()
+        if plan["gone"] and len(sets) > 1:
+            print(f"(that was the candidate `{name}`)")
+        for n in eye_glyphs(meta, F.called(meta, face, plan)["put"]):
+            print(f"{name}: {n}" if len(sets) > 1 else n)
+        own = F.owners(meta, face, plan)
+        got = [g for _, rows_, _ in own for g in rows_]
+        parts.update({g: k for _, rows_, kinds in own for g, k in zip(rows_, kinds) if g not in parts})
         for (r, x, t), (q, y, u) in zip(sorted(got), sorted(got)[1:]):
             if r == q and x + E.width(t) > y:
                 print(f"{name}: R{r:02d} `{t}` ends at x {x + E.width(t)}, `{u}` begins at {y}: they lie on each other by {x + E.width(t) - y} dots, `make` would leave one out")
-            elif r == q and 0 < y - x - E.width(t) < 70 and E.gap_cost("none", y - x - E.width(t)) >= 2:
-                w = y - x - E.width(t)
-                near = [v for d in (1, 2, 3, 4) for v in (w - d, w + d) if v >= 0 and E.gap_cost("none", v) < .5][:2]
-                print(f"{name}: R{r:02d} between `{t}` and `{u}` lie {w} dots, which no blank makes: {' or '.join(map(str, near))} can be written" + ("; with a tone between them other widths hold (`T widths hair`)" if w > 16 else ""))
         ready.append((name, got))
     for k, (name, got) in enumerate(ready):  # what lies outside the canvas is not drawn: say it, or the sheet looks as if it were wrong
         out = [g for g in got if not 0 <= g[0] < meta["rows"] or g[1] < 0 or g[1] + E.width(g[2]) > meta["cols"]]
@@ -763,22 +875,15 @@ def cmd_try(a):
     r0, r1 = pair(a.rows, 0, meta["rows"] - 1, one=True) if a.rows else (max(0, min(g[0] for g in every) - (1 if one else 3)), min(meta["rows"] - 1, max(g[0] for g in every) + (1 if one else 4)))
     x0, x1 = pair(a.x, 0, meta["cols"]) if a.x else (max(0, min(g[1] for g in every) - (12 if one else 70)), min(meta["cols"], max(g[1] + E.width(g[2]) for g in every) + (12 if one else 70)))
     a.zoom, beside_ = fitted(a.zoom, x1 - x0, (r1 + 1 - r0) * E.ROW, 3 if one else 4)
-    room = {}
-    for r, x, t in every:
-        lo, hi = room.get(r, (9999, 0))
-        room[r] = (min(lo, x), max(hi, x + E.width(t)))
     ink = E.draw(rows + [""] * (r1 + 1 - len(rows)), 1, meta["cols"] + 60)
-    clear = ink.copy()
-    for r, (lo, hi) in room.items():  # whole glyphs of the old text go, not halves
-        x = 0
-        for ch in rows[r] if r < len(rows) else "":
-            w = E.width(ch)
-            if ch.strip() and x < hi + 2 and x + w > lo - 2:
-                clear.paste(255, (x, r * E.ROW, x + w, (r + 1) * E.ROW))
-            x += w
+    clear, under, gone = cleared(meta, face, ink, rows, ready, parts)
+    for (name, got), off in zip(ready, gone):
+        print(gaps_said(name, got, rows, off))
+    if under:
+        print("they lie on another part of the text, which is taken off there: " + " | ".join(under[:8]) + (f" and {len(under) - 8} more" if len(under) > 8 else ""))
     base = crop(d, meta, src, r0, r1, x0, x1, a.zoom)
     if one:  # one reading of the place: the source, the characters on it, the characters alone, with a ruler, so that a miss can be read off in dots
-        page = clear.copy()
+        page = clear[0]
         for r, x, t in ready[0][1]:
             page.paste(0, (x, r * E.ROW), E.draw([t], 1, E.width(t) + 4).convert("L").point(lambda v: 255 - v))
         small = page.crop((x0, r0 * E.ROW, x1, (r1 + 1) * E.ROW)).convert("L")
@@ -793,7 +898,7 @@ def cmd_try(a):
     named = lambda im, t: (lambda b: (b.paste(im, (0, 16)), ImageDraw.Draw(b).text((2, 1), t, fill=(0, 0, 200), font=SMALL), b)[2])(Image.new("RGB", (max(im.width, 9 * len(t) + 6), im.height + 16), "white"))
     real, large = [named(crop(d, meta, src, r0, r1, x0, x1, 1), "source")], []
     for n, (name, got) in enumerate([("the text as it stands", None), *ready]):
-        page = ink if got is None else clear.copy()
+        page = ink if got is None else clear[n - 1]
         for r, x, t in got or []:
             page.paste(0, (x, r * E.ROW), E.draw([t], 1, E.width(t) + 4).convert("L").point(lambda v: 255 - v))
         small = page.crop(box).convert("L")
@@ -863,15 +968,15 @@ PIECE = re.compile(r"\s*⏎\s*(@?[+-]?\d+)\s+")
 BODY = re.compile(r"\s\|\s*(?=[-@.\d])")
 
 
-def read_plan(path, lines=()):
-    """tone / area / line / put, one per line; `#` starts a comment."""
-    plan = {"tone": [], "area": [], "line": [], "put": [], "hold": [], "leave": set()}
+def read_plan(path, lines=(), loud=True):
+    """tone / area / line / put, one per line; `#` starts a comment. What nobody writes is taken out and named (`gone`); `loud=False` for the plan of an earlier round."""
+    plan = {"tone": [], "area": [], "line": [], "put": [], "hold": [], "leave": set(), "gone": ""}
     W.UNDER.clear()
     thing = None
     for n, raw in enumerate(Path(path).read_text(encoding="utf-8-sig").split("\n"), 1):
         if raw.lstrip().startswith("#"):  # a comment that names one thing says it of the lines under it; a remark of several words between them says nothing
             if len(raw.split()) <= 9 and not re.search(r"\bdropped\b|=>|`", raw):
-                thing = W.headed(raw)
+                thing = W.heading(raw)
             continue
         if not raw.strip():
             continue
@@ -882,9 +987,9 @@ def read_plan(path, lines=()):
             m = re.match(r"(\S+)\s+R?(\d+)\s+(-?\d+)\s+(?:~(\d+|!)\s+)?(.+)$", rest)
             if not m:
                 sys.exit(f"plan line {n}: put <name> <row> <x> [~slide] <text>, `~!` = nailed to the dot: {raw}")
-            first, *more = PIECE.split(m[5].rstrip())
+            first, *more = PIECE.split(re.sub(r"⏎\s*(?=⏎)", "⏎+0 ", m[5].rstrip()))  # `⏎ ⏎`: a row in which the piece has nothing
             if re.fullmatch(r"~(\d+|!)", first) or not first.strip() or "⏎" in first + "".join(more[1::2]):
-                sys.exit(f"plan line {n}: a `put` without a character, or a `⏎@n` with nothing after it: {raw}")
+                sys.exit(f"plan line {n}: a `put` without a character, or a `⏎` without a number (`⏎@8 |`): {raw}")
             steps, at = [], 0  # `⏎7` counts from the row above, `⏎@7` from the first row
             for dx, s in zip(more[::2], more[1::2]):
                 step = int(dx[1:]) - at if dx[0] == "@" else int(dx)
@@ -930,12 +1035,37 @@ def read_plan(path, lines=()):
             sys.exit(f"plan line {n}: an `area` is closed by three points and more: {raw}")
         if kind in ("tone", "area") and name not in TONES:
             sys.exit(f"plan line {n}: tone names are {', '.join(TONES)}, not {name!r}")
+    never, out = [], {}
+    for bad, which, why, how in ((L.refused(plan["put"]), lambda t: [m.group() for m in L.NEVER.finditer(t)],  # they came back in every picture, however often a note named them
+                                  "not drawn, for these flat pieces stand in no finished work (they were spelled mark by mark):",
+                                  "Look at the line of the source there, then `T flat \"x,row x,row\"` for the groups that lie on it. A flat line of four rows and more is a `line`"),
+                                 (N.refused(plan["put"]), lambda t: sum(N.strange(t), ()),
+                                  "not drawn, for these small pieces stand in none of 400 finished works. They are the old manner of the boards, written from memory. Behind each: groups of finished works with ink in the same place (works of the diary + of the master).",
+                                  "The list is no choice yet: read the line of the source there at ten times, which corner it has, where it enters and leaves the row, then `T corner --dir D --strokes \"x,row x,row; ...\"`. A thing you know from memory only: `T find`")):
+        if bad:
+            never += [why, *marked([s for _, s in bad], which), how]
+            out.update({n: plan["put"][n] for n, _ in bad})
+    if out:  # such a piece goes out whole, also when one of its rows is bad: half a mouth reads as another mouth. The rest is drawn
+        plan["put"] = [p for n, p in enumerate(plan["put"]) if n not in out]
+        plan["gone"] = "[NOT DRAWN] " + ", ".join(f"{p['name']} R{p['row']:02d}" + (f"-{p['row'] + len(p['more']):02d}" if p["more"] else "") for _, p in sorted(out.items())) + f": {len(out)} of {len(plan['put']) + len(out)} pieces left out, each whole. The rest is drawn"
+        if loud:
+            print("\n".join([plan["gone"], *never]))
     return plan
 
 
-OPTIONS = ("nosnap", "snap", "straight", "solid", "marks", "loose", "free", "tip", "nojoin", "gap", "open", "ladder", "fold", "left", "right")  # what a `line` understands
+def marked(lines, which):
+    """each refused piece with the very marks in it that nobody writes side by side, where the line does not name them yet"""
+    out = []
+    for s in lines:
+        t = re.search(r"R\d+ `([^`]+|`[^`]+)`", s)
+        odd = [g for g in which(t[1]) if g != t[1]] if t else []
+        out.append(s[:t.end()] + f" ({' '.join(f'`{g}`' for g in odd)})" + s[t.end():] if odd and not s[t.end():].startswith(" (") else s)
+    return out
 
-RUNS = {"V/": (5, 8), "V∧": (6, 8), "/,": (4, 6), "/∧": (6, 8)}  # the solid groups that fall to the right, with the dots a row at which they still stand on each other
+
+OPTIONS = ("taut", "nosnap", "snap", "straight", "solid", "marks", "loose", "free", "tip", "nojoin", "gap", "open", "ladder", "fold", "left", "right")  # what a `line` understands
+
+RUNS = {"V/": (5, 8), "V∧": (6, 8), "/,": (3, 7), "/∧": (6, 8), "V": (6, 8), "￣_": (4, 6), "‘i,": (7, 10), "`､": (9, 12), "-_": (11, 14), "_7": (-6, -4)}  # the groups that carry a long edge by themselves, with the dots a row at which they still stand on each other
 
 
 def even(rest, n, raw, lines):
@@ -957,14 +1087,21 @@ def even(rest, n, raw, lines):
     for r in rows[1:]:
         k = next(i for i in range(1, len(ys)) if r * E.ROW + 9 <= ys[i])
         at.append(at[-1] + (int(m[3]) if m[3] else round((xs[k] - xs[k - 1]) / (ys[k] - ys[k - 1]) * E.ROW)))
-    ink = E.ink(m[2])[1]
-    start = round(sum(h - a for h, a in zip(here, at)) / len(at) - (ink.min() + ink.max()) / 2)
+    lies = E.edge(m[2])  # the stroke that is the edge lies on the path
+    start = round(sum(h - a for h, a in zip(here, at)) / len(at) - lies)
     steps = [b - a for a, b in zip(at, at[1:])]
-    off = max(abs(h - (ink.min() + ink.max()) / 2 - start - a) for h, a in zip(here, at))
+    off = max(abs(h - lies - start - a) for h, a in zip(here, at))
     if off > 10:
         JUMPS.append(f"[RUN] {m[1]}: with its step it leaves the path by {off:.0f} dots: name the real bend as a point, or another step")
     if m[2] in RUNS and any(not RUNS[m[2]][0] <= s <= RUNS[m[2]][1] for s in steps):
-        JUMPS.append(f"[RUN] {m[1]}: `{m[2]}` goes {' '.join(f'{s:+d}' for s in steps)}; it holds together only at {RUNS[m[2]][0]}-{RUNS[m[2]][1]} dots a row (bare.md 2)")
+        least, most = RUNS[m[2]]
+        lean = {}
+        for s in range(least, most + 1):  # the same group with one step it does hold: how far does it leave the path then?
+            gap = [h - s * i for i, h in enumerate(here)]
+            lean[s] = (max(gap) - min(gap)) / 2
+        best = min(lean, key=lean.get)
+        JUMPS.append(f"[RUN] {m[1]}: `{m[2]}` goes {' '.join(f'{s:+d}' for s in steps)}; it holds together only at {least} to {most} dots a row (bare.md 2). "
+                     + (f"With `step={best}` in every row it leaves the path by {lean[best]:.0f} dots, and stands" if lean[best] <= 10 else "The line is no straight one: another group, or one turn"))
     return {"name": m[1], "row": rows[0], "x": start, "slide": 0, "nail": True, "text": m[2], "more": [(s, m[2]) for s in steps]}
 
 
@@ -1119,7 +1256,11 @@ def build(d, meta, src, plan, say=None, keep=None, pale=False, new=None, bare=Fa
     ready, free = ways(plan, edge, notes, [g for g in E.STEEP if bare or g not in E.ONLY_WHITE])
     paths = [(ln["name"], path) for ln, _, path, _ in ready]
     for ln, o, path, marks in ready:
-        E_line = E.Line(ln["name"], path, float(o.get("loose", 5)), marks.split("+") if marks else None, None, "solid" in o, o.get("left", "=-" if o.get("fold") == "l" else ""), o.get("right", "-=" if o.get("fold") == "r" else ""), "ladder" in o, None if ln["whole"] in page.new else keep, "nojoin" in o, "open" in o, "straight" in o)
+        E_line = E.Line(ln["name"], path, float(o.get("loose", 3 if W.limb(ln["name"]) else 4 if bare and W.kind(ln["name"]) == "hair" else 5)), marks.split("+") if marks else None, None, "solid" in o, o.get("left", "=-" if o.get("fold") == "l" else ""), o.get("right", "-=" if o.get("fold") == "r" else ""), "ladder" in o, None if ln["whole"] in page.new else keep, "nojoin" in o, "open" in o, "straight" in o, "taut" in o)
+        if "taut" in o and (W.limb(ln["name"]) or W.kind(ln["name"]) == "hair"):
+            notes.append(f"[TAUT] {ln['name']}: `taut` rules out every swell, and an arm, a leg, a neck, a lock lives by it. Without the word the line follows its form (bare.md 2)")
+        elif "taut" in o and E.WHITE.on and not E_line.calm:
+            notes.append(f"[TAUT] {ln['name']}: `taut` is for a long edge of five rows and more that leans to one side from end to end (side of a cape, a coat, a skirt). This one is short, upright or swings: it follows its path instead")
         if not E_line.parts:
             notes.append(f"[SHORT] {ln['name']}: too short for a mark; use put")
             continue
@@ -1143,17 +1284,29 @@ def build(d, meta, src, plan, say=None, keep=None, pale=False, new=None, bare=Fa
     return page, rows, notes, paths
 
 
-def splice(new, old, x0, x1):
-    """(the row with the glyphs of `old` between two places and those of `new` beside them, dots by which the two lie on each other)"""
-    def parts(text):  # a lone `ﾆ` is a mark of an ornament, no tone
-        for x, t, g in M.pieces(text):
-            core = t.strip(" 　.")
-            if g and M.tone_name(t) == "black" and E.width(core) <= 24:
-                a = t.index(core)
-                yield from ((v, s, gap) for v, s, gap in ((x, t[:a], True), (x + E.width(t[:a]), core, False), (x + E.width(t[:a] + core), t[a + len(core):], True)) if s)
-            else:
-                yield x, t, g
-    A, B = list(parts(new)), list(parts(old))
+def inked(text):
+    """the pieces of a row as `manner.pieces` has them, but a lone `ﾆ` is a mark of an ornament, and `-` `=` outside a tone are strokes: the end of a brow, `_､--`"""
+    for x, t, g in M.pieces(text):
+        core = t.strip(" 　.")
+        if g and M.tone_name(t) == "black" and E.width(core) <= 24:
+            cut = [(t.index(core), t.index(core) + len(core))]
+        else:
+            cut = [m.span() for m in re.finditer("[-=]+", t)] if g and M.tone_name(t) == "none" else []
+        if not cut:
+            yield x, t, g
+            continue
+        at = 0
+        for a, b in [*cut, (len(t), len(t))]:
+            for k, (u, gap) in enumerate(((t[at:a], True), (t[a:b], False))):
+                if u:
+                    yield x + E.width(t[:a if k else at]), u, gap
+            at = b
+
+
+def splice(new, old, x0, x1, nailed=()):
+    """(the row with the glyphs of `old` between two places and those of `new` beside them, [(x, text)] of `new` that found no room there, [(x, text)] of `old` that the border cuts off).
+    What is held stands to the dot; what is new goes aside for it, up to seven dots, so that every gap can be written; [(x, text)] nailed by the plan last."""
+    A, B = list(inked(new)), list(inked(old))
     after = [{}, {}]  # the gap behind a piece, up to the piece that followed it in its own text
     for k, P in enumerate((A, B)):
         for (x, t, g), (xn, tn, gn), n in zip(P, P[1:], P[2:] + [None]):
@@ -1170,21 +1323,61 @@ def splice(new, old, x0, x1):
             free.append((x, t, 0))
     ink = sorted(free + held)
     lost = [(x, t) for x, t, g in B if not g and x < x1 + 4 and x + E.width(t) > x0 - 4 and not any(abs(a - x) < 12 for a, b, _ in ink)]
-    out, at, lap, last, was, from_ = "", 0, 0, "", None, 0
-    for x, t, who in ink:
-        w = x - at
-        same = after[who].get((from_, last, x)) if who == was else None  # neighbours in one text: what stood between them stays, letter for letter
-        from_ = x
-        if same is None:
-            same = next((g for a, g, gap in (B if who else A) if gap and a == at and E.width(g) == w), None) if was in (who, None) else None
-        if same is None and w > 0:
-            near = next((g for a, g, gap in [*B, *A] if gap and a <= at + w / 2 < a + E.width(g)), "")
-            same = E.filling(M.tone_name(near) if last else "none", w, not last, last, t)
-        lap = max(lap, -w)
-        out += same or ""
-        out += t
-        at, last, was = E.width(out), t, who
-    return out, lap, lost
+
+    def between(a, b, w):
+        """the text of a gap of `w` dots before the piece `b`; a = (the piece before it, dots it went aside), (None, 0) at the start of the row"""
+        (p, d), (q, e) = a, b
+        if w < 0:
+            return None
+        if p and p[2] == q[2] and d == e and (p[0], p[1], q[0]) in after[q[2]]:  # neighbours in one text: what stood between them stays, letter for letter
+            return after[q[2]][p[0], p[1], q[0]]
+        at = q[0] + e - w
+        stood = [next((g for x, g, gap in P if gap and x == at and E.width(g) == w), None) for P in (A, B)]
+        if (not p or p[2] == q[2] or stood[0] == stood[1]) and (same := stood[q[2]]):
+            return same
+        near = next((g for x, g, gap in [*B, *A] if gap and x <= at + w / 2 < x + E.width(g)), "")
+        text = E.filling(M.tone_name(near) if p else "none", w, not p, p[1] if p else "", q[1])
+        return text if E.width(text) == w else None
+
+    firm = {q: 20 if any(q[0] < x + E.width(t) and x < q[0] + E.width(q[1]) for x, t in nailed) else 1 for q in ink if not q[2]}
+    out = []
+    while True:
+        ways = {0: (0.0, [(None, 0, "")])}  # dots the last piece went aside -> (cost, the row so far)
+        for q in ink:
+            now = {}
+            for d, (c, so) in ways.items():
+                p = so[-1][0]
+                for e in (0,) if q[2] else range(-7, 8):
+                    w = q[0] + e - (p[0] + d + E.width(p[1]) if p else 0)
+                    if (g := between((p, d), (q, e), w)) is not None and (v := c + abs(e) * firm.get(q, 1) + .8 * min(3, len(re.findall("[.:]", g)))) < now.get(e, (9e9,))[0]:
+                        now[e] = v, [*so, (q, e, g)]
+            if not now:  # no room for something new beside what is held
+                break
+            ways = now
+        else:
+            break
+        near = [p for p in ink if not p[2]]
+        if not near:  # two held pieces, and between them stood something that cannot be written again: never seen, the old text has written it
+            return old, [], lost
+        gone = min(near, key=lambda p: max(0, max(p[0], q[0]) - min(p[0] + E.width(p[1]), q[0] + E.width(q[1]))))
+        ink.remove(gone)
+        x, t, _ = gone
+        wall = min((p for p in ink if p[2]), key=lambda p: abs(p[0] + E.width(p[1]) / 2 - x - E.width(t) / 2), default=None)
+        if wall and len(t) > 2 and len(set(t)) == 1:  # a level line ends where the held part begins
+            ink = sorted([*ink, (x, t[:-1], 0) if wall[0] > x else (x + E.width(t[0]), t[1:], 0)])
+        else:
+            out.append((x, t))
+    return "".join(g + q[1] for q, _, g in min(ways.values(), key=lambda v: v[0])[1] if q), out, lost
+
+
+def strayed(row, old, x0, x1):
+    """[(text, dots)]: held pieces that do not stand where they were held"""
+    out = []
+    for x, t in [(x, t) for x, t, g in inked(old) if not g and x0 <= x + E.width(t) / 2 < x1]:
+        at = [E.width(row[:m.start()]) - x for m in re.finditer(re.escape(t), row)]
+        if 0 not in at:
+            out.append((t, min(at, key=abs, default=None)))
+    return out
 
 
 def ends(ready, plan, cols, rows, reach=13, box=None, quad=None):
@@ -1237,23 +1430,54 @@ def pieces_as_lines(plan):
     return out
 
 
-def slopes(ready, r0, r1, x0, x1):
-    """for every line of four rows and more: its dots a row, the mark of that slope, `!` where a slope turns back for one row"""
-    out = []
-    for ln, _, path, _ in ready:
+TONED = ((-13, "／"), (-6, "/"), (-3, "√"), (2, "|"), (5, "ﾔ"), (9, "‘,"), (13, "｀､"), (99, "＼"))
+PALE = ((-13, "／"), (-5, "/"), (-1, "l"), (0, "|"), (4, "l"), (8, "‘,"), (13, "`､"), (99, "＼"))  # on white (bare.md 2): no `ﾔ`, and `√` only where its bar runs into something or a limb turns
+
+
+def stretches(s):
+    """[(first, last)] of the straight pieces of a line, by its dots a row: a line that bends once is two of them, and the mean of both is no slope it has"""
+    best = [(0, 0)]
+    for k in range(1, len(s) + 1):
+        best.append(min((best[j][0] + 6 + sum(abs(v - float(np.median(s[j:k]))) for v in s[j:k]), j) for j in range(k)))
+    out, k = [], len(s)
+    while k:
+        out.append((best[k][1], k - 1))
+        k = best[k][1]
+    return out[::-1]
+
+
+def slopes(ready, r0, r1, x0, x1, bare=False, beside=()):
+    """for every line of two rows and more: its dots a row, the mark of that slope, `!` where a slope turns back for one row. beside = strokes of the plan that are no paths"""
+    out, held = [], {}
+    falls = [(p if p[-1, 1] >= p[0, 1] else p[::-1]) for _, _, p, _ in [*ready, *beside]]
+    for (ln, _, _, _), path in zip(ready, falls):
         ys, xs = path[:, 1], path[:, 0]
-        if ys[-1] < ys[0]:
-            ys, xs = ys[::-1], xs[::-1]
-        a, b = int(np.ceil(ys[0] / E.ROW - .2)), int(ys[-1] // E.ROW)
-        if b - a < 3 or np.any(np.diff(ys) < -1) or b < r0 or a > r1 or xs.max() < x0 or xs.min() > x1:
+        a, b = int(np.ceil(ys[0] / E.ROW - .5)), int(np.ceil(ys[-1] / E.ROW - .5)) - 1  # rows it goes through for half their height and more
+        if b <= a or np.any(np.diff(ys) < -1) or b < r0 or a > r1 or xs.max() < x0 or xs.min() > x1:
             continue
-        at = np.interp([max(ys[0], min(ys[-1], r * E.ROW)) for r in range(a, b + 2)], ys, xs)
-        s = [round(v) for v in np.diff(at)]
-        if len(s) > 1 and ys[-1] < (b + .6) * E.ROW:
-            s = s[:-1]  # only a stub of the last row
-        mark = lambda v: next(m for top, m in ((-13, "／"), (-6, "/"), (-3, "√"), (2, "|"), (5, "ﾔ"), (9, "‘,"), (13, "｀､"), (99, "＼")) if v <= top) if abs(v) <= 22 else "~"
+        cut = [(max(ys[0], r * E.ROW), min(ys[-1], (r + 1) * E.ROW)) for r in range(a, b + 1)]
+        s = [round((np.interp(v, ys, xs) - np.interp(u, ys, xs)) * E.ROW / (v - u)) for u, v in cut]
+
+        def near(k):
+            """does another stroke stand where the bar of a `√` ends?"""
+            y, x = (a + k) * E.ROW + 3, np.interp((a + k) * E.ROW + 9, ys, xs)
+            return any(3 <= np.interp(y, q[:, 1], q[:, 0]) - x <= 18 for q in falls if q is not path and q[0, 1] <= y <= q[-1, 1])
+
+        def mark(k):
+            v = s[k]
+            if abs(v) > 22:
+                return "~"
+            if bare and -5 <= v <= -2 and (near(k) or W.limb(ln["name"]) and any(-5 <= q <= -2 for q in s[max(0, k - 1):k] + s[k + 1:k + 2])):
+                return "√"
+            return next(m for top, m in (PALE if bare else TONED) if v <= top)
+
         turn = [k for k in range(1, len(s) - 1) if (s[k] - s[k - 1]) * (s[k + 1] - s[k]) < 0 and min(abs(s[k] - s[k - 1]), abs(s[k + 1] - s[k])) > 3]
-        out.append(f"  {ln['name']} R{a:02d}-{a + len(s) - 1:02d}: " + " ".join(f"{v}{'!' if k in turn else ''}" for k, v in enumerate(s)) + " = " + " ".join(map(mark, s)))
+        out.append(f"  {ln['name']} R{a:02d}-{b:02d}: " + " ".join(f"{v}{'!' if k in turn else ''}" for k, v in enumerate(s)) + " = " + " ".join(map(mark, range(len(s)))))
+        for u, v in stretches(s):
+            d = sum(s[u:v + 1]) / (v - u + 1)
+            if v - u > 2 and W.between(d):
+                held.setdefault(W.between(d), []).append(f"{ln['name']}{'' if v - u + 1 == len(s) else f' R{a + u:02d}-{a + v:02d}'} {d:+.0f}")
+    out += [f"  between two marks, on white: {', '.join(who)}: {say} (bare.md 2)" for say, who in held.items()]
     return out
 
 
@@ -1307,9 +1531,10 @@ def cmd_map(a):
         loose.append(f"[LOOSE] written pieces with an end that meets nothing: {', '.join(air[:10])}{f' and {len(air) - 10} more' if len(air) > 10 else ''}")
     print("\n".join(H.folded(JUMPS + told + loose)) or (f"every end of {len(ready)} lines and {len(own)} written strokes meets something" if ready or own else "no `line` and no stroke through three rows in the plan: no end was looked at"))
     JUMPS.clear()
-    said = slopes(ready, r0, r1, x0, x1)
+    bare = getattr(a, "bare", False)
+    said = slopes(ready, r0, r1, x0, x1, bare, own)
     if said:
-        print("dots a row, line by line, and the mark that lies so (glyphs.md 1); `!` = it goes back there:\n" + "\n".join(said))
+        print(f"dots a row, line by line, and the mark that lies so {'on white (bare.md 2)' if bare else 'beside tone (glyphs.md 1; for the round without tone `--bare`)'}; `!` = it goes back there:\n" + "\n".join(said))
     if a.rows or a.x:
         print("a part only: `left.png` (what nobody has drawn) comes with the whole, `T map --dir D --out ..`")
     else:
@@ -1373,15 +1598,29 @@ def cmd_face(a):
     for n in ("nose", "mouth", "chin"):
         v = getattr(a, n)
         if v:
-            two = n == "mouth" and len(v.split()) == 2
+            two = n == "mouth" and (len(v.split()) in (2, 3) or len(v.split()) > 5)
             if not all(re.fullmatch(r"-?[\d.]+,[\d.]+", q) for q in (v.split() if two else [v])):
-                raise SystemExit(f"--{n} takes x,row off the ruler of `T look`, x in dots, the row with its tenths: 262,18.4" + ("; better both corners, \"240,18.3 278,18.5\": then its width is measured too" if n == "mouth" else ""))
-            ends = sorted([float(q) for q in p.split(",")] for p in (v.split() if two else [v]))
+                raise SystemExit(f"--{n} takes x,row off the ruler of `T look`, x in dots, the row with its tenths: 262,18.4" + ("; better both corners, \"240,18.3 278,18.5\": then its width is measured too; an open mouth by six points and more once round the edge of the opening" if n == "mouth" else ""))
+            ends, low, edge = sorted([float(q) for q in p.split(",")] for p in (v.split() if two else [v])), None, None
+            if len(ends) > 5:
+                edge = [[float(q) for q in p.split(",")] for p in v.split()]
+                ends, low = MO.three(edge)
+            elif len(ends) == 3:
+                low = max(ends, key=lambda q: q[1])
+                ends.remove(low)
+                if (low[1] - max(q[1] for q in ends)) * E.ROW < 3 or not ends[0][0] < low[0] < ends[1][0]:
+                    raise SystemExit("--mouth: of three points two are the corners and one is the lowest point of an open mouth, below both and between them. A closed mouth has two")
             face[n] = [sum(q[k] for q in ends) / len(ends) for k in (0, 1)]
             if n == "mouth":
                 face.pop("mouth_ends", None)
+                face.pop("mouth_floor", None)
+                face.pop("mouth_line", None)
+                if edge:
+                    face["mouth_line"] = edge
                 if two:
                     face["mouth_ends"] = ends
+                if low:
+                    face["mouth_floor"], face[n][1] = low, (face[n][1] + low[1]) / 2
     under = getattr(a, "under", None)
     if a.jaw or under:
         face["jaw"] = J.read(a.jaw, under, a.chin)
@@ -1393,7 +1632,7 @@ def cmd_face(a):
     a.out = a.out or str(d / "face.png")
     want, eyes = F.places(meta, face), F.eyes_of(meta)
     if a.mouth and not (a.nose or a.jaw or a.chin or under or a.plan or a.aa) and want:  # the jaw stands and is not opened again
-        print(f"mouth: {want['mouth'][2]:.2f} of the way from the eyes to the chin (usual 0.57)" + (f", {face['mouth_ends'][1][0] - face['mouth_ends'][0][0]:.0f} dots wide. Now `T mouth --dir D`: it lays the pairs into the face you drew" if face.get("mouth_ends") else ". Better both corners, \"x,row x,row\": then `T mouth` can lay the pairs"))
+        print(f"mouth: {want['mouth'][2]:.2f} of the way from the eyes to the chin (usual 0.57)" + (f", {face['mouth_ends'][1][0] - face['mouth_ends'][0][0]:.0f} dots wide" + (f" and {(face['mouth_floor'][1] - min(q[1] for q in face['mouth_ends'])) * E.ROW:.0f} high" if face.get("mouth_floor") else "") + ". Now `T mouth --dir D`" + (": which marks lie on which stretch of the edge" if face.get("mouth_line") else ": it lays the pairs into the face you drew") if face.get("mouth_ends") else ". Better both corners, \"x,row x,row\": then `T mouth` can lay the pairs"))
         F.sheet(ground(d, src), None, meta, face, want, a.out)
         print(f"open: {a.out} (blue = the height you read): does it cross both corners?")
         return
@@ -1415,7 +1654,7 @@ def cmd_face(a):
         raise SystemExit("without two eyes and without a jaw there is nothing to show")
     F.sheet(ground(d, src), ink, meta, face, want, a.out)
     print(f"open: {a.out} (green = middle of the face, blue = 0, nose, mouth, 1; yellow = the jaw you read, light blue where something hides it). Does the yellow line lie on the jaw? Beside it the line stands alone on white: is that the face of this person? Only then marks")
-    if (can := J.chins(face["jaw"])) if face.get("jaw") else []:
+    if (can := J.whole_chins(face["jaw"])) if face.get("jaw") else []:
         page = str(Path(a.out).with_name(Path(a.out).stem + ".chins.png"))
         if Q.form_sheet({"chin": [f for _, f in can]}, page, [k for k, _ in can]):
             print(f"open: {page} (the chins that can lie on this line, out of finished works at real size): which of them does what the line of the source does? That one first, then the cheeks up from it, every mark joined to the next (face.md 7)")
@@ -1443,7 +1682,10 @@ def flooded(gaps, classes, none, least=30):
 def holes(page, paths, reach=16):
     """rows between two lines that go on into each other in which neither of them got a stroke"""
     out = []
-    rows = {ln.name: [p.row for p in ln.parts] for ln in page.lines if ln.parts}
+    rows = {}
+    for ln in page.lines:  # what goes on behind a stroke of another line is a second entry with the same name
+        if ln.parts:
+            rows.setdefault(ln.name, []).extend(p.row for p in ln.parts)
     falling = {name: (path if path[0][1] <= path[-1][1] else path[::-1]) for name, path in paths}
     rows = {name: sorted(v) for name, v in rows.items()}
     for one, p in falling.items():
@@ -1531,14 +1773,14 @@ def lash_drawn(d, points):
     if not (d / "plan.txt").exists():
         return out
     try:
-        puts = read_plan(d / "plan.txt")["put"]
+        puts = F.called(json.loads((d / "frame.json").read_text(encoding="utf-8")), known_face(d), read_plan(d / "plan.txt", loud=False))["put"]
     except (SystemExit, Exception):  # a plan that cannot be read is the matter of `make`
         return out
     for n, e in zip(SIDES, points):
         rows = {int(y // E.ROW) for _, y in e["lid"]}
         for p in puts:
             x = p["x"]
-            for i, (dx, t) in enumerate([(0, p["text"]), *p["more"]] if re.match("eye(?!.*brow)", p["name"].lower()) else ()):
+            for i, (dx, t) in enumerate([(0, p["text"]), *p["more"]] if p["name"].lower().startswith("eye") else ()):
                 x += dx
                 if p["row"] + i in rows and e["lid"][0][0] - 12 < x + E.width(t) / 2 < e["lid"][-1][0] + 12:
                     out[n] += [(x + E.width(t[:k]), g) for k, g in enumerate(t) if g not in " 　"]
@@ -1602,7 +1844,8 @@ def cmd_eyeparts(a):
             print(f"open: {out} (the source, and the line you read). Lay strings on it with `T try`; `T lash '..' --dir {d}` says how far one lies off")
             continue
         strips, shape = [], Y.iris_shape(e["iris"])
-        lash, rows, (lw, rw) = Y.eye_places(e)
+        lash, rows, _ = Y.eye_places(e)
+        (lw, ld), (rw, rd) = Y.white_beside(src, z, e)
         for i, p in enumerate(lash):
             p["at"] = "first" if i == 0 else "last" if i == len(lash) - 1 else "mid"
         print(f"\n{name} eye: {Y.type_words(t) if t else 'what kind of eye? not said yet: `T eyes --is-l / --is-r`'}")
@@ -1619,8 +1862,9 @@ def cmd_eyeparts(a):
             strips.append(("the same at real size: source, then " + " ".join(g for _, _, g in put), real))
         else:
             looks = "left" if lw < rw - 6 else "right" if rw < lw - 6 else "middle"
-            print(f"  white: {lw:.0f} dots left of the iris, {rw:.0f} right of it" + (f"  <- you answered gaze={t['gaze']}: look again" if t.get("gaze") in ("left", "right", "middle") and {t["gaze"], looks} == {"left", "right"} else "")
-                  + f"; iris {2 * shape[2]:.0f} wide, its middle leans {shape[4] * H:+.0f} dots per row. Keep these blanks: they are the gaze")
+            tail = lambda n: f" ({n} of dark lash: ink, no blank)" if n > 2 else ""
+            print(f"  white: {lw} dots left of the iris{tail(ld)}, {rw} right of it{tail(rd)}" + (f"  <- you answered gaze={t['gaze']}: look again" if t.get("gaze") in ("left", "right", "middle") and {t["gaze"], looks} == {"left", "right"} else "")
+                  + f"; iris {2 * shape[2]:.0f} wide, its middle leans {shape[4] * H:+.0f} dots per row. Keep the blanks of the white: they are the gaze")
             x0, x1 = int(e["lid"][0][0]) - 10, int(e["lid"][-1][0]) + 14
             r0, r1 = min(p["row"] for p in lash), max([p["row"] for p in lash] + [p["row"] for p in rows]) + 2
             strips.append(("the source, and what you read off it", [cell(x0, x1, r0, r1), cell(x0, x1, r0, r1, ring=e["lid"]), cell(x0, x1, r0, r1, ring=e["low"]), cell(x0, x1, r0, r1, ring=Y.iris_ring(e["iris"]))]))
@@ -1633,18 +1877,19 @@ def cmd_eyeparts(a):
                 small = [] if a.all else Y.steep_marks(font, p)
                 got = [q for q in got if abs(q[1]) <= 5] if small else got  # on a steep stretch the kanji that are left stand ten dots in the air
                 lean = math.degrees(math.atan2(ya - yb, xb - xa))
-                print(f"   R{p['row']:02d} x {xa:.0f}..{xb:.0f}  height {ya:.0f} to {yb:.0f}, " + ("flat" if abs(lean) < 6 else f"{'rises' if lean > 0 else 'falls'} {abs(lean):.0f} degrees") + f", over the {p['over']}: "
+                print(f"   R{p['row']:02d} x {xa:.0f}..{xb:.0f}  height {ya:.0f} to {yb:.0f}, " + ("flat" if abs(lean) < 6 else f"{'rises' if lean > 0 else 'falls'} {abs(lean):.0f} degrees") + f", over the {'dark tail' if p['over'] == 'white' and (ld > 2 > lw if xb <= shape[0] else rd > 2 > rw) else p['over']}: "
                       + ("  ".join(f"{g} {o:+.0f}" + (f" {w}" if w else "") for g, o, w in got) or ("too steep for one glyph" if small else "no single glyph runs here: a lighter one, a blank, or the next row takes it")) + (f"  ({more} more: --all)" if more > 0 else ""))
                 if small:
                     print("       steep: small marks step along it, " + " | ".join(f"x {x} " + " ".join(f"{g} {o:+.0f}" for g, o in q) for x, q in small))
                 if got:
                     strips.append((f"lash x {xa:.0f}..{xb:.0f}: source, then " + " ".join(g for g, _, _ in got),
                                    [cell(int(xa) - 8, int(xb) + 12, p["row"], p["row"] + 1)] + [cell(int(xa) - 8, int(xb) + 12, p["row"], p["row"] + 1, [(p["row"], round(xa) - min(Y.tops(font, g)), g)]) for g, _, _ in got]))
-            m = Y.lash_mix(font, e)
+            m = Y.lash_mix(font, e, t.get("job") or 0)
             print(f"  R{m['row']:02d} over the iris: the lash ends {m['end']:.0f} dots down, {m['iris']:.0f} dots of iris under it = {m['name']}. {m['how'][0].upper() + m['how'][1:]}"
                   + (". Last level stroke at that height: " + " ".join(m["glyphs"][:8]) + ("" if "芥" in m["glyphs"][:8] else " (`芥` goes with any)" if m["top"] <= Y.LOW_LASH else "") if m["glyphs"] else ""))
             if m["top"] > Y.LOW_LASH:
-                print(f"       Its upper edge lies {m['top']:.0f} dots under the top of the row. A character with a high level stroke (`芥 示 宍 羔`) puts the lid above the lash there; `劣 尖` have only specks above. "
+                print(f"       Its upper edge lies {m['top']:.0f} dots under the top of the row. "
+                      + (f"There {' '.join(f'`{g}`' for g in m['over'][:8])} put the lid above the lash: their first level stroke stands over it. " if m["over"] else "") +
                       f"Better: this eye {m['top'] - 1:.0f} dots higher (`T eyes --move`), if the other eye allows it, and look again")
             print("  iris, row by row (dots its edge moves sideways over one row):")
             right = shape[0] + shape[2]
@@ -1728,7 +1973,7 @@ def eye_glyphs(meta, puts):
     points, types = eye_points(meta), meta.get("eye_types", {})
     drawn = {}
     for p in puts:
-        if re.match("eye", p["name"].lower()) and "brow" not in p["name"].lower():
+        if p["name"].lower().startswith("eye"):
             x = p["x"]
             for i, (dx, t) in enumerate([(0, p["text"]), *p["more"]]):
                 x += dx
@@ -1761,8 +2006,8 @@ def eye_glyphs(meta, puts):
     near = {r: all_.get(r, []) for r in range(min(open_) - 1, max(open_) + 2)} if any(open_.values()) else {}
     out += Y.roofs(font, open_, points) + Y.floor_fit(font, open_, points) + (Y.rests(font, near, [{**e, "shut": e.get("shut") or n in alone} for n, e in zip(SIDES, points)]) if near else [])
     for q in Y.lowered(font, open_, points):
-        out.append(f"[LID LOW] R{q['row']:02d} {q['side']} eye: the lid hangs. On the arch stand " + " ".join(f"`{g}`" + (f" (long stroke {d:.0f} below the upper edge)" if d is not None else " (no long stroke)") for g, d in q["glyphs"])
-                   + ": their points reach the upper edge, but the long stroke is what is read as the lid. At the highest place a glyph that carries it high: `芥` `示` `宍` `抒` `妥` `芳` `羔`")
+        out.append(f"[LID LOW] R{q['row']:02d} {q['side']} eye: the lid hangs. On the arch stand " + " ".join(f"`{g}`" + (" (no long stroke)" if d is None else f" (long stroke {d:.0f} below the lower edge)" if d > 0 else " (long stroke in the lash)") for g, d in q["glyphs"])
+                   + ": their points reach the lash, but the long stroke is what is read as the lid. At the highest place one whose first level stroke lies in the lash" + (": " + " ".join(f"`{g}`" for g in fit[:6]) if (fit := Y.lash_mix(font, points[SIDES.index(q["side"])], (types.get(q["side"]) or {}).get("job") or 0)["glyphs"]) else " (`T eyeparts`)"))
     for q in Y.lash_off(font, open_, points):
         if q["ch"] in "xkｋミ㍉ﾐ" and -6 <= q["off"] <= 3:  # they cross the lid or fall from it: their tops may stand above
             continue
@@ -1886,24 +2131,39 @@ def keep_round(out):
     return new
 
 
-def specks(rows):
-    """width dots in the white of a finished text: `R09 x 169 (17 dots; 16 or 21 need none)`"""
+def specks(rows, skin=None):
+    """width dots in the white of a finished text: `R09 x 169 (17 dots; 16 or 21 need none)`; "face" = on the bare face (`skin` = bare_face), "seen" = it touches no stroke"""
     out = []
     for r, row in enumerate(rows):
         P = M.pieces(row)
         for i, (x, t, g) in enumerate(P[:-1]):
             if g and M.tone_name(t) == "none" and re.search("[.:]", t):
                 w = E.width(t)
-                free = [v for v in range(max(1, w - 6), w + 7) if v != w and E.fits("none", v, not i) and not re.search("[.:]", E.filling("none", v, not i))]
-                near = sorted(free, key=lambda v: abs(v - w))[:2]
-                seen = "hidden" if i and t[0] == ":" and P[i - 1][1][-1:] in "|l│}" or t[-1] == ":" and P[i + 1][1][:1] in "|l│{" or t[-1] == "." and P[i + 1][1][:1] in "/／√" else "seen"
-                out.append((seen, f"R{r:02d} x {x} ({w} dots" + (f"; {' or '.join(map(str, sorted(near)))} need none" if near else "") + ")"))
+                near = E.spared(w, not i, 6)[:2]
+                seen = "face" if skin is not None and Z.in_face(skin, r, x, t) else "hidden" if i and t[0] in ".:" or t[-1] in ".:" or not i else "seen"
+                x += E.width(t[:re.search("[.:]", t).start()]) if seen == "face" else 0
+                out.append((seen, f"R{r:02d} x {x} ({'a gap of ' if seen == 'face' else ''}{w} dots" + (f"; {' or '.join(map(str, sorted(near)))} need none" if near else "") + ")"))
     return out
 
 
-def standing(page, rows):
-    """{name of a line or piece: [(row, x, text)]} as it stands in the finished text, a few dots beside where the page had it"""
-    out = {}
+def on_skin(dots, told=()):
+    """told = [(row, from, to)] of the gaps another notice has named with both neighbours"""
+    spot = lambda s: tuple(map(int, re.match(r"R(\d+) x (\d+)", s).groups()))
+    at = [s for kind, s in dots if kind == "face" and not any(r == spot(s)[0] and a <= spot(s)[1] <= b for r, a, b in told)]
+    return [f"[FACE DOT] a width dot on the bare face, brow to chin: {'; '.join(at[:10])}{f' and {len(at) - 10} more' if len(at) > 10 else ''}. It is seen there as a speck: a stroke beside it gives way by a dot or two (`T seat --dir` looks for that by itself)"] if at else []
+
+
+def with_dots(rows):
+    """share of the white gaps between two pieces that hold a width dot. Few of them are no fault: ten of 383 finished works have under 8 of 100, nine of these with their strokes on the step"""
+    gaps = [t for row in rows for i, (x, t, g) in enumerate(M.pieces(row.rstrip())[:-1]) if i and g and M.tone_name(t) == "none" and re.search("[ 　]", t)]
+    if len(gaps) < 40:
+        return []
+    n = round(100 * sum(bool(re.search("[.:]", t)) for t in gaps) / len(gaps))
+    return [f"white gaps with a width dot: {n} of 100 (the diary 24, the master 11)" + (f", and only {on} of 100 strokes on their step: lines were pushed aside to save dots; `T seat` sets both right" if n < 8 and (on := Z.on_step(rows)) < 60 else "")]
+
+
+def placed(page, rows):
+    """(line or piece, number of its part, row, x, text) as it stands in the finished text, a few dots beside where the page had it"""
     for ln in page.lines:
         for k, p in enumerate(ln.parts):
             if not p.on or p.row >= len(rows):
@@ -1911,8 +2171,70 @@ def standing(page, rows):
             t, x, _ = page.now((0, ln, k))
             at = [E.width(rows[p.row][:m.start()]) for m in re.finditer(re.escape(t), rows[p.row])]
             near = min(at, key=lambda v: abs(v - x), default=None)
-            out.setdefault(ln.name, []).append((p.row, near if near is not None and abs(near - x) <= 12 else x, t))
+            yield ln, k, p.row, near if near is not None and abs(near - x) <= 12 else x, t
+
+
+def standing(page, rows):
+    """{name of a line or piece: [(row, x, text)]} as it stands in the finished text"""
+    out = {}
+    for ln, _, r, x, t in placed(page, rows):
+        out.setdefault(ln.name, []).append((r, x, t))
     return out
+
+
+def own_dots(page, rows, hold, face):
+    """The width dots `make` set by itself: ([beside a mark of the face, with both neighbours and by how much a written one moves until none is needed], [beside another `put`], number of those between two lines). hold = what the plan takes out of an older text, face = names of eyes, brows, nose and mouth"""
+    every, white = list(placed(page, rows)), {}
+    for r, x, w, cls, _ in page.gaps:
+        white.setdefault(r, []).append((x, w, cls))
+    solid = {}  # row: [(from, to, owner, text)] of all ink, the dots a piece brings along too
+    for r, row in enumerate(rows):
+        mine, x, cells = sorted((x, x + E.width(t), id(ln), ln.name, t) for ln, _, q, x, t in every if q == r), 0, []
+        for ch in row.rstrip():
+            to = x + E.width(ch)
+            own = next((m for m in mine if m[0] <= x and to <= m[1]), None)
+            if own and not (cells and cells[-1][:2] == own[:2]):
+                cells.append((*own[:3], f"{own[3]} `{own[4].strip()}`"))
+            elif not own and ch not in "　 .:":
+                cells.append((x, to, 0, f"`{ch}`"))
+            x = to
+        solid[r] = cells
+
+    def beside(r, x, to, who, by):
+        """the white gaps at both sides of a part that goes `by` dots aside: [needs a dot?], None when it would lie on a neighbour"""
+        left = max((c[1] for c in solid[r] if c[1] <= x + 1 and c[2] != who), default=None)
+        right = min((c[0] for c in solid[r] if c[0] >= to - 1 and c[2] != who), default=None)
+        wide = [(x + by - (left or 0), left is None)] + ([(right - to - by, False)] if right is not None else [])
+        return None if min(w for w, _ in wide) < 0 else [not E.spare(w, first) for w, first in wide]
+
+    def way(who, side, gap, first):
+        """the least number of dots by which this piece goes aside, all its rows together, so that this gap needs none and fewer of its others do"""
+        parts = [(r, x, x + E.width(t)) for ln, _, r, x, t in every if id(ln) == who and r in solid]
+        now, best = sum(sum(beside(*p, who, 0) or [0]) for p in parts), None
+        for by in (1, -1, 2, -2, 3, -3):
+            if not E.spare(gap + by * side, first):
+                continue
+            then = [beside(*p, who, by) for p in parts]
+            if None not in then and (n := sum(map(sum, then))) < (now if best is None else best[0]):
+                best = n, by
+        return best and best[1]
+
+    puts = {id(ln): ln.name in face for ln in page.lines if isinstance(ln, E.Put)}
+    near, other, lines = [], [], 0
+    for r, cells in solid.items():
+        for a, b in zip([(0, 0, None, "row start"), *cells], cells):
+            x0, gap, first, at = a[1], b[0] - a[1], a[2] is None, 0
+            text = "".join(ch for ch in rows[r] if x0 <= (at := at + E.width(ch)) - E.width(ch) < b[0])
+            if gap <= 0 or not re.search("[.:]", text) or any(r in h["rows"] and (not h["x"] or h["x"][0] <= x0 < h["x"][1]) for h in hold) or min(white.get(r, [(0, 0, "none")]), key=lambda q: abs(q[0] - x0))[2] != "none":
+                continue
+            if not (puts.get(a[2]) or puts.get(b[2])):
+                lines += not (a[2] in puts or b[2] in puts)
+                if a[2] in puts or b[2] in puts:
+                    other.append(f"R{r:02d} x {x0} {a[3].split(' `')[0]} – {b[3].split(' `')[0]}")
+                continue
+            moves = [f"{q[3].split(' `')[0]} {by:+d}" for q, side in ((b, 1), (a, -1)) if puts.get(q[2]) and (by := way(q[2], side, gap, first))]
+            near.append(f"R{r:02d} x {x0} {a[3]} – {b[3]} {gap} dots ({' or '.join(moves) or ' or '.join(map(str, sorted(E.spared(gap, first)[:2]))) + ' need none'}" + ("; no row begins with a halfwidth blank" if first and E.spare(gap) else "") + ")")
+    return near, other, lines
 
 
 def outside(meta, plan):
@@ -1936,6 +2258,14 @@ def outside(meta, plan):
         if off:
             out.append(f"{ln['name']} {', '.join(f'R{int(y // E.ROW):02d} x {x:.0f}' for x, y in off[:3])}")
     return [f"[OUT] beyond the canvas (R00-{meta['rows'] - 1:02d}, x 0-{meta['cols']}), so not drawn: {'; '.join(out[:8])}{f' and {len(out) - 8} more pieces' if len(out) > 8 else ''}"] if out else []
+
+
+def bends_said(d, rows):
+    """`＼` straight on where the line of the source turns. Finished works have it in one picture of three (9 in 24 with their sources), ours that were sent back three times in each; `|` and `/` over a bend stand as often in finished works and are not named"""
+    got = [q for q in bend.against(found(d), without_tone(rows)) if q[3] == "＼"]
+    if not got:
+        return []
+    return [f"[BEND] {'; '.join(f'R{a:02d}-{b:02d} `＼` x {x} (the source turns there by {v:.0f} degrees, {far:.0f} dots beside it)' for a, b, x, _, v, far in got[:6])}: one angle where the line of the source is round, the roundness is cut off. `T curve` with the points of that line gives its angle row by row and the marks that turn with it (lines.md 3)"]
 
 
 def without_tone(rows):
@@ -1987,34 +2317,52 @@ def dark_beside_dark(plan, meta):
     return out, [f"{len(blind)} pairs of areas that touch in one tone (plan {'; '.join(blind[:5])}{' ..' if len(blind) > 5 else ''}): one thing or two? A comment above each area names it"] if blind else []
 
 
-def not_black(gaps, base, limit=115):
-    """`:i:i` is for black things (the diary's rule): the places where the source has a colour there. A hint, it stops nothing."""
+def not_black(gaps, src, k=1, limit=115):
+    """`:i:i` is for black things (the diary's rule): the places where the source has a colour there. A hint, it stops nothing. src = the COLOUR picture of the frame, k dots of it to one: on its line drawing everything is white"""
     bad = []
     for r, x, w, cls, _ in gaps:
-        if cls == "dense" and w > 5 and x < base.width:
-            px = sorted(np.asarray(base.crop((int(x), r * 18 + 3, min(int(x + w), base.width), r * 18 + 15)).convert("RGB")).max(2).ravel().tolist())
+        if cls == "dense" and w > 5 and x * k < src.width:
+            px = sorted(np.asarray(src.crop((int(x) * k, (r * 18 + 3) * k, min(int(x + w) * k, src.width), (r * 18 + 15) * k)).convert("RGB")).max(2).ravel().tolist())
             if px and px[len(px) // 2] > limit:
                 bad.append(f"R{r:02d} x {int(x)}")
     return [f"[DENSE] `:i:i` where the source is not black: {', '.join(bad[:8])}{f' and {len(bad) - 8} more' if len(bad) > 8 else ''}. Hair keeps one tone (`::::`), inside and behind the neck too; coloured cloth takes `fine` (choose.md 2)"] if bad else []
 
 
 def cmd_make(a):
+    out = Path(a.out or Path(a.dir) / "aa.txt")
+    out = out if out.suffix == ".txt" else out.with_name(out.name + ".txt")
+    was = out.stat().st_mtime_ns if out.exists() else 0
+    try:
+        gone = make(a)
+    except SystemExit as e:  # a plan that is not drawn leaves the text of the round before where it was, and it looks like the answer
+        if e.code and out.exists() and out.stat().st_mtime_ns == was and out.resolve() != Path(a.plan or Path(a.dir) / "plan.txt").resolve():
+            print(f"[NOT MADE] {str(e.code).split(':')[0][:160]}. {out} is still {'the text of an earlier round' if out.with_suffix('.raw.txt').exists() else 'the file that lay there'} ({time.strftime('%m-%d %H:%M', time.localtime(was / 1e9))}), not of this plan")
+        raise
+    if gone:  # said first and last: in the middle of forty notes a missing mouth is not read
+        print(gone + ". Their places are empty now, the reasons stand at the top: read the source there, write them anew and make again")
+
+
+def make(a):
     d, meta, src = load(a.dir)
-    plan = read_plan(a.plan or d / "plan.txt", found(d))
+    out = Path(a.out or d / "aa.txt")
+    if out.suffix != ".txt":
+        out = out.with_name(out.name + ".txt")
+    if out.resolve() == Path(a.plan or d / "plan.txt").resolve():
+        raise SystemExit(f"[NOT MADE] {out} is the plan itself, plan and text have one name. The plan is as it was, no text was written. Give the text another name: `--out {out.with_name(out.stem + '_aa').as_posix()}`")
+    try:
+        plan = read_plan(a.plan or d / "plan.txt", found(d))
+    except SystemExit as e:  # the text of the round before still lies there and was opened as the new one, in three stages running
+        raise SystemExit(f"{e}\nNOTHING WAS MADE" + (f": {out} and its sheets are still those of {time.strftime('%H:%M', time.localtime(out.stat().st_mtime))}. Mend the plan first" if out.exists() else "")) from None
     bare = getattr(a, "bare", False)
     waits = []
     if bare:
         plan["tone"], plan["area"] = [], []
         waits = [ln["name"] for ln in plan["line"] if "ladder" in ln["opts"] or "open" in ln["opts"]]  # edges of a tone without a stroke: `T tone` sets them
         plan["line"] = [{**ln, "opts": {k: v for k, v in ln["opts"].items() if k not in ("fold", "left", "right")}} for ln in plan["line"] if ln["name"] not in waits]
-    out = Path(a.out or d / "aa.txt")
     jumps = list(JUMPS)  # of this plan; the plan of the round before is read further down and says its own again
-    if out.suffix != ".txt":
-        out = out.with_name(out.name + ".txt")
-    if out.resolve() == Path(a.plan or d / "plan.txt").resolve():
-        raise SystemExit(f"{out} is the plan itself: give the text another name")
     if a.like and not Path(a.like).exists():
-        raise SystemExit(f"--like {a.like}: there is no such text")
+        have = [q for q in sorted(Path(a.like).parent.glob("*.txt"), key=lambda q: (q.name.split(".")[0] != Path(a.like).name.split(".")[0], -q.stat().st_mtime)) if q.with_suffix(".raw.txt").exists()] if Path(a.like).parent.exists() else []
+        raise SystemExit(f"there is no such text to go on from (--like {a.like}): nothing is drawn" + (f". The newest rounds there: {', '.join(q.name for q in have[:4])}. The last round has no number" if have else ""))
     last = keep_round(out)
     if last and (not a.like and not getattr(a, "fresh", False) or a.like and Path(a.like).resolve() == out.resolve()):
         a.like = str(last)
@@ -2025,11 +2373,9 @@ def cmd_make(a):
     if bare:  # what was made is this plan without its tones: the next round is compared with that
         text = "\n".join(s for s in text.split("\n") if s.split(" ")[0] not in ("tone", "area"))
     made = Path(a.like).with_suffix(".made.txt") if a.like else None
-    page, rows, notes, paths = build(d, meta, src, plan, keep=before(like) if like else None, pale=a.pale, new=(changed(text, made.read_text(encoding="utf-8-sig")), stirred(src, meta, plan, read_plan(made, found(d)))) if made and made.exists() else None, bare=bare)
+    page, rows, notes, paths = build(d, meta, src, plan, keep=before(like) if like else None, pale=a.pale, new=(changed(text, made.read_text(encoding="utf-8-sig")), stirred(src, meta, plan, read_plan(made, found(d), loud=False))) if made and made.exists() else None, bare=bare)
     face = known_face(d)
-    named = F.called(meta, face, plan)  # what stands on an eye is asked like an eye, whatever it is called
-    called = {p["name"]: q["name"].lower() for p, q in zip(plan["put"], named["put"])}
-    notes = eyes_said(meta, named) + Q.bare_corners(meta, named) + jumps + outside(meta, plan) + notes
+    notes = jumps + outside(meta, plan) + notes
     if bare:
         notes += hanging(d, src, meta, plan) + dotted_edges(page)
         if waits:
@@ -2043,7 +2389,7 @@ def cmd_make(a):
         if h["rows"][-1] >= len(rows):
             notes.append(f"[HOLD] R{max(h['rows'][0], len(rows)):02d}-{h['rows'][-1]:02d} lie beyond the canvas (R00-{len(rows) - 1:02d}): nothing is held there")
         for r in (r for r in h["rows"] if r < len(rows)):
-            rows[r], lap, lost = (old[r], 0, []) if not h["x"] else splice(rows[r], old[r], *h["x"])
+            rows[r], out_, lost = (old[r], [], []) if not h["x"] else splice(rows[r], old[r], *h["x"], [page.now((0, ln, k))[1::-1] for ln in page.lines if getattr(ln, "nail", False) for k, p in enumerate(ln.parts) if p.on and p.row == r])
             if lost:
                 notes.append(f"[HOLD] R{r:02d}: the border runs through {', '.join(f'`{t}` at x {x}' for x, t in lost)} of the old text and it is gone: move the border beside it")
             for ln in page.lines:
@@ -2053,10 +2399,15 @@ def cmd_make(a):
                     t, a0, a1 = page.now((0, ln, k))
                     if (not h["x"] or h["x"][0] <= (a0 + a1) / 2 < h["x"][1]) and not any(abs(E.width(rows[r][:m.start()]) - a0) <= 9 for m in re.finditer(re.escape(t), rows[r])):
                         gone.setdefault(ln.name, []).append(f"R{r:02d} `{t}`")
-            if lap:
-                notes.append(f"[HOLD] R{r:02d}: what is held and what is new lie on each other by {lap} dots: put the border of the held part elsewhere")
+            if out_:
+                notes.append(f"[HOLD] R{r:02d}: {', '.join(f'`{t}` at x {x}' for x, t in out_)} of the new lines found no room beside what is held and is not drawn: put the border of the held part elsewhere, or end the line above")
         if gone:
             notes.append("[HOLD] these lie in the held part, so the old text stands there and not they: " + "; ".join(f"{n} {', '.join(v[:3])}{f' and {len(v) - 3} more rows' if len(v) > 3 else ''}" for n, v in list(gone.items())[:10]) + (f"; and {len(gone) - 10} more" if len(gone) > 10 else ""))
+    kept = held(meta, face, d, plan, rows)
+    faced = {**plan, "put": plan["put"] + kept}
+    named = F.called(meta, face, faced)  # what stands on an eye is asked like an eye, whatever it is called, and also when its rows are held
+    called = {p["name"]: q["name"].lower() for p, q in zip(plan["put"], named["put"])}
+    notes = eyes_said(meta, named) + Q.bare_corners(meta, named) + notes
     out.with_suffix(".raw.txt").write_text("\n".join(rows) + "\n", encoding="utf-8")
     fixed = {r for h in plan["hold"] for r in h["rows"] if r < len(rows)}
     if a.like and Path(a.like).with_suffix(".raw.txt").exists() and Path(a.like).exists():  # rows that came out as before, their neighbours too, keep the dots they had
@@ -2068,8 +2419,16 @@ def cmd_make(a):
                     rows[r] = was[r]
                     fixed.add(r)
     rows = D.tidy(rows, fixed=fixed, bound=[(p.row, page.now((0, ln, k))[1], page.now((0, ln, k))[0]) for ln in page.lines if isinstance(ln, E.Put) for k, p in enumerate(ln.parts) if p.on], pinned=[(p.row, page.now((0, ln, k))[1], page.now((0, ln, k))[0]) for ln in page.lines if isinstance(ln, E.Put) and ln.slide == 0 for k, p in enumerate(ln.parts) if p.on], nailed=[(p.row, page.now((0, ln, k))[1], page.now((0, ln, k))[0]) for ln in page.lines if getattr(ln, "nail", False) for k, p in enumerate(ln.parts) if p.on], solid=[(r, *h["x"]) for h in plan["hold"] if h["x"] for r in h["rows"]])
+    for h in plan["hold"]:
+        old = (next(p for p in (d / h["file"], Path(h["file"])) if p.exists()).read_text(encoding="utf-8-sig").split("\n") + [""] * len(rows))[:len(rows)]
+        if off := [f"R{r:02d} `{t}` {'is gone' if v is None else f'{v:+d}'}" for r in h["rows"] if r < len(rows) for t, v in strayed(rows[r], old[r], *(h["x"] or (0, 99999)))]:
+            notes.append(f"[HOLD] held, and yet not where it stood, to the dot: {', '.join(off[:8])}")
     out.write_text("\n".join(rows) + "\n", encoding="utf-8")
     out.with_suffix(".made.txt").write_text(text, encoding="utf-8")
+    stiff, ln_marks = [], {ln["name"]: ln["opts"].get("marks") for ln in plan["line"]}
+    E.on_white(bare)  # a step is measured where the pen of the line itself stands: beside tone that of `/∧` lies eleven dots further left
+    turns = {id(ln): ln.zigzag()[:2] for ln in page.lines if isinstance(ln, E.Line)}
+    E.on_white(False)
     for ln in page.lines:
         off = [p for p in ln.parts if not p.on and not p.shut and (p.row, ln.name) not in {(r, one) for r, _, one, _ in page.joined}]
         if off:
@@ -2083,14 +2442,30 @@ def cmd_make(a):
             notes.append(f"[FAR] {ln.name}: {', '.join(f'R{r:02d} ' + (f'by {v:.0f} dots' if v >= 2 else 'by its slope') for r, v in far)} leaves its path: a real bend of the form is missing there, or the line is two")
         if isinstance(ln, E.Line) and ln.strange:
             notes.append(f"[MARKS] {ln.name}: in {', '.join(f'R{r:02d}' for r in ln.strange)} none of the marks you named lies on the path, another stands there")
+        if isinstance(ln, E.Line) and bare and not ln.calm and "|" not in (ln_marks.get(ln.name) or ""):
+            stiff += [(ln.name, ln.loose, *q) for q in ln.stiff()]
         if isinstance(ln, E.Line):
-            for r0, r1, m in ln.zigzag()[:2]:
-                notes.append(f"[ZIGZAG] {ln.name} R{r0:02d}-{r1:02d}: `{m}` grows steeper and flatter by turns. A curve bends one way: look at the source, name its real bends (seldom two within five rows) and leave only those points; if something in the row pushes the line aside, move that")
+            for r0, r1, m in turns[id(ln)]:
+                notes.append(f"[ZIGZAG] {ln.name} R{r0:02d}-{r1:02d}: `{m}` grows steeper and flatter by turns. A curve bends one way: look at the source, name its real bends (seldom two within five rows) and leave only those points; a long side of a cape or a skirt is `taut`, an arm or a leg `loose=3`; if something in the row pushes the line aside, move that")
+    if page.short:
+        notes.append(f"[LEFT OUT] {', '.join(f'{n} R{r:02d} x {a}-{b}' for r, n, a, b in sorted(page.short))}: this stretch of the line only, a stroke of another line takes its room and the rest of it stands")
+    if near := [f"{n} R{r:02d} {d:+d}" for (r, n), d in sorted(page.nudged.items()) if d]:
+        notes.append(f"[NUDGED] {len(near)} pieces lay on their neighbour by one to three dots and went aside instead of falling out: {', '.join(near[:16])}{f' and {len(near) - 16} more' if len(near) > 16 else ''}")
+    if stiff:
+        notes.append("[STIFF] " + "; ".join(f"{n} R{r0:02d}-{r1:02d} (the source goes {v} dots aside, loose={lo:g})" for n, lo, r0, r1, v in stiff[:10]) + ": one upright after another where the source is round; several of these beside each other are a grid, no hair. `loose=4` (on white never 6-8, those are for hair with a tone), and a point at the row in which the line bends")
+    told = set()
     for r, x, w, cls, miss in page.gaps:
         nail = next((ln for ln in page.lines if getattr(ln, "nail", False) for k, p in enumerate(ln.parts) if p.on and p.row == r and abs(page.now((0, ln, k))[1] - x - w) <= 1), None)
         if abs(miss) > 1 or miss and nail:
             can = [v for v in (w - 3, w - 2, w - 1, w + 1, w + 2, w + 3) if v > 0 and E.fits(cls, v, not x)]
-            notes.append(f"[GAP] R{r:02d} x={x}: {w} dots cannot be written, {w + miss} stand there: move " + (f"{nail.name} (nailed at {x + w}; {' or '.join(str(x + v) for v in can)} can be written)" if nail else beside(page, r, x + w / 2, 2)))
+            whole = ""
+            if r not in told:  # one piece moved spoils the next gap: the row is told as a whole, once
+                told.add(r)
+                row = page.by_row[r]
+                ways = page.shifts(row, 4, 200.0, nails=False)
+                if ways and any(ways):
+                    whole = "; the whole row comes out with " + ", ".join(f"{it[1].name} {v:+d}" for it, v in zip(row, ways) if v)
+            notes.append(f"[GAP] R{r:02d} x={x}: {w} dots cannot be written, {w + miss} stand there ({' or '.join(map(str, can)) or 'none within three dots'} can): move " + (f"{nail.name} (nailed at {x + w}; {' or '.join(str(x + v) for v in can)} can be written)" if nail else beside(page, r, x + w / 2, 2)) + whole)
     for r, x0, x1 in flooded(page.gaps, page.classes.map, page.classes.names.index("none")):
         notes.append(f"[FLOOD] R{r:02d} x {x0}-{x1}: tone where the plan says blank (`area none`): the line that parts them is missing in this row")
     notes += holes(page, paths) + empty(page, plan, rows)
@@ -2099,7 +2474,7 @@ def cmd_make(a):
             notes.append(f"[WIDE] R{r:02d} ends at {E.width(s.rstrip())}, the canvas at {meta['cols']}")
     base = crop(d, meta, src, 0, meta["rows"] - 1, 0, meta["cols"], 1)
     red = red_on(base, rows, 0, meta["rows"] - 1, 0, meta["cols"], 1)
-    notes += not_black(page.gaps, base)
+    notes += not_black(page.gaps, src, meta["px"]) + ([] if bare else W.scraps_said(rows))
     ways = Image.blend(base, Image.new("RGB", base.size, "white"), .45)
     q = ImageDraw.Draw(ways)
     colours = [(220, 0, 0), (0, 110, 220), (0, 140, 40), (180, 0, 180), (210, 110, 0)]
@@ -2109,36 +2484,40 @@ def cmd_make(a):
     sheet = side([ruled(t, 0, meta["rows"] - 1, 0, meta["cols"], 1) for t in (ways, red, E.draw(rows, 1, meta["cols"]).convert("RGB"))])
     sheet.save(out.with_suffix(".png"))
     E.draw(rows, 1).save(out.with_suffix(".alone.png"))
-    dots = specks(rows)
+    dots = specks(rows, F.within(meta, face, src))
     stand = {}
     for n, v in standing(page, rows).items():  # `a0` and `A0` are one name here: both stay, none covers the other
         stand.setdefault(called.get(n, n), []).extend(v)
+    for q in named["put"][len(plan["put"]):]:
+        stand.setdefault(q["name"].lower(), []).append((q["row"], q["x"], q["text"]))
     slid = []
     for ln in page.lines:  # `[MOVED]` above is what the page did; evening the edges comes after it
         if isinstance(ln, E.Put) and ln.parts[0].on and (got := stand.get(called.get(ln.name, ln.name))):
             here = {p.row: min((x for r, x, _ in got if r == p.row), key=lambda x: abs(x - at)) for p, at in zip(ln.parts, ln.at) if any(r == p.row for r, _, _ in got)}  # two pieces of one name: each is asked for its own place
             page_ = [int(p.x[i]) - at for p, i, at in zip(ln.parts, ln.pick, ln.at)]
             late = [here[p.row] - at if p.on and p.row in here else 0 for p, at in zip(ln.parts, ln.at)]
-            if max(map(abs, late)) >= 3 > max(map(abs, page_)):
+            if getattr(ln, "nail", False) and any(late):
+                notes.append(f"[NAIL] {ln.name}: nailed (`~!`), and yet it stands {' '.join(f'{m:+d}' for m in late)} dots from its place: the gap before it cannot be written, or it lay on its neighbour ([GAP], [NUDGED]). Give the neighbour or this one another x")
+            elif max(map(abs, late)) >= 3 > max(map(abs, page_)):
                 slid.append((max(map(abs, late)), f"{ln.name} R{ln.parts[0].row:02d} {' '.join(f'{m:+d}' for m in late)}"))
     if slid:
         notes.append(f"[MOVED] {len(slid)} pieces went three dots and more when the edges were evened out (`~!` nails a piece): {', '.join(s for _, s in sorted(slid, key=lambda q: -q[0])[:12])}{f' and {len(slid) - 12} more' if len(slid) > 12 else ''}")
     inked = {(r, x) for ln in page.lines if not isinstance(ln, E.Put) for r, x, _ in stand.get(ln.name, ())}
-    notes += W.text(rows, bare, inked) + W.things(stand, rows, eye_boxes(meta), bare)
-    asked = F.coverage(meta, face, plan) if meta.get("eyes") or face or any(F.by_name(q["name"]) not in (None, "the rest") for q in plan["put"]) else []
+    notes += W.text(rows, bare, inked, stand) + W.things(stand, rows, eye_boxes(meta), bare)
+    asked = F.coverage(meta, face, faced) if meta.get("eyes") or face or any(F.by_name(q["name"]) not in (None, "the rest") for q in faced["put"]) else []
     if face:
-        notes += F.faults(meta, face, plan)
-        if not face.get("mouth_ends") and any(F.by_name(q["name"]) == "mouth" for q in plan["put"]):
-            notes.append("[MOUTH] a mouth stands there, but its two corners were never read off the source: where it belongs and how wide it is nobody knows. `T face --mouth \"x,row x,row\"`, then `T mouth` (face.md 5)")
-    elif {"jaw", "nose", "mouth"} & {F.by_name(q["name"]) for q in plan["put"]} or F.eyes_of(meta) and any(E.ROW * q["row"] > F.eyes_of(meta)["floor"] + 9 for q in plan["put"]):
+        notes += F.faults(meta, face, faced)
+        if not face.get("mouth_ends") and any(F.by_name(q["name"]) == "mouth" for q in faced["put"]):
+            notes.append("[MOUTH] a mouth stands there, but its two corners were never read off the source: where it belongs and how wide it is nobody knows. `T face --mouth \"x,row x,row\"` (an open one: eight points and more once round), then `T mouth` (face.md 5)")
+    elif {"jaw", "nose", "mouth"} & {F.by_name(q["name"]) for q in faced["put"]} or F.eyes_of(meta) and any(E.ROW * q["row"] > F.eyes_of(meta)["floor"] + 9 for q in faced["put"]):
         notes.append("[FACE] nobody measured where the source has nose, mouth and chin: `T face --nose .. --mouth .. --jaw ..` (face.md 7)")
-    mine = [q for q in named["put"] if not q["name"].lower().startswith("eye")]
+    mine = [q for q in named["put"][:len(plan["put"])] if not q["name"].lower().startswith("eye")]
     alone = O.strangers(mine)
     if alone:
-        notes.append(f"[UNSEEN] stands in none of the master's works and in none of the texts: {', '.join(alone[:12])}{f' and {len(alone) - 12} more' if len(alone) > 12 else ''}. A known mark does the same (`T find`, glyphs.md 1)")
+        notes.append(f"[UNSEEN] stands in hardly any finished work and in none of the texts: {', '.join(alone[:12])}{f' and {len(alone) - 12} more' if len(alone) > 12 else ''}. A known mark does the same (`T find`, glyphs.md 1)")
     new = O.unseen(mine) + O.touching([(n, v) for n, v in stand.items() if not n.startswith("eye")])
     if new:
-        notes.append(f"[UNSEEN] side by side in none of the master's works: {', '.join(new[:12])}{f' and {len(new) - 12} more' if len(new) > 12 else ''}. Right only where the source forces it; else look the thing up (`T find`)")
+        notes.append(f"[UNSEEN] side by side in none of the master's works and in fewer than three of the diary: {', '.join(new[:12])}{f' and {len(new) - 12} more' if len(new) > 12 else ''}. Right only where the source forces it; else look the thing up (`T find`)")
     tone = sum(w for _, _, w, c, _ in page.gaps if c != "none")
     print(f"{len(plan['line'])} lines, {len(plan['put'])} pieces; tone {tone} dots; the round before: {Path(a.like).name if a.like else 'none'}")
     for s in asked:
@@ -2147,7 +2526,13 @@ def cmd_make(a):
     if others:
         print(W.spoken(others))
     loud = [s for seen, s in dots if seen == "seen"]
-    print(f"width dots in white that can be seen: {'; '.join(loud[:16]) or 'none'}" + (f"; and {len(loud) - 16} more" if len(loud) > 16 else "") + (f" ({len(dots) - len(loud)} beside a stroke that hides them)" if len(dots) > len(loud) else ""))
+    print("\n".join([f"width dots afloat, they touch no stroke: {'; '.join(loud[:16]) or 'none'}" + (f"; and {len(loud) - 16} more" if len(loud) > 16 else ""), *with_dots(rows)]))
+    near, other, between = own_dots(page, rows, plan["hold"], {n for n, v in called.items() if re.match("eye|brow|nose|mou|lip", v)})
+    notes += on_skin(dots, [(r, x, x + w) for r, x, w in (map(int, re.match(r"R(\d+) x (\d+) .*? (\d+) dots \(", s).groups()) for s in near)])
+    if near:
+        notes.append(f"[GAP] {len(near)} width dots beside eyes, brows, nose or mouth, set by `make`, for blanks alone do not make that width: {'; '.join(near)}. A small mark moves by so much, an eye as a whole")
+    if other or between:
+        print(f"width dots set by `make` that may stay, an edge keeps its step: {between} between two lines, {len(other)} beside written pieces" + (f" ({'; '.join(other[:10])}{' ..' if len(other) > 10 else ''})" if other else ""))
     if a.numbers:  # an alarm for whoever builds the skill; no aim for whoever draws
         table = json.loads((E.RES / "manner.json").read_text(encoding="utf-8-sig"))["pale" if a.pale else "toned" if tone > 2000 else "all"]
         print("made as the master makes it?\n" + "\n".join(M.report(rows, table) + M.words(rows, "pale" if a.pale else "toned")))
@@ -2156,16 +2541,17 @@ def cmd_make(a):
             print(f"as a stranger sees it (choose.md 8): {len(missed)} of seven counted points missed (the master's 0-1; 4 = not the master's hand)\n" + "\n".join("  " + s for s in lines))
     if aside := O.beside(found(d), W.chains(without_tone(rows))):
         notes.append("[BESIDE] farthest from a line of the source: " + ", ".join(f"R{r0:02d}-{r1:02d} x {x} `{m}` {v:+d}" for v, r0, r1, x, m in aside[:4]) + ". One long stroke in ten stands so in finished works too: look whether yours is the line it was meant to be, only pushed aside")
+    notes += bends_said(d, rows)
     notes += roofs(rows, meta)
     notes += twins_said(rows)
     miss = Z.loose(rows)
     known, strange = len(C.joins(rows)), C.unknown(rows)
-    print((f"strokes that stand to the dot on the master's step under the stroke above: {Z.on_step(rows)} of 100 of {known} joints (the master's 76-94)" if known > 7 else f"only {known} joints of strokes that stand under each other: too few for a share") + (f"; {len(strange)} more have no step on record and nobody judged them ({', '.join(dict.fromkeys(f'`{a}` over `{b}`' for _, _, a, b in strange[:5]))})" if strange else "") + ". `T table` and `T seat` before the hand-over (step 10)")
-    miss = sorted(miss, key=Z.passing)
-    notes += miss[:10] + ([f"[JOINT] and {len(miss) - 10} more: `T seat` names them all"] if len(miss) > 10 else [])
+    print((f"strokes that stand to the dot on the master's step under the stroke above: {Z.on_step(rows)} of 100 of {known} joints (the master's 67-92)" if known > 7 else f"only {known} joints of strokes that stand under each other: too few for a share") + (f"; {len(strange)} more have no step on record and nobody judged them ({', '.join(dict.fromkeys(f'`{a}` over `{b}`' for _, _, a, b in strange[:5]))})" if strange else "") + ". `T table` and `T seat` before the hand-over (step 10)")
+    broken = broken_lines(miss, rows, stand)
+    notes += broken[:10] + ([f"[JOINT] and {len(broken) - 10} more: `T seat` names them all"] if len(broken) > 10 else [])
     if miss and (how := H.share("JOINT", len(miss), len(rows))):
-        print(f"strokes that miss the one above by three dots and more: {how}")
-    over = [f"{len(v) - n} more {k}" for k, v, n in (("[STAIR]", [q for q in D.stairs(rows) if D.jump(q[3]) > 2], 8), ("[BACK]", D.back(rows), 8), ("[DOTS]", D.dotted(rows)[0], 10)) if len(v) > n]
+        print(f"strokes that miss the one above by three dots and more: {how}" + passed_by(miss, broken))
+    over = [f"{len(v) - n} more {k}" for k, v, n in (("[STAIR]", [q for q in D.stairs(rows) if D.jump(q[3]) > 2], 8), ("[BACK]", D.back(rows, stand), 8), ("[DOTS]", D.dotted(rows)[0], 10)) if len(v) > n]
     if over:
         notes.append(f"[MORE] not all are named below: {', '.join(over)}. `T map` and `T table` show the places")
     bent = D.stairs(rows)
@@ -2181,13 +2567,13 @@ def cmd_make(a):
     stack = stacked(page)
     if stack:
         notes.append(f"[STACK] written mark by mark: {', '.join(stack[:8])}. Where that is one edge, give it as one: a `line`, or one nailed `put` with its steps, `put edge 16 487 ~! ＼ ⏎@+17 ＼ ⏎@+30 ‘,` (closeup.md 1)")
-    for r, x, m in D.back(rows)[:8]:
+    for r, x, m in D.back(rows, stand)[:8]:
         notes.append(f"[BACK] R{r:02d} x {x}: {m} in one line: it bends for a single row and bends back, the master never does. Take that wobble out of the path (the form keeps its real bends: a limb or a sleeve is no ruler line), or it is the corner of two lines")
     if not any(p.on for ln in page.lines for p in ln.parts) and not plan["hold"]:
         notes.append("[EMPTY] nothing was drawn: the plan holds no line and no piece that came out")
-    blind = F.unasked(meta, face, plan) if asked else []
+    blind = F.unasked(meta, face, faced) if asked else []
     if others and (dumb := W.unknown(others)):
-        blind.append(f"{len(dumb)} of {len(others)} lines and pieces, known as no thing, so none of the checks for hair, bust, hands and sleeves: {', '.join(dumb[:8])}{' ..' if len(dumb) > 8 else ''} (a comment above them names the thing)")
+        blind.append(f"{len(dumb)} of {len(others)} lines and pieces, known as no thing, so none of the checks for hair, bust, hands, arms, legs and sleeves: {', '.join(dumb[:8])}{' ..' if len(dumb) > 8 else ''} (a comment above them names the thing, or the first word of the name; clothes: {W.CLOTHES})")
     if not bare and plan["area"]:
         same, unnamed = dark_beside_dark(plan, meta)
         notes += same
@@ -2210,13 +2596,61 @@ def cmd_make(a):
     if {"jaw", "eye"} <= whole:
         bare_sheet([m for n, v in stand.items() if F.by_name(n) in ("eye", "jaw", "nose", "mouth") for m in v], out.with_suffix(".bare.png"))
         print(f"open, whenever the jaw is new or changed: {out.with_suffix('.bare.png')} (your face without hair among finished ones without theirs, real size; the last ones have a tilted head). Is yours the ugly one? Then it is the form of the whole chin or the tilt, not a joint (face.md 7)")
+    return plan["gone"]
+
+
+def held(meta, face, d, plan, rows):
+    """The pieces of the face that stand in held rows, one `put` a row: by the plan the held text was made from (a text out of `T seat` has none: the newest plan of the folder that names some of them), as far as they still stand there; where that names no eye, the eyes by their place."""
+    out, names, told = [], dict(W.UNDER), len(JUMPS)
+    drawn = [g for p in plan["put"] for g in F.rows_of(p)]
+    new = lambda r, x, t: not any(q == r and x < y + E.width(u) - 2 and y < x + E.width(t) - 2 for q, y, u in drawn)  # what the plan draws there itself is counted once
+    for h in plan["hold"]:
+        kept = next(p for p in (d / h["file"], Path(h["file"])) if p.exists())
+        mine = {r: rows[r] for r in h["rows"] if r < len(rows)}
+        inside = lambda x, t: not h["x"] or h["x"][0] <= x + E.width(t) / 2 < h["x"][1]
+        made = kept.with_suffix(".made.txt")
+        got = []
+        for f in [made] if made.exists() else sorted(d.glob("*.made.txt"), key=lambda p: -p.stat().st_mtime)[:8]:
+            try:
+                puts = F.owners(meta, face, read_plan(f, loud=False))
+            except (SystemExit, Exception):  # an old plan with a line of today's rules against it
+                continue
+            for p, places, kinds in puts:
+                for (r, x, t), what in zip(places, kinds):
+                    there = [E.width(mine[r][:m.start()]) for m in re.finditer(re.escape(t), mine.get(r, ""))]
+                    if what != "the rest" and there and abs((x_ := min(there, key=lambda v: abs(v - x))) - x) <= 9 and inside(x_, t) and new(r, x_, t):
+                        got.append({"name": f"{what.split()[-1]}:{p['name']}", "row": r, "x": x_, "text": t, "more": []})
+            if got:
+                break
+        if not any(F.by_name(q["name"]) == "eye" for q in got):
+            got += [{"name": f"eye:held{r}x{x}", "row": r, "x": x, "text": m.group(), "more": []} for r, s in mine.items() for m in re.finditer(r"\S+", s) for x in [E.width(s[:m.start()])]
+                    if m.group().strip(".:") and inside(x, m.group()) and new(r, x, m.group()) and F.part(meta, face, "", r, x, m.group()).endswith(" eye")]
+        out += got
+    del JUMPS[told:]
+    W.UNDER.clear()
+    W.UNDER.update(names)
+    seen = {}
+    for q in out:  # two rows of one piece are two pieces here
+        seen[q["name"].lower()] = k = seen.get(q["name"].lower(), 0) + 1
+        q["name"] += f".{k}" * (k > 1)
+    return out
+
+
+def broken_lines(joints, rows, named=None):
+    """the `[JOINT]`s that speak of one line, the nearest breaks first; two lines that merely pass each other are left out"""
+    mine = W.in_one_line(rows, named)
+    return sorted((s for s in joints if tuple(map(int, re.match(r"\[JOINT\] R(\d+)-\d+ x (\d+)", s).groups())) in mine), key=Z.passing)
+
+
+def passed_by(every, broken):
+    return f". {len(every) - len(broken)} of them stand between two different lines and are not named" if len(every) > len(broken) else ""
 
 
 def dotted_edges(page):
     """long dotted stretches of the round without tone, each with the solid line that can take its place"""
     out = []
     for ln in page.lines:
-        if isinstance(ln, E.Put):
+        if isinstance(ln, E.Put) or ln.exact:  # an arm, a leg: `‘,` under itself is the mark of that slope there, up to ten rows in finished works (glyphs.md 1)
             continue
         run = []
         for p, i in [*zip(ln.parts, ln.pick), (None, 0)]:
@@ -2229,8 +2663,8 @@ def dotted_edges(page):
                 (xa, ya), (xb, yb) = min((tuple(v) for v in q0), key=lambda v: v[1]), max((tuple(v) for v in q1), key=lambda v: v[1])
                 step = (xb - xa) / max(1, (yb - ya) / E.ROW)
                 pts = f"{xa:.0f},{ya / E.ROW:.1f} {xb:.0f},{yb / E.ROW:.1f}"
-                cure = (f"an outline there is `run {ln.name}S V/ | {pts}`, an inner line the same with `/∧`; end `{ln.name}` above it and go on below" if 5.5 <= step <= 8 else f"it falls {step:.0f} a row: `/,`, or `〔_`; or `|` and one bend" if 2 <= step < 5.5 else
-                        f"it falls {step:.0f} a row, no solid group lies so: one block of `|` or `V/` and one of `＼`" if 8 < step < 14 else "`＼`, one a row" if step >= 14 else
+                cure = (f"with open white at its right it is `run {ln.name}S /∧ | {pts}`, with the thing itself or a neighbour there the same with `V/`; end `{ln.name}` above it and go on below" if 5.5 <= step <= 8 else f"it falls {step:.0f} a row: {W.between(max(3, step))}. As `run {ln.name}S /, | {pts}`" if 2 <= step < 5.5 else
+                        f"it falls {step:.0f} a row: {W.between(max(8.6, step))}. A long side of cloth that hangs: `taut`" if 8 < step <= 14 else "`＼`, one a row" if step > 14 else
                         f"a solid mark with this step ({step:+.0f}): {W.for_slope(round(step))}, with one bend")
                 out.append(f"[DOTTED] {ln.name} R{r0:02d}-{r1:02d} `{run[0][1]}`: {cure}")
             run = []
@@ -2273,11 +2707,11 @@ def tone_edges(d, src, meta, plan, notes):
 
 
 def cmd_tone(a):
-    """The tones of the plan into a line-art the user has approved. Its strokes stay; one gives way by a dot only where a width could not be written."""
+    """The tones of the plan into the finished line-art. Its strokes stay; one gives way by a dot only where a width could not be written."""
     d, meta, src = load(a.dir)
     f, out = Path(a.text), Path(a.out)
     if out.resolve() == f.resolve():
-        raise SystemExit("--out is the approved text itself: give the toned one another name")
+        raise SystemExit("--out is the line-art itself: give the toned one another name")
     old = f.read_text(encoding="utf-8-sig").rstrip("\n").split("\n")
     if len(old) > meta["rows"]:
         raise SystemExit(f"{f} has {len(old)} rows, the frame {meta['rows']}: this text belongs to another frame")
@@ -2306,7 +2740,7 @@ def cmd_tone(a):
             k = sum(q <= sx for q, _ in S)
             low, high = S[k - 1][0] + E.width(S[k - 1][1]) if k else 0, S[k][0] if k < len(S) else meta["cols"]
             if high - low < E.width(t) + 2:
-                notes.append(f"[LEFT OUT] {name}: R{r:02d} x {sx} (a stroke of the approved text stands there)")
+                notes.append(f"[LEFT OUT] {name}: R{r:02d} x {sx} (a stroke of the line-art stands there)")
                 continue
             loose = {q + (q >= k) for q in loose} | {k}
             S.insert(k, (min(max(sx, low), high - E.width(t)), t))
@@ -2388,14 +2822,14 @@ def cmd_tone(a):
     out.write_text("\n".join(rows) + "\n", encoding="utf-8")
     E.draw(rows, 1).save(out.with_suffix(".alone.png"))
     base = crop(d, meta, src, 0, meta["rows"] - 1, 0, meta["cols"], 1)
-    notes += not_black(put, base) + roofs(rows, meta) + twins_said(rows)
+    notes += not_black(put, src, meta["px"]) + W.scraps_said(rows) + roofs(rows, meta) + twins_said(rows)
     same, blind = dark_beside_dark(plan, meta)
     notes += same
     notes += [f"[WIDE] R{r:02d} ends at {E.width(s.rstrip())}, the canvas at {meta['cols']}" for r, s in enumerate(rows) if E.width(s.rstrip()) > meta["cols"]]
     was = set(W.text(old, True))
     now = W.text(rows)
-    notes += [s for s in now if s not in was and not s.startswith("[ENDS]")]  # what the approved text had was said there
-    notes += [s + ". The approved strokes stay as they are: say it at the hand-over" for s in now if s.startswith("[ENDS]")]
+    notes += [s for s in now if s not in was and not s.startswith("[ENDS]")]  # what the line-art had was said there
+    notes += [s + ". The strokes of the line-art stay as they are: say it at the hand-over" for s in now if s.startswith("[ENDS]")]
     while bare_end:  # one line for the rows that lie under each other
         n = next((k for k in range(1, len(bare_end)) if bare_end[k][0] != bare_end[k - 1][0] + 1 or abs(bare_end[k][1] - bare_end[k - 1][1]) > 24), len(bare_end))
         (r0, x0), (r1, x1) = bare_end[0], bare_end[n - 1]
@@ -2403,45 +2837,123 @@ def cmd_tone(a):
         del bare_end[:n]
     pad = lambda q: (q + [""] * meta["rows"])[:meta["rows"]]
     O.compare(crop(d, meta, src, 0, meta["rows"] - 1, 0, meta["cols"], 1), pad(old), pad(rows), meta["cols"], meta["rows"]).save(out.with_suffix(".png"))
-    print(f"tone {filled} dots; approved strokes that gave way by a dot: {len(gave)}" + (": " + ", ".join(gave[:24]) + (f" and {len(gave) - 24} more" if len(gave) > 24 else "") if gave else ""))
+    print(f"tone {filled} dots; strokes of the line-art that gave way by a dot: {len(gave)}" + (": " + ", ".join(gave[:24]) + (f" and {len(gave) - 24} more" if len(gave) > 24 else "") if gave else ""))
     print("\n".join(H.ordered(notes)) or "every width came out")
     if blind:
         print("\n".join(H.unasked(blind)))
-    print(f"text: {out}\nopen: {out.with_suffix('.png')} (source | approved | toned)  {out.with_suffix('.alone.png')} (real size)")
+    print(f"text: {out}\nopen: {out.with_suffix('.png')} (source | line-art | toned)  {out.with_suffix('.alone.png')} (real size)")
+
+
+def laid_mouths(wanted, edge, rest):
+    """`15 ┐ ⏎ ／ ﾉ ⏎ ー` -> the marks on the edge of the opening, joined, then the whole moved until the blanks beside it can be written: [(name, marks)]"""
+    out = []
+    for n, text in enumerate(wanted, 1):
+        got = re.fullmatch(r"\s*R?(\d+)\s+(.*?)\s*", text, re.S)
+        rows = [(int(got[1]) + k, re.split(r"[ 　]+", s.strip(" 　\n"))) for k, s in enumerate(re.split("⏎|\n", got[2]))] if got else []
+        rows = [(r, [t for t in ts if t]) for r, ts in rows]
+        if not any(ts for _, ts in rows):
+            raise SystemExit(f'--marks "{text}": first the row, then its marks from left to right, ⏎ before the next row: "15 ┐ ⏎ ／ ﾉ ⏎ ー"')
+        if (far := [r for r, ts in rows if ts and not edge[:, 1].min() - E.ROW < r * E.ROW < edge[:, 1].max() + 4]):
+            raise SystemExit(f"--marks: row {far[0]} does not touch the mouth, its edge lies in R{int(edge[:, 1].min() // E.ROW):02d}-{int(edge[:, 1].max() // E.ROW):02d}")
+        marks = MO.lay(edge, rows)
+        moved, stuck = F.seated(rest, marks, 3, loose=True, whole=True) or (None, [])
+        if not moved:
+            print(f"{n}: {text}: no room, it lies on something beside it")
+            continue
+        by = moved[0][1] - marks[0][1]
+        print(f"{n}: {MO.words(edge, moved)}" + (f". The whole stands {abs(by)} dot{'s' * (abs(by) > 1)} {'right' if by > 0 else 'left'} of its best place, for the blanks beside it" if by else "")
+              + (". The blank beside it in " + " ".join(f"R{r:02d}" for r in sorted(set(stuck))) + " cannot be written so: move what stands next to it by a dot or two, not a mark of the mouth" if stuck else ""))
+        print("   " + "\n   ".join(f"put mouth{s} {r} {x} ~! {t}" for s, (r, x, t) in zip("ABCDEFGHJK", moved)))
+        out.append((str(n), moved))
+    return out
+
+
+def edge_sheet(d, meta, src, edge, read, page, z=7):
+    """the opening in the source with the edge that was read | that edge with the marks of each version on it"""
+    x0, x1 = int(edge[:, 0].min()) - 14, int(edge[:, 0].max()) + 16
+    r0, r1 = max(0, int(edge[:, 1].min() // E.ROW)), min(meta["rows"] - 1, int(edge[:, 1].max() // E.ROW))
+    line = [((x - x0) * z, (y - r0 * E.ROW) * z) for x, y in edge]
+    by = edge[:, 0].min() - min(x for x, _ in read)
+    tiles = []
+    im = crop(d, meta, src, r0, r1, x0, x1, z)
+    ImageDraw.Draw(im).line([(x - by * z, y) for x, y in line + line[:1]], fill=(230, 90, 60), width=2)
+    tiles.append(ruled(im, r0, r1, x0, x1, z))
+    for name, marks in page:
+        im = Image.new("RGB", ((x1 - x0) * z, (r1 + 1 - r0) * E.ROW * z), "white")
+        q = ImageDraw.Draw(im)
+        q.line(line + line[:1], fill=(255, 185, 165), width=9)
+        for r, x, t in marks:
+            for y, u in zip(*E.ink(t)):
+                X, Y = (x + u - x0) * z, ((r - r0) * E.ROW + y) * z
+                q.rectangle((X, Y, X + z - 1, Y + z - 1), fill=(0, 0, 0))
+        tile = ruled(im, r0, r1, x0, x1, z)
+        ImageDraw.Draw(tile).text((2, 2), name, fill=(200, 0, 0), font=SMALL)
+        tiles.append(tile)
+    return stack([side(tiles[k:k + 3]) for k in range(0, len(tiles), 3)])
 
 
 def cmd_mouth(a):
-    """the mouth after the jaw: where it belongs in the drawn face, and the pairs of marks that lie on its two corners, laid into that face beside the source"""
+    """the mouth after the jaw: where it belongs in the drawn face. A closed one: the pairs of marks that lie on its two corners, laid into that face beside the source. An open one: which marks lie on which stretch of its edge, and those that were chosen (`--marks`) joined and laid"""
     d, meta, src = load(a.dir)
     face = known_face(d)
     want = F.places(meta, face)
-    if not want:
-        raise SystemExit("where the mouth belongs takes two measured eyes and a chin (`T frame --eyes`, `T face --jaw ..`). With one eye or a side face: read its place off the source with `T look` and lay candidates with `T try`")
+    if not want and not face.get("mouth_line"):
+        raise SystemExit("where the mouth belongs takes two measured eyes and a chin (`T frame --eyes`, `T face --jaw ..`). With one eye or a side face: read its place off the source with `T look` and lay candidates with `T try`; an open one by its edge (`T face --mouth`, eight points and more), that needs no eyes")
     if not face.get("mouth_ends"):
         raise SystemExit('read both corners of the mouth off the source first, at ten times (`T look --dir D --rows .. --x ..`): `T face --dir D --mouth "x,row x,row"`')
     plan = read_plan(Path(a.plan) if a.plan else d / "plan.txt", found(d))
     parts, _ = F.label(meta, face, plan)
     now, rest = parts.get("mouth", []), [g for k, v in parts.items() if k != "mouth" for g in v]
-    tip = F.drawn_tip(face, want, parts.get("jaw", []))
-    if not any(r >= int((want["chin"][1] - 1) // E.ROW) - 1 for r, _, _ in parts.get("jaw", [])):
+    if not want:  # no eyes to measure by: the mouth stands where the source has it
+        (lx, ly), (rx, ry) = face["mouth_ends"]
+        chin = face.get("chin") or [(lx + rx) / 2, max(ly, ry) + 3]
+        want = {"mouth": (face["mouth"][0], face["mouth"][1] * E.ROW), "chin": (chin[0], chin[1] * E.ROW), "eye": None}
+    tip = F.drawn_tip(face, want, parts.get("jaw", [])) if want["eye"] else None
+    if not J.covered(face.get("jaw")) and not any(r >= int((want["chin"][1] - 1) // E.ROW) - 1 for r, _, _ in parts.get("jaw", [])):
         print("[ORDER] no chin is drawn yet: the mouth is laid by the chin of the source. Draw the jaw first, then ask again")
-    eye, ends = want["eye"], F.ends_of(face, want, tip)[0]
+    eye, ends = want["eye"], F.ends_of(face, want, tip)[0] if want["eye"] else [(x, y * E.ROW) for x, y in face["mouth_ends"]]
     by = ends[0][0] - face["mouth_ends"][0][0]
     print(f"place: the middle of the mouth belongs at x {(ends[0][0] + ends[1][0]) / 2:.0f}, R{(ends[0][1] + ends[1][1]) / 2 / E.ROW:.1f}, its corners at x {ends[0][0]:.0f} and {ends[1][0]:.0f}" + (f": {abs(by):.0f} dots {'right' if by > 0 else 'left'} of the source, because the chin was drawn {abs(tip[0] - want['chin'][0]):.0f} dots {'right' if tip[0] > want['chin'][0] else 'left'} of its place" if abs(by) >= 1 else ", as in the source"))
-    print("two marks are a closed mouth or one a little open. Lips that stand 20 dots and more apart in the source: an outline with gaps instead (face.md 5)")
-    page = [("now", now)] if now else []
-    for _, says, marks in F.mouths(ends, a.most):
+    page, laid, edge = [("now", now)] if now else [], [], None
+    if low := face.get("mouth_floor"):
+        low = (low[0] + by, low[1] * E.ROW + ends[0][1] - face["mouth_ends"][0][1] * E.ROW)
+        high = low[1] - min(y for _, y in ends)
+        print(f"an open mouth, {ends[1][0] - ends[0][0]:.0f} dots wide and {high:.0f} high" + ("" if face.get("mouth_line") else ". It is one line round its opening: read that at ten times, eight to fourteen points once round, `T face --dir D --mouth \"x,row x,row ...\"`, then this command says which marks lie on it. No finished mouth is copied"))
+    else:
+        print("two marks are a closed mouth or one a little open. An open one is read by eight to fourteen points once round its opening, `T face --mouth \"x,row x,row ...\"`")
+    if face.get("mouth_line"):
+        edge = MO.outline([(x + by, r) for x, r in face["mouth_line"]])
+        if now:
+            print(f"now: {MO.words(edge, now)}")
+        laid = laid_mouths(a.marks or [], edge, rest)
+        page += laid
+        if not laid:
+            print("Say first what kind of mouth it is and which edges tell it (face.md 5; `T forms mouth`). Then for each of THESE edges one mark, for its angle and its height in the row; the others stay blank. Marks whose ink lies there (row, x), no choice and no ranking:")
+            for name, lean, (x, y), marks in MO.lying(edge):
+                print(f"  {name:18} x {x:.0f} R{int(y // E.ROW):02d}, {y % E.ROW:2.0f} dots down in it, " + (f"opens {lean:3.0f} degrees" if "corner" in name else f"{lean:+3.0f} degrees      ") + "  " + ("   ".join(f"{c} R{r:02d} {x}" for c, r, x in marks) or "none"))
+            print('then `T mouth --dir D --marks "15 ┐ ⏎ ／ ﾉ ⏎ ー"`: the first row, its marks from left to right (written together = side by side, a blank between = apart), ⏎ the next row. Several `--marks` to compare. It finds the dots: each mark begins where the last one ended')
+    elif a.marks:
+        raise SystemExit("--marks lays marks on the edge of an opening, and nobody read that: eight to fourteen points once round it, `T face --dir D --mouth \"x,row x,row ...\"`")
+    dotted = []
+    if edge is not None and low and high <= 14:
+        print("so low an opening may also be left to the eye, by its two corners alone:")
+    for _, says, marks in F.mouths(ends, 99) if edge is None or low and high <= 14 else []:
+        if len(page) - bool(now) - len(laid) >= a.most:
+            break
         two = F.seated(rest, marks)
         if not two:
-            print(f"`{marks[0][2]}` `{marks[1][2]}`: no place near the corners without a width dot in the white of the face")
+            dotted.append(" ".join(f"`{t}`" for *_, t in marks))
             continue
         n = len(page) + (not now)
         page.append((str(n), two))
         print(f"{n}: {says}\n   " + "\n   ".join(f"put mouth{s} {r} {x} ~! {t}" for s, (r, x, t) in zip("LR", two)))
-    if len(page) == bool(now):
+    if dotted:
+        print("left out, for no place near the corners goes without a width dot in the white of the face: " + ", ".join(dotted))
+    if len(page) == bool(now) and edge is None:
         print("no pair of marks lies on both corners: one mark in each of two rows, or the picture 4 dots higher or lower")
-    every = [*rest, *now]
-    r0, r1 = max(0, min(e["lid"] for e in meta["eyes"]) - 1), min(meta["rows"] - 1, max([int(want["chin"][1] // E.ROW), *(g[0] for g in every)]) + 1)
+    every = [g for k, v in parts.items() if k != "the rest" for g in v] + ([g for g in rest if abs(g[0] - want["mouth"][1] / E.ROW) < 6] if not eye else [])
+    top = min(e["lid"] for e in meta["eyes"]) - 1 if eye else int(want["mouth"][1] // E.ROW) - 6
+    r0, r1 = max(0, top), min(meta["rows"] - 1, max([int(want["chin"][1] // E.ROW), *(g[0] for g in every)]) + 1)
     x0, x1 = max(0, int(min(g[1] for g in every)) - 8), min(meta["cols"], int(max(g[1] + E.width(g[2]) for g in every)) + 8)
 
     def tile(name, z, marks=None, line=None):
@@ -2454,7 +2966,7 @@ def cmd_mouth(a):
             im = im.resize((im.width * z, im.height * z), Image.NEAREST).convert("RGB")
         q = ImageDraw.Draw(im)
         if line:
-            q.line([((x - x0) * z, (y - r0 * E.ROW) * z) for x, y in ((eye["mid"], eye["from"][1]), line)], fill=(230, 0, 0), width=1)
+            q.line([((x - x0) * z, (y - r0 * E.ROW) * z) for x, y in ((eye["mid"], eye["from"][1]) if eye else want["mouth"][:2], line)], fill=(230, 0, 0), width=1)
         out = Image.new("RGB", (im.width + 6, im.height + 16), "white")
         out.paste(im, (0, 16))
         ImageDraw.Draw(out).text((2, 1), name, fill=(0, 0, 200), font=SMALL)
@@ -2463,6 +2975,10 @@ def cmd_mouth(a):
     small = [tile("source", 1)] + [tile(n, 1, m) for n, m in page]
     large = [tile("source: middle of the eyes to the chin", 2, None, want["chin"][:2]), tile("yours now, the same line" if now else "yours, no mouth yet", 2, now, tip or want["chin"][:2])] + [tile(n, 2, m, tip or want["chin"][:2]) for n, m in page if n != "now"]
     stack([side(q[k:k + 4]) for q in (small, large) for k in range(0, len(q), 4)]).save(a.out or str(d / "mouth.png"))
+    if laid:
+        at = Path(a.out or d / "mouth.png").with_suffix(".edge.png")
+        edge_sheet(d, meta, src, edge, face["mouth_line"], [("now", now)] * bool(now) + laid).save(at)
+        print(f"open: {at} (the edge you read, and the marks on it): does each one lie on its stretch, and does the eye go from one to the next?")
     print(f"open: {a.out or d / 'mouth.png'} (real size on top). First the place, in the large ones: does the red line cross the mouth where it does in the source, and is it as far from both cheeks? Then, at real size, which pair is the mood of this person? `‘ ’` settles least and the eye finishes it; take it when none is clearly the look. Its two lines go into the plan instead of the mouth there")
 
 
@@ -2487,7 +3003,7 @@ def cmd_faces(a):
     print(f"eyes {eyes['span']} dots across, {eyes['gap']} between, middle x {eyes['cx']}. What faces of this size have in the rows under the lower eye row (token, in how many, x here); a brow stands above: --rows=-3,-1")
     for row, zone, hits in Q.around(eyes, r0, r1):
         print(f"  R{row:02d} {Q.ZONES[zone]}: " + " | ".join(f"`{t}` {n} x{x}" for t, n, x in hits))
-    print("open:", out, "(the four nearest, twice and at real size): how do cheek, corner, blush and lock meet there? Nothing of them is pasted")
+    print("open:", out, f"({', '.join(map(Q.number, near))}: the four nearest, twice and at real size): how do cheek, corner, blush and lock meet there? Nothing of them is pasted")
 
 
 def cmd_forms(a):
@@ -2512,30 +3028,31 @@ def cmd_steps(a):
     text = d / "aa.txt"
     late = lambda n, m: here(n) and (d / n).stat().st_mtime >= m.stat().st_mtime if m and m.exists() else here(n)
     words = (d / "lines.md").read_text(encoding="utf-8-sig") if here("lines.md") else ""
-    parts = re.findall(r"^\s*[-*]\s*\[( |x|X)\]\s*(.+)$", words, re.M)
+    parts = re.findall(r"\[( |x|X)\]\s*([^\[\n|]+)", words)
+    over = re.search(r"(?m)^(?!\s*>).*\S > \S|\bover\b|front to back|앞에서 뒤|무엇 위", words)
     open_ = [t.strip()[:30] for v, t in parts if v == " "]
     toned = bool(re.search("::::|:i:i|ﾆﾆ|[.]:[.]:", text.read_text(encoding="utf-8-sig"))) if text.exists() else False
     todo = [
         (here("lineart.png"), "3  line drawing of the source, fitted (`T drawing`, `frame --lineart`; lineart.md)"),
         (bool(meta.get("eyes")) and all(e["side"] in (meta.get("eye_types") or {}) for e in meta["eyes"]), "3  eyes measured, their kind said, framed from them (`T eyes`, `T frame --eyes`)" + ("" if meta else ": nothing is framed yet")),
         (has("eye"), "3  both eyes in the plan, laid on the empty canvas (eyes.md 1-5, `T eyeparts`, `T try`)"),
-        (bool(words), "5  lines.md: parts, things, long lines in words"),
+        (bool(over), "5  lines.md: the things from front to back (`hairpin > side lock > cheek`), then the locks and the long lines in words"),
         (len(parts) > 3, "5  its list of parts, one a line: `- [ ] jaw`, ticked `[x]` when made and looked at"),
-        (here("face.json") and has("jaw", "chin"), "6  the jaw by itself, measured with `T face` (face.md 7)"),
+        (here("face.json") and (has("jaw", "chin") or J.covered(known_face(d).get("jaw"))), "6  the jaw by itself, measured with `T face` (face.md 7)"),
         (has("nose"), "6  the nose after the jaw, at the height of the source"),
-        (has("mou") and bool(known_face(d).get("mouth_ends")), "6  the mouth, a step of its own: its two corners read off the source (`T face --mouth`), chosen on the sheet of `T mouth` (face.md 5)"),
+        (has("mou") and bool(known_face(d).get("mouth_ends")), "6  the mouth, a step of its own: its two corners, or the edge of an open one, read off the source (`T face --mouth`), chosen on the sheet of `T mouth` (face.md 5)"),
         (has("brow"), "6  brows (or a word in lines.md why there are none)"),
         (not open_ and bool(parts), "6  every part made and looked at" + (": still open " + ", ".join(open_[:12]) if open_ else "")),
         (text.exists() and late("aa.txt", plan), "7  `T make --bare` with the newest plan" + (f" ({plan.name})" if plan else "")),
         (late("left.png", None), "6  `left.png`: the long lines of the source nobody drew"),
         (late("left2.png", text), "9  `T left --aa` on the finished text"),
         (any(late(p.name, text) for p in d.glob("seat*.txt")), "10 the whole seated (`T table`, `T seat`), every edge read at five times"),
-        (here("approved.txt"), "11 the user's yes: their text as approved.txt; only then the tone"),
+        (here("white.txt") or here("approved.txt"), "10 the finished lines kept as white.txt, before any tone"),
         (here("toned.txt"), "11 `T tone`")]
     for good, what in todo:
         print(("[x] " if good else "[ ] ") + what)
-    if toned and not here("approved.txt"):
-        print("aa.txt has a tone in it and no approved.txt lies here: right only when the user asked for a toned picture from the start")
+    if toned and not here("white.txt") and not here("approved.txt"):
+        print("aa.txt has a tone in it and no white.txt (the finished lines alone) lies here: right only when the user asked for a toned picture from the start")
     first = next((what for good, what in todo if not good), None)
     print("next: " + (first or "nothing is open; the user judges the whole"))
     print("This looks at files only. Whether a part is good, your eye says, at real size.")
@@ -2569,8 +3086,8 @@ def blocked(rows, r, x, marks, steps):
 
 
 def stacked(page):
-    """edges of four rows and more that stand there as separate pieces with the same mark"""
-    at = {}
+    """edges of four rows and more that stand there as separate pieces with the same mark; pieces nailed one by one (`~!`) on one step are what such an edge should be"""
+    at, nailed = {}, {ln.name for ln in page.lines if getattr(ln, "nail", False)}
     for ln in page.lines:
         if isinstance(ln, E.Put) and not re.match("jaw|chin", ln.name.lower()):  # a jaw is written mark by mark (face.md 7)
             for k, p in enumerate(ln.parts):
@@ -2581,11 +3098,29 @@ def stacked(page):
     for r in sorted(at):
         for x, m, name in at[r]:
             q = [(r, x, name)]
-            while (n := next(((r1, x1, n1) for r1 in [q[-1][0] + 1] for x1, m1, n1 in at.get(r1, []) if m1 == m and abs(x1 - q[-1][1]) <= 20 and (r1, x1) not in used), None)):
-                q.append(n)
-            if len(q) > 3 and len({n for _, _, n in q}) > 2 and (r, x) not in used:
-                out.append(f"{m} R{r:02d}-{q[-1][0]:02d} from x {x:.0f}")
+            while True:  # the next mark of the same line: near its own step first, near the step before it from then on; the strand beside it is another line
+                due = q[-1][1] + (q[-1][1] - q[-2][1] if len(q) > 1 else E.PACE.get(m, 0))
+                near = [(abs(x1 - due), x1, n1) for x1, m1, n1 in at.get(q[-1][0] + 1, []) if m1 == m and abs(x1 - due) <= 6 and (q[-1][0] + 1, x1) not in used]
+                if not near:
+                    break
+                q.append((q[-1][0] + 1, *min(near)[1:]))
+            go = [round(b[1] - a[1]) for a, b in zip(q, q[1:])]
+            if len(q) > 3 and len({n for _, _, n in q}) > 2 and (r, x) not in used and not (all(n in nailed for _, _, n in q) and max(go) - min(go) <= 2):
+                out.append(f"{m} R{r:02d}-{q[-1][0]:02d} from x {x:.0f} ({' '.join(f'{v:+d}' for v in go)})")
             used.update((a, b) for a, b, _ in q)
+    return out
+
+
+def told_apart(row):
+    """[(x, text, None for characters or the name of the tone; "none" = blank)]: `-` and `=` belong to the characters they touch, though a gap between two strokes may be filled with them"""
+    out, x = [], 0
+    for t in re.split(r"([ 　]{2,}|　|(?:[.:] ){2,}[.:]?|[.:;iｉ]{3,}|[ﾆニ二三]{2,})", row):
+        if t:
+            out.append((x, t, "none" if not t.strip(" 　") else M.tone_name(t) if re.fullmatch("[.:;iｉﾆニ二三 ]{2,}", t) else None))
+            if out[-1][2] == "none" and len(out) > 1 and out[-2][2] == "none":
+                a, b = out.pop(-2), out.pop()
+                out.append((a[0], a[1] + b[1], "none"))
+        x += E.width(t)
     return out
 
 
@@ -2597,14 +3132,37 @@ def cmd_cells(a):
         raise SystemExit("--rows takes 12 or 12,18")
     lo, hi = map(int, a.x.split(",")) if a.x else (0, 10 ** 6)
     for r in range(int(m[1]), min(len(rows), int(m[2] or m[1]) + 1)):
-        out = [(f"{x} `{t}`" if not g else f"({M.tone_name(t)} {E.width(t)})") for x, t, g in M.pieces(rows[r]) if x + E.width(t) > lo and x < hi and t]
+        out = [(f"{x} `{t}`" if tone is None else f"({tone} {E.width(t)})") for x, t, tone in told_apart(rows[r]) if x + E.width(t) > lo and x < hi]
         print(f"R{r:02d}  " + "  ".join(out))
 
 
 def cmd_widths(a):
-    a.tone = a.tone or "none"
-    print("free:", [w for w in range(1, 90) if E.gap_cost(a.tone, w) < .5])
-    print("avoid:", [w for w in range(1, 90) if E.gap_cost(a.tone, w) >= 2])
+    """which widths a tone or a white gap comes out at; with numbers: these, and the nearest ones that do"""
+    tone, asked = "none", []
+    for q in a.what:
+        if q in TONES:
+            tone = q
+        elif q.isdigit():
+            asked.append(int(q))
+        else:
+            sys.exit(f"`{q}` is neither a tone ({' '.join(TONES)}) nor a width in dots: `widths 19 85`, `widths hair 17`")
+    if tone != "none":
+        free = [w for w in range(1, max([89, *asked]) + 9) if E.gap_cost(tone, w) < .5]
+        for w in asked:
+            print(f"{w}: `{tone}` " + ("comes out without a leftover" if w in free else f"leaves something over; {' or '.join(map(str, sorted(sorted(free, key=lambda v: (abs(v - w), v))[:2])))} does not"))
+        if not asked:
+            print("free:", [w for w in free if w < 90])
+            print("avoid:", [w for w in range(1, 90) if E.gap_cost(tone, w) >= 2])
+        return
+    for w in asked:
+        near = lambda first: " or ".join(map(str, sorted(E.spared(w, first)[:2])))
+        inside, head = E.spare(w), E.spare(w, True)
+        print(f"{w}: " + ("blanks alone make it, at the start of a row too" if inside and head else f"inside a row blanks alone make it; at the start of a row it needs a width dot, there {near(True)} needs none" if inside else
+                          f"needs a width dot; {near(False)} needs none" + (f", at the start of a row {near(True)}" if near(True) != near(False) else "")))
+    if not asked:
+        print("blanks alone make:", *(w for w in range(1, 90) if E.spare(w)))
+        print("only with a width dot (`:` `.` right before the next stroke):", *(w for w in range(1, 90) if not E.spare(w)))
+        print("not at the start of a row, for no halfwidth blank begins one:", *(w for w in range(1, 130) if E.spare(w) and not E.spare(w, True)))
 
 
 def unmangled(texts):
@@ -2620,6 +3178,10 @@ def cmd_size(a):
     for t in unmangled(a.text):
         ink = np.flatnonzero((np.array(E.draw([t], 1, E.width(t) + 4).convert("L"))[:, :E.width(t)] < 128).any(0))
         print(f"{t}  {E.width(t)} dots" + (f", ink {ink[0]}-{ink[-1]}" if len(ink) else ", blank"))
+        if bad := L.refused([{"name": "", "row": 0, "text": t, "more": []}]):
+            print("   no finished work writes that, and in a plan it is left out: " + bad[0][1].split(": ", 1)[1])
+        elif bad := N.refused([{"name": "", "row": 0, "text": t, "more": []}]):
+            print("   the old manner of the boards, and in a plan it is left out; finished works have there: " + bad[0][1].split(": ", 1)[1])
 
 
 def pieces_of(ch):
@@ -2733,10 +3295,14 @@ def cmd_colour(a):
 
 
 def cmd_find(a):
+    if a.words and not re.search("[A-Za-z]", " ".join(a.words)):
+        sys.exit("`find` looks for things by their English names (`hand holding cup`). For a group of characters: `T flat --like '..'` (does it stand in finished works, and what lies there instead), `T corner --strokes` (what lies on these strokes)")
     size = tuple(float(v) for v in a.size.split(",")) if a.size else None
     found = A.search([w.lower() for w in a.words], size, a.n)
     asked = A.near(re.findall("[a-z]+", " ".join(a.words).lower() + " ")[0]) if a.words and re.search("[a-z]", " ".join(a.words).lower()) else set()
-    if found and not any(asked & A.words(e["part"]) for e in found):
+    if found and (none := A.unheard(a.words)):
+        print(f"no finished work here has a {' or a '.join(f'`{w}`' for w in none)}: what follows only answers the other words. Its form is then yours to read out of the source: outline, middle, ends")
+    elif found and not any(asked & A.words(e["part"]) for e in found):
         print(f"no part is called `{a.words[0]}`: what follows only has the word among its tags")
     if not found:
         sys.exit("nothing found; the parts are named: " + " ".join(sorted({e["part"] for e in json.loads((A.HOME / "parts.json").read_text(encoding="utf-8-sig"))})))
@@ -2762,9 +3328,17 @@ def study_(r):
 
 def cmd_show(a):
     a.out = a.out or str(Path(tempfile.gettempdir()) / "show.png")
+    a.work = re.sub(r"^([OL])(\d)$", r"\g<1>0\2", (a.work or "").strip("[]").upper())
     if not a.work:
         for w, parts in sorted(A.whole("").items()):
             print(w, " ".join(sorted(set(parts))))
+        print("of the diary (`#467` in the text; type `T show 467`, a shell drops what begins with `#`):", " ".join(map(str, Q.works())))
+        return
+    if re.fullmatch(r"#?\d+", a.work):
+        got = Q.work_sheet(a.work.strip("#"), a.out)
+        if not got:
+            sys.exit(f"#{a.work.strip('#')} is a work of the diary of which nothing is handed on here: what the text says of it is all there is. These can be seen: " + " ".join(map(str, Q.works())))
+        print("\n".join(f"{name}  {told}".rstrip() for name, told in got) + f"\nopen: {a.out} (twice enlarged)")
         return
     if not (A.HOME / "works" / f"{a.work}.txt").exists():
         r = A.HOME / "study" / f"{a.work}.md"
@@ -2803,27 +3377,111 @@ def cmd_check(a):
     said += [f"[STAIR] R{r:02d} x {x} {m} goes {' '.join(f'{v:+d}' for v in s)}" for r, x, m, s in D.stairs(rows) if D.jump(s) > 2][:8]
     said += [f"[DOTS] R{r:02d} x {x} {m} goes {' '.join(f'{v:+d}' for v in s)}" for r, x, m, s in off[:8]]
     said += [f"[BACK] R{r:02d} x {x}: {m}" for r, x, m in D.back(rows)[:8]]
+    if a.dir:
+        said += bends_said(a.dir, rows)
+    if a.toned:
+        said += W.scraps_said(rows)
     if a.toned and (blank := W.tone_holes(rows)):  # a question: one finished work in seven has such a place on purpose
         said.append(f"[TONE HOLE] {', '.join(f'R{r:02d} x {x}-{y}' for r, x, y, _ in blank[:6])}: blank, with the same tone above and below. Light the source has there, or a row that was forgotten?")
-    loud = [t for seen, t in specks(rows) if seen == "seen"]
-    miss, bent = sorted(Z.loose(rows), key=Z.passing), D.stairs(rows)
-    if how := H.share("JOINT", len(miss), len(rows)):
-        print(f"strokes that miss the one above by three dots and more: {how}")
+    if alone := O.strangers([{"name": "", "row": r, "text": t, "more": []} for r, t in enumerate(rows)]):
+        said.append(f"[UNSEEN] stands in hardly any finished work: {', '.join(q.replace('  ', ' ') for q in alone[:12])}{f' and {len(alone) - 12} more' if len(alone) > 12 else ''}. A known mark does the same (`T find`, glyphs.md 1)")
+    dots = specks(rows, bare_face(a.dir))
+    said += on_skin(dots)
+    loud = [t for seen, t in dots if seen == "seen"]
+    every, bent = Z.loose(rows), D.stairs(rows)
+    miss = broken_lines(every, rows)
+    if how := H.share("JOINT", len(every), len(rows)):
+        print(f"strokes that miss the one above by three dots and more: {how}" + passed_by(every, miss))
     if bent:
         print(f"slanting lines of four rows and more that change their step: {len(bent)} of {D.slanting(rows)} (the master whose dots are the evenest: 4 of 100); `T seat --text` lays them all at once")
     print("\n".join(H.ordered(said + miss[:10])) or "nothing in the text by itself")
-    print(f"width dots in white that can be seen: {'; '.join(loud[:16]) or 'none'}" + (f"; and {len(loud) - 16} more" if len(loud) > 16 else ""))
+    print("\n".join([f"width dots afloat, they touch no stroke: {'; '.join(loud[:16]) or 'none'}" + (f"; and {len(loud) - 16} more" if len(loud) > 16 else ""), *with_dots(rows), N.count(rows)]))
     if W.unclosed(rows) is None:
         print("\n".join(H.unasked([f"whether the ends are closed: fewer than {W.ENOUGH} drawn rows"])))
     print("What only the source can tell (eyes, jaw, hair, bust, hands, tone) this does not see: `T make`, `T tone`")
 
 
+def cmd_board(a):
+    """a finished text (or several) as the board will read it: length, tags, characters that slide, its picture; one page to copy them from"""
+    import scene
+    for f in a.text:
+        print("\n".join(scene.report(f)))
+    if a.page:
+        out = Path(a.page)
+        if out.exists() and not a.over:
+            sys.exit(f"{out} is there already: another --page, or --over")
+        got = scene.page(a.text, out, a.title or Path(a.text[0]).stem)
+        print(f"page: {out} ({len(got)} text{'s' * (len(got) > 1)}, a button for each; the button copies the text to the letter). A real paste on the board is still untried: say so at the hand-over")
+
+
+def face_fixed(folder, f, rows, table):
+    """a table with `#FIX` on every piece of the face its plan names: `T seat` knows an eye by its kanji, but jaw, nose and mouth are strokes like any other and went a dot or two aside with their neighbours"""
+    d, meta, _ = load(folder)
+    mine = {}
+    for q in held(meta, known_face(d), d, {"put": [], "hold": [{"file": str(Path(f).resolve()), "rows": range(len(rows)), "x": None}]}, rows):
+        mine.setdefault(q["row"], []).append((q["x"], q["x"] + E.width(q["text"]), q["text"]))
+    out, n = [], 0
+    for line in table.split("\n"):
+        words = line.split(" ")
+        for i, w in enumerate(words[1:], 1):
+            if m := re.fullmatch(r"(-?\d+)@([^#]+)", w):
+                x, t = int(m[1]), m[2].replace("␣", " ").replace("▭", "　")
+                if any(x < b - 1 and a < x + E.width(t) - 1 and set(t) & set(u) for a, b, u in mine.get(int(words[0]), ())):
+                    words[i] += "#FIX"
+                    n += 1
+        out.append(" ".join(words))
+    return "\n".join(out), n
+
+
+def bare_face(folder):
+    """where the bare face of this frame lies, `mask[row, x]`; None without a folder, two measured eyes and a chin"""
+    if not folder:
+        return None
+    d, meta, src = load(folder)
+    return F.within(meta, known_face(d), src)
+
+
+def boxed_in(folder, table, box):
+    """a table with `#FIX` on everything between brow and chin, hair over the forehead too, or on all that stands in a box written as behind `hold`: `12-18 x 330-480`"""
+    if box:
+        if not (m := re.fullmatch(r"\s*(\d+)(?:-(\d+))?\s*x\s*(\d+)-(\d+)\s*", box)):
+            sys.exit(f"--face {box}: rows and dots of the box, as behind `hold`: \"12-18 x 330-480\"; nothing = from the brow to the chin")
+        r0, r1, x0, x1 = int(m[1]), int(m[2] or m[1]), int(m[3]), int(m[4])
+        inside = lambda r, x: r0 <= r <= r1 and x0 <= x < x1
+    else:
+        _, meta, _ = load(folder)
+        mask = F.within(meta, known_face(folder))
+        if mask is None:
+            sys.exit("--face: this frame knows no two eyes or no chin yet (`T face`): give the box, \"12-18 x 330-480\"")
+        inside = lambda r, x: r < len(mask) and mask[r][max(0, int(x) - 9):max(0, int(x) + 10)].any()  # the line of the cheek itself stands on the border
+    out, n = [], 0
+    for line in table.split("\n"):
+        words = line.split(" ")
+        for i, w in enumerate(words[1:], 1):
+            if (m := re.fullmatch(r"(-?\d+)@([^#]+)", w)) and inside(int(words[0]), int(m[1]) + E.width(m[2].replace("␣", " ").replace("▭", "　")) / 2):
+                words[i] += "#FIX"
+                n += 1
+        out.append(" ".join(words))
+    return "\n".join(out), n
+
+
 def cmd_table(a):
+    if a.face == "" and not a.dir:
+        sys.exit("--face takes the eyes and the chin from --dir, or a box: --face \"12-18 x 330-480\"")
     f = Path(a.text)
     out = Path(a.out or f.with_suffix(".tab"))
     if out.exists() and not a.over:
         sys.exit(f"{out} is there already, with what you changed in it: another --out, or --over")
-    out.write_text(Z.table(f.read_text(encoding="utf-8-sig").rstrip("\n").split("\n")), encoding="utf-8")
+    rows = f.read_text(encoding="utf-8-sig").rstrip("\n").split("\n")
+    text, n = face_fixed(a.dir, f, rows, Z.table(rows)) if a.dir else (Z.table(rows), None)
+    if a.face is not None:
+        text, more = boxed_in(a.dir, text, a.face)
+        print(f"{more} pieces more in {f'the box {a.face}' if a.face else 'the face, from the brow to the chin,'} are `#FIX`")
+    out.write_text(text, encoding="utf-8")
+    if n is None:
+        print("only the kanji of the eyes are `#FIX`: with `--dir D` jaw, nose, mouth and the small marks of the eyes are too")
+    else:
+        print(f"the face stays to the dot: {n} pieces of it are `#FIX`" if n else "no plan in this folder names a piece of the face that stands in this text: only the kanji of the eyes are `#FIX`")
     print(f"table: {out}\na row: `07 _ 153@＼_ h 204@|#edge`: the tone of the gap (_ white, h hair, d dense, b black, f fine), then x@glyphs#line. `#FIX` stays to the dot; `120@` is a border between tones; ` // ` begins a remark")
 
 
@@ -2831,19 +3489,31 @@ def cmd_seat(a):
     """every stroke of a table (or of a finished text) on the master's step under the stroke above it, all rows at once"""
     f = Path(a.table or a.text)
     text = f.read_text(encoding="utf-8-sig")
+    was = text.rstrip("\n").split("\n") if a.text else None
     if a.text:
-        text = Z.table(text.rstrip("\n").split("\n"))
+        text = Z.table(was)
+        if a.dir:
+            text = face_fixed(a.dir, f, was, text)[0]
     out = Path(a.out)
     if out.exists() and not a.over:
         sys.exit(f"{out} is there already: another --out keeps the round before")
+    only = None
+    if a.rows:
+        try:
+            only = {r for q in a.rows.split(",") for r in range(int(q.split("-")[0]), int(q.split("-")[-1]) + 1)}
+        except ValueError:
+            sys.exit(f"--rows {a.rows}: the rows that may move, `18-21` or `4,18-21`")
     try:
         before = Z.Seat(Z.read(text)).text()
-        rows, notes = Z.seat(text, hold=a.hold)
+        rows, notes = Z.seat(text, hold=a.hold, tries=a.tries, only=only, face=bare_face(a.dir))
+        if only is not None and was:
+            rows = [new if r in only else old for r, (new, old) in enumerate(zip(rows + [""] * len(was), was))]
     except ValueError as e:
         sys.exit(str(e))
     out.write_text("\n".join(rows) + "\n", encoding="utf-8")
     E.draw(rows, 1).save(out.with_suffix(".alone.png"))
-    print(f"strokes on the master's step to the dot: {Z.on_step(before)} -> {Z.on_step(rows)} of 100 (the master's 76-94)")
+    print(f"strokes on the master's step to the dot: {Z.on_step(before)} -> {Z.on_step(rows)} of 100 (the master's 67-92)")
+    print("\n".join(with_dots(rows)) or "too few white gaps to count their width dots")
     print("\n".join(H.ordered(sorted(notes, key=lambda s: Z.passing(s) if s.startswith("[JOINT]") else (False, 0)) + W.text(rows))) or "no joint is off by three dots and more")
     print(f"text: {out}\nopen: {out.with_suffix('.alone.png')} (real size)")
     if a.dir:
@@ -2854,6 +3524,8 @@ def cmd_seat(a):
 
 def cmd_corner(a):
     """Groups of the master's that do the work of all strokes that meet in a place"""
+    if Path(a.out).suffix.lower() not in (".png", ".jpg", ".webp"):
+        sys.exit(f"--out is a picture, the candidates over the source: {Path(a.out).stem}.png")
     d, meta, src = load(a.dir)
     strokes = [[tuple(q) for q in points(t, 0, t)[0]] for t in a.strokes.split(";") if t.strip()]
     every = [q for s in strokes for q in s]
@@ -2951,20 +3623,127 @@ def cmd_joints(a):
     print("open:", a.out, "(green = your lines, blue = the master's groups on them, in the order above). Take one only when it draws both edges as they are in the source: `put j3 12 214 ~1 √￣＼`, and end the lines before it")
 
 
+def settled(q, least=3.0):
+    """a shallow line that dips over the border of its row by less than three dots stays in the row: cut there, one arch falls into three"""
+    q, rows = q.copy(), np.floor(q[:, 1] / E.ROW).astype(int)
+    for r in set(rows.tolist()):
+        out = rows != r
+        if (rows == r).sum() > .5 * len(q) and np.abs(q[out, 1] - np.clip(q[out, 1], r * E.ROW, (r + 1) * E.ROW)).max(initial=0) < least:
+            q[:, 1] = np.clip(q[:, 1], r * E.ROW + .01, (r + 1) * E.ROW - .01)
+    return q
+
+
 def cmd_flat(a):
-    got = points(a.points, 0, a.points)[0]
+    """what lies on a nearly level stretch: first the groups that finished works have as a whole, then what the engine puts together"""
+    if a.like:
+        t = unmangled([a.like])[0]
+        print(f"`{t}` {L.stands(t)}")
+        print(f"`{t}` ({E.width(t)} dots); at its height and slope finished works have: {L.said(L.instead(t)) or 'nothing in one piece. Two groups end to end, or a `line`'}")
+        return
+    got = points(a.points, 0, a.points)[0] if a.points else []
     if len(got) < 2:
-        sys.exit("a flat line runs from one point to another: `flat \"100,4.2 180,4.8\"`")
+        sys.exit("a flat line runs from one point to another: `flat \"100,4.2 180,4.8\"`; or `flat --like` and a group: what do finished works write there?")
     q = E.smooth(got)
     wide, high = abs(q[-1, 0] - q[0, 0]), abs(q[-1, 1] - q[0, 1]) / E.ROW
     if high > .9 and wide / high < 19:
         sys.exit(f"it moves {wide / high:.0f} dots a row: that is no flat line. Write it as a `line`; marks with this step: {W.for_slope(round((q[-1, 0] - q[0, 0]) / (q[-1, 1] - q[0, 1]) * E.ROW))}")
-    above = ""
-    for r, part in E.portions(q):
+    above, puts = "", []
+    E.on_white(getattr(a, "bare", False))
+    for r, part in E.portions(settled(q)):
+        x0, x1 = int(part[:, 0].min()), int(part[:, 0].max())
+        level = L.smooth(inner := sorted((x, y - r * E.ROW) for x, y in part)) if x1 - x0 > 11 else None
+        whole = L.long_ones(level, x1 - x0 + 1) + L.fitting(level, x1 - x0 + 1, 5) if x1 - x0 > 11 else []
+        print(f"R{r:02d} x {x0}-{x1} ({x1 - x0 + 1} dots)")
+        for _, t, ink, diary, master in whole:
+            x = max(0, round((x0 + x1 - ink - L.shape(t)[2]) / 2))
+            print(f"    `{t}`{L.counted(t)} x={x} ({E.width(t)} dots; {diary} works of the diary, {master} of the master{'; two lines thick on white' if E.WHITE.on and re.search('[=ﾆ]', t) else ''})")
+            puts.append(f"= {len(puts) + 1}\nput flat{len(puts) + 1} {r} {x} ~0 {t}")
+        one = E.level(np.array([y - r * E.ROW for _, y in part]))
+        if one is not None and x1 - x0 + 1 >= E.LONG_LEVEL and not any(len(set(t)) == 1 for _, t, *_ in whole):
+            print(f"    level: one mark over and over, `{ {h: c for c, h in E.LEVEL.items()}[one] }`; finished works lay such a line at the top, the middle or the floor of the row")
+        elif not whole and x1 - x0 > 30:
+            cut = L.two(inner)
+            print("    no group of finished works lies on the whole of it: " + (f"two end to end, `{cut[0][0]}` x={cut[0][1]} and `{cut[1][0]}` x={cut[1][1]}" if cut else "two groups end to end, cut where it bends") + "; or it is a `line` of several rows")
         found = E.flat_pieces(part)
         found.sort(key=lambda v: "＼_" in v[0] and "＼_" in above)  # one over the other is a stair (face.md 6)
         above = found[0][0] if found else ""
-        print(f"R{r:02d}", " | ".join(f"{t} x={x} ({c:.1f})" for t, x, c in found[:6]))
+        print(f"    put together by the engine{'' if E.WHITE.on else ', `ｈ iト ｡` only beside a tone (without tone: `--bare`)'}: " + " | ".join(f"{t} x={x} ({c:.1f})" for t, x, c in found[:5]))
+    E.on_white(False)
+    if a.out and puts:
+        Path(a.out).write_text("\n".join(puts) + "\n", encoding="utf-8")
+        print(f"on the source: `T try --dir D --aa D/aa.txt --puts {a.out} --out D/flat.png`")
+
+
+def cmd_curve(a):
+    """a round line before any mark: its angle row by row, how much it turns, then the marks whose own stroke turns with it"""
+    d, meta, src = load(a.dir)
+    got = points(a.points, 0, a.points, found(d))[0]
+    if len(got) < 3:
+        sys.exit("a curve wants three points and more, read off the line drawing at ten times where it bends: `curve --dir D \"108,33.8 119,35 136,36 154,36.8\"`")
+    q, rest = bend.falling(bend.path([(x, y / E.ROW) for x, y in got]))
+    line, low = bend.rows(q), bend.flats(q)
+    if not line:
+        sys.exit("this line stays inside one row: `T flat` has the pieces for it")
+    said, back = bend.shape(line)
+    print("angles from level: under 90 it falls to the right (`＼` 45), 90 stands, over 90 to the left (`／` 135)")
+    print(f"1  the line: {said}" + (f". In {', '.join(f'R{r:02d}' for r in back)} it begins to turn THE OTHER WAY: is that one line? A waist that runs into a hip does it. Otherwise two part there (the outer side of a breast runs on into its underside, the side of the waist begins under it): then read each by itself, both from that place" if back else ""))
+    for p in rest:
+        print(f"   x {p[0, 0]:.0f}, R{p[0, 1] / E.ROW:.1f} to x {p[-1, 0]:.0f}, R{p[-1, 1] / E.ROW:.1f} is not in it: there the line goes up again. By itself: `{'T flat' if np.ptp(p[:, 1]) < E.ROW else 'T curve --dir ' + a.dir} \"{' '.join(f'{x:.0f},{y / E.ROW:.2f}' for x, y in p[np.linspace(0, len(p) - 1, 5).astype(int)])}\"`")
+    if low:
+        for k, j in low:
+            pts = " ".join(f"{q[i, 0]:.0f},{q[i, 1] / E.ROW:.2f}" for i in np.linspace(k, j, 5).astype(int))
+            ends = [90 - abs(90 - v) if v <= 90 else -(180 - v) for v in bend.angles(q)[[k, j]]]
+            print(f"   x {q[k, 0]:.0f} to {q[j, 0]:.0f} lies nearer to level ({ends[0]:+.0f} to {ends[1]:+.0f} degrees, + = falls to the right) than any single mark: one flat piece for the whole of it, `T flat \"{pts}\" --bare`; the marks below are for the rest")
+    can, own = bend.marks(q, a.solid, a.bare), bend.draw(q, a.solid, a.bare)
+    print("2  row by row, and the marks whose own stroke comes in and goes out like that (x, dots beside the line):")
+    for w in line:
+        best = {}
+        for v, x, m, g in can.get(w["row"], []):
+            best.setdefault(m, f"`{m}` x {x} ({g['far']:.0f}{', dotted' if m in bend.DOTS else ''}{', its other leg wants a line too' if m in bend.TWO else ''})")
+        print(f"   R{w['row']:02d}  x {w['from']:.0f} -> {w['to']:.0f}  {w['enter']:.0f}° -> {w['leave']:.0f}°, turns {w['leave'] - w['enter']:+.0f}   " + ("  ".join(list(best.values())[:5]) or "no single mark lies here"))
+    print("3  one way through them, each mark on the line and the drawn line turning with it (compare with yours, change one mark at a time):")
+    print("  " + "\n  ".join(f"put {a.name}{r} {r} {x} ~0 {m}" for r, x, m, _ in own))
+    ink = None
+    if a.aa:
+        ink = Path(a.aa).read_text(encoding="utf-8-sig").rstrip("\n").split("\n")
+        had, bad = bend.drawn(q, ink), bend.stiff(q, bend.drawn(q, ink))
+        print("4  what stands there now: " + "; ".join(f"R{r:02d} `{m}` " + " -> ".join(dict.fromkeys(f"{v:.0f}°" for v in g["own"])) + f", {g['far']:.0f} beside it" for r, _, m, g in had))
+        for r0, r1, m, v in bad:
+            print(f"[BEND] R{r0:02d}-{r1:02d} `{m}` keeps one angle while the line turns by {v:.0f} degrees: the roundness is gone there")
+    if a.out:
+        show_curve(d, meta, src, q, line, own, ink, a.name, a.out)
+        print(f"open: {a.out} (the line on the source with its angles | the line alone: is that the roundness of the form? | the marks on it | the marks alone at real size" + (" | what stands there now)" if ink else ")"))
+
+
+def show_curve(d, meta, src, q, line, own, ink, name, out):
+    r0, r1 = max(0, line[0]["row"] - 1), min(meta["rows"] - 1, line[-1]["row"] + 1)
+    x0, x1 = max(0, int(q[:, 0].min()) - 34), min(meta["cols"], int(q[:, 0].max()) + 34)
+    z = max(3, min(9, int(1700 / (3.4 * (x1 - x0)))))
+    base = crop(d, meta, src, r0, r1, x0, x1, z)
+    alone, face = Image.new("RGB", base.size, "white"), ImageFont.load_default(15)
+    at = [((x - x0) * z, (y - r0 * E.ROW) * z) for x, y in q]
+    page = Image.blend(base, alone, .45)
+    for im in (page, alone):
+        pen = ImageDraw.Draw(im)
+        pen.line(at, fill=(215, 0, 0), width=max(2, z // 2))
+        for w in line:
+            k = int(np.argmin(np.abs(q[:, 1] - (w["row"] + .5) * E.ROW)))
+            pen.text((at[k][0] + 12, at[k][1] - 9), f"R{w['row']} {w['enter']:.0f}-{w['leave']:.0f}", fill=(0, 60, 190), font=face)
+    rows = [""] * meta["rows"]
+    for r, x, m, _ in own:
+        rows[r] = next(b for n in range(4) if (b := E.blanks(x + n)) is not None) + m
+    tiles = [page, alone, red_on(base, rows, r0, r1, x0, x1, z), E.draw(rows, 1, x1 + 1).crop((x0, r0 * E.ROW, x1, (r1 + 1) * E.ROW)).convert("RGB")]
+    if ink:
+        tiles.append(red_on(base, (ink + [""] * meta["rows"])[:meta["rows"]], r0, r1, x0, x1, z))
+    sheet = Image.new("RGB", (sum(t.width for t in tiles) + 10 * (len(tiles) - 1), max(t.height for t in tiles)), "white")
+    x = 0
+    for t in tiles:
+        sheet.paste(t, (x, 0))
+        x += t.width + 10
+    sheet.save(out)
+
+
+HIDDEN = "\ue000"
 
 
 def main():
@@ -2997,7 +3776,8 @@ def main():
     c.set_defaults(f=cmd_lash)
     c = sub.add_parser("drawing")
     c.add_argument("--image", required=True, help="the picture")
-    c.add_argument("--lineart", required=True, help="the line drawing an image tool made of it")
+    c.add_argument("--lineart", help="the line drawing an image tool made of it")
+    c.add_argument("--own", action="store_true", help="instead of --lineart, when no image tool answers: the outlines the picture itself has")
     c.add_argument("--save", required=True, help="the drawing, fitted: this one goes to `frame --lineart`")
     c.add_argument("--out", required=True, help="the drawing in blue on the pale picture")
     c.set_defaults(f=cmd_drawing)
@@ -3014,6 +3794,7 @@ def main():
     c.add_argument("--cols", type=int)
     c.add_argument("--rows", type=int)
     c.add_argument("--dir", required=True)
+    c.add_argument("--scene", action="store_true", help="the picture is a place (scene.md): only canvas and ruler, no line drawing, no eyes, no found lines")
     c.set_defaults(f=cmd_frame)
     c = sub.add_parser("look")
     c.add_argument("--dir", required=True)
@@ -3045,9 +3826,9 @@ def main():
     c.add_argument("--bare", action="store_true", help="lines only: the tones and areas of the plan stay blank")
     c.add_argument("--numbers", action="store_true", help="also print how the text compares with the counts of the master's works; never draw towards these")
     c.set_defaults(f=cmd_make)
-    c = sub.add_parser("tone", help="the tones of the plan into a line-art the user has approved")
+    c = sub.add_parser("tone", help="the tones of the plan into the finished line-art")
     c.add_argument("--dir", required=True)
-    c.add_argument("--text", "--aa", dest="text", required=True, help="the approved text")
+    c.add_argument("--text", "--aa", dest="text", required=True, help="the finished line-art, D/white.txt")
     c.add_argument("--plan")
     c.add_argument("--out", required=True)
     c.set_defaults(f=cmd_tone)
@@ -3057,6 +3838,7 @@ def main():
     c = sub.add_parser("mouth", help="after the jaw: where the mouth belongs in the drawn face, and the pairs that lie on its corners, laid into it")
     c.add_argument("--dir", required=True)
     c.add_argument("--plan", help="another plan than D/plan.txt")
+    c.add_argument("--marks", action="append", help="the marks you chose for an open mouth, to be joined and laid on its edge: \"15 ┐ ⏎ ／ ﾉ ⏎ ー\" (first row, marks from left to right, ⏎ = next row); several times to compare")
     c.add_argument("--most", type=int, default=6, help="how many pairs")
     c.add_argument("--out")
     c.set_defaults(f=cmd_mouth)
@@ -3071,6 +3853,7 @@ def main():
     c.set_defaults(f=cmd_forms)
     c = sub.add_parser("map")
     c.add_argument("--dir", required=True)
+    c.add_argument("--bare", action="store_true", help="the marks of the round without tone")
     c.add_argument("--plan")
     c.add_argument("--rows")
     c.add_argument("--x")
@@ -3086,7 +3869,7 @@ def main():
     c = sub.add_parser("face", help="eyes, nose, mouth, chin and jaw: proportions of the source, their places here, the marks that lie there")
     c.add_argument("--dir", required=True)
     for n in ("nose", "mouth", "chin"):
-        c.add_argument(f"--{n}", help="x,row in the source, off the ruler of `look`" + ("; the mouth by its two corners: \"x,row x,row\"" if n == "mouth" else ""))
+        c.add_argument(f"--{n}", help="x,row in the source, off the ruler of `look`" + ("; the mouth by its two corners, an open one by 8-14 points once round its opening: \"x,row x,row ...\"" if n == "mouth" else ""))
     c.add_argument("--jaw", help="both sides from beside the eye down: \"x,row x,row .. | x,row x,row ..\"; `-` for a side that is not seen, h behind a row for a hidden point: 222,15.4h")
     c.add_argument("--under", help="the line under the chin, left to right, when the cheeks do not meet in a point: a head seen from below, a nearly level chin")
     c.add_argument("--plan", help="compare the nose, mouth, jaw of this plan")
@@ -3108,8 +3891,8 @@ def main():
     c.add_argument("chars", nargs="*", help="nothing = all the master's characters for edges, by what they do")
     c.add_argument("--out", help="also a sheet")
     c.set_defaults(f=cmd_ink)
-    c = sub.add_parser("widths")
-    c.add_argument("tone", nargs="?", choices=list(TONES))
+    c = sub.add_parser("widths", help="can a gap of so many dots be written without a width dot? `widths 19 85`; with a tone, `widths hair 17`: does it come out without a leftover; without a number the whole list")
+    c.add_argument("what", nargs="*", help="widths in dots, and a tone: " + " ".join(TONES))
     c.set_defaults(f=cmd_widths)
     c = sub.add_parser("colour")
     c.add_argument("--dir", required=True)
@@ -3121,6 +3904,7 @@ def main():
     c.add_argument("words", nargs="+", help="the thing first, then pose, direction, material: hand holding cup")
     c.add_argument("--size", help="dots,rows of the thing in your picture")
     c.add_argument("--n", type=int, default=6)
+    c.add_argument("--dir", help="not needed here, taken so that all commands read alike")
     c.add_argument("--text", type=int, default=2, help="print the text of the first so many pieces")
     c.set_defaults(f=cmd_find)
     c.add_argument("--out", help="nothing = find.png in the folder for temporary files")
@@ -3133,11 +3917,20 @@ def main():
     c = sub.add_parser("check", help="faults that can be seen in a finished text alone: characters that slide, stairs, fences, thrown curves, uneven lines, loud width dots")
     c.add_argument("--text", "--aa", dest="text", required=True)
     c.add_argument("--toned", action="store_true", help="it has its tones: what vanishes among them is not said")
+    c.add_argument("--dir", help="folder of the framed picture: its found lines beside the text, `[BEND]`")
     c.set_defaults(f=cmd_check)
 
+    c = sub.add_parser("board", help="before a text is pasted somewhere: is it short enough for one post, are its colour tags closed, what does it look like there; --page = one HTML page with its picture and a button that copies it")
+    c.add_argument("--text", nargs="+", required=True)
+    c.add_argument("--page", help="the HTML file")
+    c.add_argument("--title")
+    c.add_argument("--over", action="store_true")
+    c.set_defaults(f=cmd_board)
     c = sub.add_parser("table", help="a finished text as a table of places, one line a row, to mend edges by hand and seat it again")
     c.add_argument("--text", "--aa", dest="text", required=True)
     c.add_argument("--out")
+    c.add_argument("--dir", help="folder of the framed picture: the pieces of the face its plan names get `#FIX`")
+    c.add_argument("--face", nargs="?", const="", metavar="BOX", help="with --dir: everything between brow and chin gets `#FIX`, the hair over the forehead too; or all in a box, \"12-18 x 330-480\"")
     c.add_argument("--over", action="store_true")
     c.set_defaults(f=cmd_table)
 
@@ -3147,12 +3940,14 @@ def main():
     g.add_argument("--text", "--aa", dest="text")
     c.add_argument("--out", required=True)
     c.add_argument("--dir", help="folder of the framed picture: source | before | after")
-    c.add_argument("--hold", type=int, help="places chosen by hand: no mark leaves its place in the table by more than so many dots (3 or 4)")
+    c.add_argument("--hold", type=int, help="places chosen by hand: no mark leaves its place in the table by more than so many dots (3 or 4; 0 = write the table as a text, just as it stands)")
+    c.add_argument("--rows", help="only these rows may move, `18-21` or `4,18-21`: after a repair, everything else stays to the dot")
     c.add_argument("--over", action="store_true")
+    c.add_argument("--tries", type=int, default=6, help="how often the places are shaken loose and laid again, the best stays (2 seconds each; 0 = the first that holds)")
     c.set_defaults(f=cmd_seat)
 
     c = sub.add_parser("show")
-    c.add_argument("work", nargs="?", help="a work, such as O13; nothing = the list of works and what is in them")
+    c.add_argument("work", nargs="?", help="a work, such as O13, or the number of one of the diary, 467 (`#467` in the text); nothing = the list of works and what is in them")
     c.add_argument("--alone", action="store_true", help="the text only, at real size")
     c.add_argument("--out", help="nothing = show.png in the folder for temporary files")
     c.set_defaults(f=cmd_show)
@@ -3172,10 +3967,27 @@ def main():
     c.add_argument("--keep", type=int, default=5)
     c.add_argument("--out", required=True)
     c.set_defaults(f=cmd_joints)
-    c = sub.add_parser("flat")
-    c.add_argument("points")
+    c = sub.add_parser("curve", help="a round line (breast, hip, calf, shoulder, sleeve): its angle row by row and how much it turns, then the marks that turn with it")
+    c.add_argument("points", help="x,row x,row ... from top to bottom, read at ten times; also @12:3-9 (a found line)")
+    c.add_argument("--dir", required=True)
+    c.add_argument("--name", default="curve", help="the thing: bust, hip, calfL ...")
+    c.add_argument("--aa", help="a text: what stands on this line now, and where it goes straight on although the line turns")
+    c.add_argument("--solid", action="store_true", help="no dotted marks")
+    c.add_argument("--bare", action="store_true", help="for the round without tone: no dotted marks, and none that needs a dark gap beside it (`√ 叭 /∧`)")
+    c.add_argument("--out")
+    c.set_defaults(f=cmd_curve)
+    c = sub.add_parser("flat", help="what lies on a nearly level stretch of a line: groups that finished works have, so that it is never spelled mark by mark")
+    c.add_argument("points", nargs="?", help="x,row x,row ...")
+    c.add_argument("--like", help="a group instead of points: what finished works have at its height and slope")
+    c.add_argument("--bare", action="store_true", help="for the round without tone: nothing that needs a tone beside it")
+    c.add_argument("--dir", help="not needed, the points say it all; taken so that the call looks like the others")
+    c.add_argument("--out", help="also a file of candidates for `try --puts`")
     c.set_defaults(f=cmd_flat)
-    a, rest = p.parse_known_args()
+    a, rest = p.parse_known_args([re.sub(r"^-(?=[^\x00-\x7f]|[=_.,'\"`~^|/ ])", HIDDEN, v) for v in sys.argv[1:]])  # a piece that begins with `-` is no option
+    shown = lambda v: v.replace(HIDDEN, "-") if isinstance(v, str) else [shown(q) for q in v] if isinstance(v, list) else v
+    rest = shown(rest)
+    for k, v in list(vars(a).items()):
+        setattr(a, k, shown(v))
     own = {cmd_size: "text", cmd_lash: "text", cmd_ink: "chars"}.get(a.f)
     if rest and not own:  # a piece such as `-_` looks like an option
         p.error("unrecognized arguments: " + " ".join(rest))
