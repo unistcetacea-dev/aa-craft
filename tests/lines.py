@@ -6,7 +6,7 @@ HERE = Path(__file__).resolve().parent
 SKILL = HERE.parent / "skills" / "aa-maker"
 sys.path.insert(0, str(SKILL / "scripts"))
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 import aa_tool as T, bend, corner as C, engine as E, flat as F, seat as Z, small as N
 
 ok = bad = 0
@@ -84,6 +84,15 @@ def make(text, *more):
 
 rows, said = make("put a 5 100 ~! ＼\nput b 5 115 ~1 /\nput c 5 122 ~! |\n")
 check("three pieces that overlap by a dot or three all stand", all(g in rows[5] for g in "＼/|") and "[LEFT OUT]" not in said and "[NUDGED]" in said, (rows[5:6], said[-900:]))
+rows, said = make("run edge i, | 100,3 124,11\n", "--fresh")
+check("`run` lays `i,` under itself with one step", len(got := [E.width(s[:s.index("i,")]) for s in rows if "i," in s]) >= 7 and len({b - a for a, b in zip(got, got[1:])}) == 1, (got, said[-400:]))
+art = Image.new("RGB", (460, 24 * E.ROW), "white")
+ImageDraw.Draw(art).line([(100, 2 * E.ROW), (200, 12 * E.ROW)], fill="black", width=2)
+art.save(tmp / "art.png")
+call("frame", "--image", tmp / "art.png", "--scale", "1", "--x", "0", "--y", "0", "--cols", "460", "--rows", "24", "--dir", tmp / "X")
+said = call("cross", "--dir", tmp / "X", "--rows", "4,6", "--x", "60,300")
+got = [int(w) for s in said.split("\n") if "middle" in s for w in s.split()[2:] if w.isdigit()]
+check("`cross` says where a line of the source crosses each row", len(got) == 3 and all(abs(x - (125 + 10 * k)) <= 2 for k, x in enumerate(got)), said)
 rows, said = make("put a 5 100 ~2 ￣￣￣\nput b 5 110 ~2 ￣￣\n")
 check("pieces that lie on each other by ten dots and more: one is left out and named", "[LEFT OUT]" in said, said[-700:])
 rows, said = make("line arm | 180,3.2 184,3.5 202,4.5 224,5.5 234,5.9\n")

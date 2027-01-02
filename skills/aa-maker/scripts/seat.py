@@ -505,9 +505,10 @@ def passing(note):
 
 
 def on_step(rows):
-    """how many of a hundred strokes stand to the dot on one of the master's steps under the stroke above; the master's 67-92, one light sketch 58"""
-    q = C.joins(rows)
-    return round(100 * sum(not v[4] for v in q) / len(q)) if q else 100
+    """how many of a hundred strokes stand to the dot on one of the master's steps under the stroke above; the master's 67-92, one light sketch 58. A chain of `l` that slides on and on is not on step, only its first shift is"""
+    q = C.joins(rows, both=True)
+    bad = C.slid(q)
+    return round(100 * sum(not v[4] and v[:2] not in bad for v in q) / len(q)) if q else 100
 
 
 def seat(text, rounds=6, hold=None, tries=0, only=None, face=None):

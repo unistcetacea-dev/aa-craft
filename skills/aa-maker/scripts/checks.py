@@ -160,6 +160,14 @@ def joins(rows, strange=False, both=False):
     return out
 
 
+def slid(joined):
+    """{(row, x of the upper stroke)} of joins in which an `l` is pushed aside under an `l` that was pushed aside the same way already. Each of these steps has been counted in finished works, so `joins` finds nothing wrong;
+    it is the chain that they do not have: the line is thin, each piece of it stands a little beside the last (Tera). joined = what `joins(rows, both=True)` gives"""
+    step = {(r, x): y - x for r, x, a, b, _, y in joined if a == b == "l" and 0 < abs(y - x) < 5}
+    above = {(r + 1, x + d): d for (r, x), d in step.items()}
+    return {k for k, d in step.items() if above.get(k, 0) * d > 0}
+
+
 def roofless(rows, last=None, least=28):
     """where a tone stops on white and no mark closes it: (row, x, dots). Hair over a forehead nearly always has a lower edge: in the head rows of 38 works
     three such places are wider than 26 dots. last = the last row that is looked at"""

@@ -177,8 +177,9 @@ Two different kanji are more usual than one, and no kanji for every eye: `斧` a
 - **The outer lid has two edges**, the one at the white and the one at the skin: right eye `)｝` `)〉` `)ﾐ`, left eye `ﾐ(`. One line alone is too thin. A long level stroke is one long character, not four short ones.
 - **Tilted**: the high outer corner dense and falling inwards, the low one thin.
 - **From row to row, seen from the row above**: at the left `ん`→`乂` -2, `{`→`乂` 0, `Υ`→`乂` +1; at the right `心`→`ツ` +3, `沁`→`り` +5, `心`→`ｿ` +7.
+- **After every move of an eye, the width of both and the distance of their centres again**, against the source: a gap of 14 instead of 21 dots was seen at once (Tera).
 - In use: `,,x劣芯ﾐx､` / `んう沙　)ﾐ` / `乂;;ソ` / `''"''`. A work of the master with iris 37 and a crease line above: `ん/うｋ` over `乂rソ.ノ` [L7]; iris 31: `抖尖ミ ⏎@-10 〃_)ハ ﾉ ⏎@+3 Vrソ` [L16].
-- **Not in eyes**: `冗 云 巧 气` (the artist took them out of the list; no eye of the diary has them). Halfwidth `Y`, `ｼ`, `∥` have another width on old boards: for `Y` take `Ｙ` or `Υ`. `make` says it (`[EYE SIGN]`, `[FONT]`), by the names that begin with `eye`.
+- **Not in eyes**: `●` `◉` `◎` and their like, too dark (Tera): a big black comic eye is a closed outline filled with `:i:i:`, the light in it blank; and `冗 云 巧 气` (the artist took them out of the list; no eye of the diary has them). Halfwidth `Y`, `ｼ`, `∥` have another width on old boards: for `Y` take `Ｙ` or `Υ`. `make` says it (`[EYE SIGN]`, `[FONT]`), by the names that begin with `eye`.
 
 ## 8. One row, and smaller
 **One character holds lid and iris; the eye of the reader finishes it.** Quite often its upper part (`艹 竹`, a level stroke) is the lid, its lower part the iris.

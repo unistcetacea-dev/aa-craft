@@ -11,7 +11,7 @@ Angle of the line in the source, 90 = upright. Dots = step from row to row.
 | falls to the right `＼` | dots | | falls to the left `／` | dots |
 |---|---|---|---|---|
 | 90 `|`, `l` for a seam | 0 | | 90 `|`, `l` for a seam | 0 |
-| 87-83 `l` | 1-2 | | 93-97 `l` | 1-2 |
+| 87-83 blocks of `|`, one turn | 1-2 | | 93-97 blocks of `|`, one turn | 1-2 |
 | 78 `ﾔ` | 3 | | 100 `√` | 3 |
 | 71 `‘,` | 6 | | 106 `,ﾞ` | 5 |
 | 69 `∧ ∨` | 7 | | 111 `/` | 8 |
@@ -30,9 +30,9 @@ Angle of the line in the source, 90 = upright. Dots = step from row to row.
   - **Three edges side by side beside a face** (side lock, its inner strand, jaw): the jaw stays with its marks, the inner strand becomes the cheek or goes, the lock keeps its outer edge and one row that closes it.
 - **How thick or dark the source line is never shows.** Outlines four dots thick, hair, folds: all the same thin stroke [L20].
 - **`|` only stands. Never build a slant of `|` pushed aside row by row** (Tera's correction): it fills its row, so every dot of the shift is seen as a step. One x for the whole stretch, also when the source leans by a few dots there; where the line really turns away, ONE slanting mark or two at that end (`/ | | | |`, `| | | | ＼`, `/ / | | |`: so eight of ten gentle lines in the diary).
-- **`l` gives way without being seen.** It has seven dots of white above and below, and the eye joins the pieces: so it stands where an upright must shift by a dot or two (one `l` in the row of the shift), where a long line leans by 1-3 dots in every row (`l l l l l`, one step), and for a line ON a thing (seam, fold, trim), where `|` is the edge OF a thing.
+- **`l` is the row of a shift, no line** (Tera's correction). It has seven dots of white above and below, so one `l`, two at the most, carry an upright aside by a dot or three between two blocks of `|` (`| | | l l | | |`); and it draws a line ON a thing (seam, fold, trim), where `|` is the edge OF a thing. **A chain `l l l l l` is no even line, however even its step**: each piece is thin and stands a little beside the last, the outline looks weak and crooked (`[SLIDES]`; 16 such lines in 362 works of the diary, none in 89 works of machines). An edge that leans by 1-4 dots a row is `|` in one block on one x and ONE turn, as above. **3 a row to the left beside a tone: `√` under `√`**, three rows and more, with 16 dots of tone at its right, on which its bar lies; on open white its bars stand there as a saw.
 - **No line goes there and back** (`＼ | ＼`), of whatever thing. How much simpler than the source it may be, the thing decides (Tera's correction):
-  - **An arm, a leg, bare skin keeps every swell** (`loose=3`, which a line named `arm..`, `leg..`, `thigh..`, `neck..` has by itself). Each row takes the mark of its slope, and each mark keeps its own step: `‘, ‘, | | | | | l l l`, `/ / / √ √ √ | |`, `l l l l ‘, ‘, ‘, ‘, | |`. A belly of 13 dots drawn as nine `|` is a stick, `| | | ＼ ＼ | | |` is a stair, and a mark pushed off its step to get nearer (8 8 5 8) is crumpled.
+  - **An arm, a leg, bare skin keeps every swell** (`loose=3`, which a line named `arm..`, `leg..`, `thigh..`, `neck..` has by itself). Each row takes the mark of its slope, and each mark keeps its own step: `‘, ‘, | | | l l | | |`, `/ / / √ √ √ | |`, `| | l l | ‘, ‘, ‘, ‘, | |`. A belly of 13 dots drawn as nine `|` is a stick, `| | | ＼ ＼ | | |` is a stair, and a mark pushed off its step to get nearer (8 8 5 8) is crumpled.
   - **A long edge that hangs taut is simplified** (`taut`): next point.
   - **A sleeve or a waist goes by what shows**: tight on the body like the limb (`loose=3`), wide like cloth (5; its long straight stretch `taut`).
   - Hair lies between the two: `loose` 4 on white, with tones 4 to 8 by its place (hair.md, In the plan).
@@ -56,10 +56,10 @@ The darkest tone beside the stroke decides. Shares among the single marks of all
 | 104-112 | `/` 47, `√` 13 | `,ﾞ` 43, `/` 36 | `/` 46 | `/` 57 |
 | flatter than 45 | `＼ ／` everywhere, whatever the tone | | | |
 
-- `|` at 75-82 and 93-104 is for you one straight stretch on an edge that leans a little (section 1); where every row has to move, `l` on white and `ﾔ` `√` beside a tone.
+- `|` at 75-82 and 93-104 is for you one straight stretch on an edge that leans a little (section 1); where every row has to move, `ﾔ` `√` beside a tone; on white the line turns once.
 - **Black takes no `‘,` `ﾟ｡`.** `‘,` drowns between `ﾆ` and `ニ`; there the slope is a wedge, `∧` when the black lies left of the line, `∨` when it lies right. (`｀､` stands there only between two solid marks, where an edge passes from `＼` to `∨`.)
 - **Tights, gloves, dark shoes (`:i:i`)**: gentle lines are `ﾔ ﾔ ﾔ ﾔ` and `,ﾞ ,ﾞ ,ﾞ`, up to twelve rows without a change. `|` only where the line really stands.
-- **On white** a gentle line is a run of `l`, each row moved by the same amount (2 2 2 2 2); to the left `l`, or `√` where bare.md 2 allows it. `ﾔ` and `,ﾞ` need a tone beside them.
+- **On white** a gentle line turns once (section 1). `ﾔ` and `,ﾞ` need a tone beside them, `√` a tone or a line at its right.
 
 ## 3. Ends, turns and meetings: one group, not one mark per line
 

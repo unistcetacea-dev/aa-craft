@@ -8,7 +8,7 @@ Eyes, mouth, jaw and its tip = `put`. Edges of the hair, also where a lock is th
 1. **The eyes come first and decide the size of the picture**: eyes.md, a chapter of its own. Everything here is measured from the finished eyes.
 2. **Order: eyes and brows, jaw, then nose and mouth**, each settled before the next is begun.
 3. **The skin is empty.** One nose mark, two mouth corners, the lower lash close under the eye, nothing else. No shading, no `乂` under the eye by habit. Blush only where red minus green is 65 or more (3).
-4. **Cheek = the edge of the lock that lies on it, one `line`; where no lock lies on it, the jaw itself (7).** The tip is one corner with paper in it when bare neck shows under it; when a collar, choker or hand comes right under the chin, the floor is closed in one row (`＞--＜⌒`, `≧=≦`), or the gap reads as a hole. So first say what lies under the chin. The collar goes into the very next row.
+4. **Cheek = the edge of the lock that lies on it, one `line`; where no lock lies on it, the jaw itself (7).** The tip is one corner with paper in it when bare neck shows under it; when a collar, choker or hand comes right under the chin, the floor is closed in one row (`＞--＜⌒`, `≧=≦`), or the gap reads as a hole. So first say what lies under the chin. The collar goes into the very next row. **A hand that holds the chin begins with a line of its own**: when the floor of the jaw runs on into it (`＼＿＿＿／￣ヽ`), the face closes like a narrow bowl (Tera).
 
 ## 2. Brow or roof
 One light curve per eye that follows the lid. Row above the lid; two rows above only if the opening in the hair begins there [O6 O7]. Of 34 eyes in one series 21 have a brow string, 7 a roof, 6 nothing.

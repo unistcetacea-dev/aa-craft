@@ -1,6 +1,6 @@
 # Things of one kind, by their size
 
-Frill, braid, fur, beads, flowers, bows, hats, ears, small props, fire. Read the section when the source has one; `T find` shows finished ones, closeup.md says how they are set. **First count on the source how many rows ONE wave, lobe, tuft or petal takes**; that decides the way, for all of them:
+Frill, braid, fur, beads, flowers, bows, hats, ears, small props, fire, rows of like things, machines. Read the section when the source has one; `T find` shows finished ones, closeup.md says how they are set. **First count on the source how many rows ONE wave, lobe, tuft or petal takes**; that decides the way, for all of them:
 - **Large (two rows and more)**: no pattern. Its outline like any other line, each lobe as long and as wide as it is there.
 - **Middle**: the same outline with the lobes made even, or one unit that changes a little from row to row.
 - **One row and less**: one small closed unit, the same in every row at one constant step, its foot at the head of the next.
@@ -57,7 +57,11 @@ hair.md 9 has the braids of the master (lobes, dark braid, its end). Its two sid
 - **Thin tapering things** (pointed ears of cloth, thorn crowns, belts, ribbon tails): a band whose bars change height inside the row, `_ -=ﾆ￣` rises, `￣ﾆ=-　_` falls. Falling above, rising below = a closed pointed end: `{￣￣ﾆ=-　_` over `乂__　_ -=ﾆ￣`. Spikes sit on the band (`￢￢`, `/|`), not beside it.
 
 ## 6. Hat, ears, horns
-- **Hat**, after the hair: the brim is two long shallow curves of bands, climbing `_ -=ﾆ￣`, falling `￣ﾆ=- _`, the flat stretch one unbroken run of `￣` with no lone `_` off its end; the two tips closed with `( { ／ ＼`; the crown rises from the brim as one arc.
+- **Hat**, after the hair (sent back four times in two pictures, always for its outline). **Measure its outline row by row before any mark**, the slope of every stretch of brim and crown, and give each stretch one group (`T curve`, `T flat`): a brim that grows steeper, 11, 19, 29, 36, 53 degrees, is five marks in that order, not a tone that runs out in three steps.
+  - **Crown**: one line without a stair, rising from the brim as one arc.
+  - **Brim**: two long shallow curves, `_､-''~` climbing, `''~-､_` falling; both upper edges bend in the same way, the lower one climbs to the tip, and the tips are closed with `( { ／ ＼`.
+  - **One dark mass**: where the brim is as dark as the crown in the source, both get the same tone with a single stroke between them, and the tone runs up to the strand in front. A brim left blank reads as a loose ring under a cut-off block.
+  - Seen from below: the inside another tone than the outside (`:i:i:` under `三`), no kanji there.
 - **Ear**: a small one only `{:`; a larger one `〈⌒‘,` over `＼:_〉` or `|rう　〉`; no `ぃ` stuffed inside. **Long elf ear, animal ear, horn**: one closed outline, the tip first, no inner detail that breaks it.
 
 ## 7. Small props and jewellery
@@ -72,6 +76,26 @@ hairpin            hairpin              ear and choker         two edges of a sl
  ＼　 Lへ]          　 〈ﾆ/__｢ﾆ__        ｲ :][ |:ﾉ/             ] |-|
 ```
 
+**Things that stand in a row** (teeth, tubes, claws, ribs, petals):
+- **Teeth are cells on one floor line**, `＿|＿|＿|`, as many and as wide as in the source, and the lips are drawn as lines of their own. Saw teeth only where the source has them, then one even row. Never a mouth plastered with `V` (Tera).
+- **What decides is where the row turns**, not the single cell: there the wall leans step by step, `＿ ／ / |`, and every cell still has its own (Tera). On a slope the row is a stair whose cells share a wall, with roof and floor unbroken; no `U` for a tube.
+- Three or four uprights at equal distance with nothing else read as hatching: join them by a floor, a cap, another end.
+
+**Different things never get the same sign.** One `(◎)` for a lens, a joint and a bolt was sent back at once (Tera): each is read for itself. A small lens takes two rows, its lid `／￣＼`, below it `:i:i(○):iノ`; the white rim parts it from its frame.
+
+**A round thing is round**: in its widest row one `{` and `}` or `(` and `)`, above and below them a mark that leans (`‘,` `/`), the bottom `ヽ＿ノ`. `／￣￣＼` over `＼＿＿／` is a box with cut corners.
+
 ## 8. Fire
 
 Flames are no lines out of the line drawing: a ruler line in a flame reads as cloth (Tera: finished effects are the measure). **Short curved marks, each flame a leaf of its own**: sides `ノ ﾉ ( {` and `ヽ ) }`, a tongue that turns over `⌒)`, tips closed with `人` `,ィ` `ト､`; every tip at another height, leaning with the wind. Inside blank, or a few `: :` at the root. Loose sparks `'` `,` above the tips, few, none in a row. A burning ball is a ring with its flames outside; if the source has a mark inside it, one jagged crack: two short curved marks side by side are a face at once (not confirmed). Night round it gets paler towards the fire, with a rim of white air (not confirmed). Colour: scene.md 7.
+
+## 9. Machines: robots, guns, plates, blades
+
+From our own pictures, **not confirmed by Tera** except where it says so. Somebody who has the skill for machines (`aa-mecha`) takes that one.
+
+- **Detail that the source has must be there, in the face above all** (Tera): choose the size so that the eye gets a row of its own, more often two. An eye slit is a closed form, its lid at the angle you measured (`-＿_` over `＼＿＞`, `＜＿／`), dark at both ends, paper inside. Vents beside the face are closed plates one over the other, never `ミミ 彡彡`: that is fur.
+- **Plates are forms that come apart, with corners** (Tera: lines like a machine's): solid strokes, no dotted marks; each plate closes with `┐ ┘ └ ┌ 厂 L 〕`, and where two meet stands one corner mark, not two strokes that cross.
+- Three layers tell the parts from each other: the plate blank or `. . .`, the gap `:i:i:`, a white rim between. Detail sits at joints and at the ends of plates; large plates stay calm. A bolt is one `o`.
+- **Long hard edges** (barrel, blade, wing) have one slope from end to end: count the dots a row over the whole length, then the mark for it (bare.md 2). A gun of almost upright parts is made of upright pieces, each stepped aside once at a joint, rather than of rails that lean by a dot or two a row. A blade keeps its taper: two parallel rulers are no blade.
+- **Seen from the front**: draw one half, then mirror it by hand, `/` to `∧` or `‘,`, `√` to `ﾔ`, and compare the two in every row.
+- Strips under 14 dots stay blank; a dark thing 10 dots wide reads as a letter.

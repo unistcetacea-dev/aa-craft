@@ -79,7 +79,7 @@ TEXT = {  # tag: (wrong, right)
     "[SHAPE]": ([(2, 60, "~''＜_")], [(2, 60, "｀~､、")]),
     "[SPRUNG]": ([(1 + k, 100 + 14 * (k == 4), "|") for k in range(9)], [(1 + k, 100, "|") for k in range(9)] + [(5, 122, "|")]),
     "[DOTTED]": (run(1, 60, "‘,", 9, 6) + run(1, 80, "‘,", 9, 6), run(1, 60, "‘,", 9, 6)),
-    "[SLIDES]": ([(1 + k, x, "|") for k, x in enumerate((100, 102, 100, 102, 104, 102, 104))], [(1 + k, 100, "|") for k in range(4)] + [(5 + k, 101 + k, "l") for k in range(3)]),
+    "[SLIDES]": ([(1 + k, x, "|") for k, x in enumerate((100, 102, 100, 102, 104, 102, 104))], [(1 + k, 100, "|") for k in range(4)] + [(5, 102, "l"), (6, 104, "l")] + [(7 + k, 105, "|") for k in range(3)]),
     "[NO JOIN]": ([(2, 100, "|"), (3, 99, "ﾉ"), (4, 91, "/"), (5, 83, "/"), (6, 75, "/")], [(2, 100, "|"), (3, 99, "ﾉ"), (4, 81, "／"), (5, 64, "／")]),
     "[FONT]": ([(2, 60, "\\"), (3, 68, "\\")], [(2, 60, "＼")]),
 }
@@ -182,6 +182,20 @@ E.on_white(True)
 check("three width dots in one gap are dear, one is not", E.gap_cost("none", 9) > 8 > 2 > E.gap_cost("none", 3), (E.gap_cost("none", 9), E.gap_cost("none", 3)))
 check("a mark that stands back under the slash above is no joint", E.joint_cost("＼", "`､", -13) > 9 > E.joint_cost("＼", "`､", 14), (E.joint_cost("＼", "`､", -13), E.joint_cost("＼", "`､", 14)))
 E.on_white(False)
+for lean in (-5, -3.5, -2.5, -1.5, 1.5, 2.5, 3.5):
+    for n in (8, 16):
+        marks, steps = white([(300, 3), (300 + lean * n, 3 + n)])
+        check(f"on white an edge of {lean} dots a row through {n} rows is no chain of `l` and no saw of `√`", not re.search("lll|√√√", marks), (marks, steps))
+        if n == 16 and abs(lean) <= 2.5:
+            check(f"and no more than three kinds of mark, the uprights in one block", len(set(marks)) <= 3 and len(re.findall(r"\|+", marks)) <= 3, (marks, steps))
+chain = page([(2 + k, 100 + 2 * k, "l") for k in range(8)])
+check("a chain of `l` with an even step is named", any("[SLIDES] R02" in s for s in W.text(chain)), W.text(chain))
+check("and does not count as on step", T.Z.on_step(chain) < 30, T.Z.on_step(chain))
+limb = page(blocks(2, 100, [("|", 3, 0), ("l", 2, 2), ("|", 3, 0)]))
+check("two `l` between two blocks of `|` are silent", not any("[SLIDES]" in s for s in W.text(limb)), W.text(limb))
+plate = lambda xs: [s for s in W.text(page([(2 + k, x, "i,") for k, x in enumerate(xs)])) if "[SLIDES]" in s]
+check("`i,` with one step is silent, to and fro it is named", not plate(range(100, 132, 4)) and plate((100, 104, 110, 112, 118, 120, 126)), (plate(range(100, 132, 4)), plate((100, 104, 110, 112, 118, 120, 126))))
+check("a dark cell of uprights is named, `;;;;` is not", any("`;;;;`" in s for s in W.text(page([(3, 60, "|lili|")]))) and not any("fits every width" in s for s in W.text(page([(3, 60, "|;;;;|")]))))
 check("`V/` that slides is named", any("[SLIDES]" in s for s in W.text(page([(2, 60, "V/"), (3, 66, "V/"), (4, 75, "V/"), (5, 78, "V/"), (6, 84, "V/")]))))
 cape = page([*run(2, 60, "V/", 3, 6), (5, 76, "|"), (6, 76, "|")])
 check("`|` four dots behind `V/` is right: the pair is one mark", not [s for s in T.Z.loose(cape) if "/" in s] and not W.wobbles(cape), T.Z.loose(cape))
@@ -397,7 +411,8 @@ for mark, step in (("`､", 11), ("‘,", 6), ("｀､", 11)):
 check("3-6 a row to the right: `/,`, and first of the marks with that step", "`/,`" in W.between(4.5) and W.for_slope(4).startswith("`/,`"), (W.between(4.5), W.for_slope(4)))
 check("4-6 a row to the left: `_7`", "`_7`" in W.between(-5))
 check("9-14 a row: no solid mark, one turn, or `` `､ ``", all("One turn" in W.between(d) for d in (-12, -10, 9, 11, 13)) and "`` `､ ``" in W.between(11))
-check("where a plain mark lies nothing is said", not any(W.between(d) for d in (-17, -8, -3, 0, 2, 7, 17)), [d for d in (-17, -8, -3, 0, 2, 7, 17) if W.between(d)])
+check("where a plain mark lies nothing is said", not any(W.between(d) for d in (-17, -8, 0, 1, 7, 17)), [d for d in (-17, -8, 0, 1, 7, 17) if W.between(d)])
+check("a gentle lean: one block of `|` and one turn, no chain of `l`", all("no chain of `l`" in W.between(d) and "`l`" != W.for_slope(d) for d in (-2, 2)) and "`√` under `√`" in W.between(-3), (W.between(-3), W.for_slope(2)))
 walk = [t for t in W.text(page([(1 + k, 60 + 5 * k, "|") for k in range(7)]), True) if t.startswith("[STEPS]")]
 check("uprights that walk aside by five: the notice names `/,`", any("`/,`" in t for t in walk), walk)
 

@@ -176,14 +176,17 @@ def boxes(rows):
 def for_slope(d, solid=False):
     """groups with this step, those whose own step it is before those one dot off, the most used first; solid = without those that are made of dots"""
     if abs(d) < 3:
-        return "`|`" if abs(d) < 1 else "`l`"
+        return "`|`" if abs(d) < 1 else "`|` in one block on one x, then one turn"
     fit = sorted((not min(v[:2]) <= d <= max(v[:2]), -v[2], g) for g, v in SLOPES.items() if min(v[:2]) - 1 <= d <= max(v[:2]) + 1 and v[2] >= 8 and not (solid and set(g) & set("‘｀`､ﾟ｡′ﾞ丶、")))
     side = " (`V/` for the left edge of a thing, `/∧ ∧ /,` for the right one)" if any(g in ("V/", "/∧", "∧", "/,") for *_, g in fit[:5]) else ""
     return " ".join(f"`{g}`" for *_, g in fit[:5]) + side or "none: split the line with one row of another slope"
 
 
 # How finished pictures take a line of five rows and more, on white, whose slope lies between two plain marks (244 lines of the diary and 37 of the master; seven of eight never come back to a mark they left)
-BETWEEN = ((3, 6.4, "the right edge of a thing, straight and long: `/,` at 5 a row, up to 14 rows (toothed: no stroke of it lies along the line); a thin line alone on white: `‘,` at 6. It bends: one turn, `＼ ‘, |` or `| 八 ＼`"),
+GENTLE = "no chain of `l`. `|` in one block on one x and the lean into ONE turn, {} (the line may leave the source by 8 dots in the middle of a block); an arm, a leg, bare skin: blocks of `|` with one `l` or two between them, `| | | l l | | l l |`"
+BETWEEN = ((1.2, 2.99, GENTLE.format("`| | | | ＼ |` or `‘, ‘, | | | |`")),
+           (-3.59, -1.2, GENTLE.format("`/ / / | | | | |` or `| | | | | / /`") + "; 3 a row with a tone of 16 dots at its right: `√` under `√`"),
+           (3, 6.4, "the right edge of a thing, straight and long: `/,` at 5 a row, up to 14 rows (toothed: no stroke of it lies along the line); a thin line alone on white: `‘,` at 6. It bends: one turn, `＼ ‘, |` or `| 八 ＼`"),
            (8.6, 14, "no solid mark lies so in any work. One turn, each mark in one block: `＼ ＼ ‘, |`, `` ＼ ＼ `､ | ``, `| 八 ＼ ＼`; dead straight and alone on wide white `` `､ `` at 11, the same in every row to the dot"),
            (-6.4, -3.6, "straight, with open white at its left: `_7` at 5 a row, solid, up to 11 rows; 3 to 4 a row `√`. It bends, or lines cross it: one turn, `/ / |`, `/ / ′ |` or `| / /`"),
            (-14, -9.4, "no mark lies so in any work. One turn, each mark in one block: `／ ／ / / /` when it grows steeper downwards, `/ / / ／ ／` when it opens"))
@@ -310,6 +313,22 @@ def aslant(rows, lines=None):
     return sorted(out)
 
 
+def slipping(rows, lines=None, least=3):
+    """[(first row, x, steps)]: three `l` and more under each other, each pushed aside the same way. 16 lines in 362 works of the diary, none in 89 works of machines; ours came out so from end to end"""
+    out = []
+    for run in lines or chains(rows):
+        q = []
+        for r, x, m in [*run, (0, 0, "")]:
+            d = x - q[-1][1] if q else 0
+            if m in ("l", "ｌ") and q and 0 < abs(d) < 6 and (len(q) < 2 or d * (q[-1][1] - q[-2][1]) > 0):
+                q.append((r, x))
+                continue
+            if len(q) >= least:
+                out.append((q[0][0], q[0][1], [b[1] - a[1] for a, b in zip(q, q[1:])]))
+            q = [q[-1], (r, x)] if m in ("l", "ｌ") and q and 0 < abs(d) < 6 else [(r, x)] if m in ("l", "ｌ") else []
+    return sorted(out)
+
+
 def squeezed(rows, lines=None):
     """[(first row, x, mark, steps)]: `＼` (`／`) under itself nearer than its own step, three joints and more at 15 dots or two at 14, in one line. One line of 5,364 in the diary, none of 508 of the master's"""
     out = []
@@ -326,23 +345,23 @@ def squeezed(rows, lines=None):
     return sorted(out)
 
 
-def wobbles(rows):
-    """[(first row, x, steps)]: a run of `V/` that slides to and fro. Nailed pieces are not put right by `tidy`"""
+def wobbles(rows, mark="V/", least=2, most=11, own=6, slack=2):
+    """[(first row, x, steps)]: a run of `V/` (or of `i,`, which no table of steps knows) that slides to and fro. Nailed pieces are not put right by `tidy`"""
     out = []
-    at = [[E.width(s[:m.start()]) for m in re.finditer("V/", s)] for s in rows]
+    at = [[E.width(s[:m.start()]) for m in re.finditer(("(?<![‘iｉ:.])" if mark[0] == "i" else "") + re.escape(mark), s)] for s in rows]
     used, runs = set(), []
     for r, xs in enumerate(at):
         for x in xs:
             if (r, x) in used:
                 continue
-            q = [(r, x, "V/")]
-            while q[-1][0] + 1 < len(at) and (n := [y for y in at[q[-1][0] + 1] if 2 <= y - q[-1][1] <= 11]):
-                q.append((q[-1][0] + 1, min(n, key=lambda y: abs(y - q[-1][1] - 6)), "V/"))
+            q = [(r, x, mark)]
+            while q[-1][0] + 1 < len(at) and (n := [y for y in at[q[-1][0] + 1] if least <= y - q[-1][1] <= most]):
+                q.append((q[-1][0] + 1, min(n, key=lambda y: abs(y - q[-1][1] - own)), mark))
                 used.add(q[-1][:2])
             runs.append(q)
     for q in runs:
         s = [b[1] - a[1] for a, b in zip(q, q[1:])]
-        if len(s) > 2 and max(s) - min(s) > 2:
+        if len(s) > 2 and max(s) - min(s) > slack:
             out.append((q[0][0], q[0][1], s))
     return out
 
@@ -512,7 +531,8 @@ def fence(rows, tall=6):
 SEEN = [(re.compile(r"[~～]''[＜<]_"), "stands in one work of 309: another group has this slope"),
         (re.compile(r"[●◉◎★♥♡■□▲▼◆]"), "a filled sign reads as a sign, not as a form"),
         (re.compile(r"<=>|<=|=>|<\+=＼|/=\+>"), "an arrow"), (re.compile(r">r<"), "a sign for a bow, not its form"), (re.compile(r"\(:\)"), "reads as a face"),
-        (re.compile(r"_　-　￣|￣　-　_"), "a line with wide gaps falls apart into dust"), (re.compile(r"\{_+[／/]|[＜<]／"), "a blunt end")]
+        (re.compile(r"_　-　￣|￣　-　_"), "a line with wide gaps falls apart into dust"), (re.compile(r"\{_+[／/]|[＜<]／"), "a blunt end"),
+        (re.compile(r"(?:l[iｉ]){2,}l?|[|│]{4,}"), "a dark cell out of uprights reads as bars, and no work of 489 has it: `;;;;` fits every width")]
 SCARCE = {6}  # places in SEEN: 11 of 38 toned works have it, so it is said only of a line-art by itself
 
 
@@ -694,6 +714,12 @@ def text(rows, bare=False, told=(), named=None):
         out.append(f"[LAP] R{r:02d} x {x} `{t}`: the band goes on with {'a gap of ' + str(-lap) if lap < 0 else 'an overlap of ' + str(lap)} dots; it runs on for the eye with 12 (9 to 15)")
     for r, x, s in wobbles(rows)[:6]:
         out.append(f"[SLIDES] R{r:02d}-{r + len(s):02d} x {x} `V/` goes {' '.join(f'{v:+d}' for v in s)}: it keeps one step, 6 or 7. A nailed piece (`~!`) nobody puts right but you")
+    for r, x, s in wobbles(rows, "i,", 1, 8, 5, 1)[:6]:
+        out.append(f"[SLIDES] R{r:02d}-{r + len(s):02d} x {x} `i,` goes {' '.join(f'{v:+d}' for v in s)}: one step, 3 to 6, the same in every row; `run NAME i, | ..` writes it so")
+    for r, x, s in slipping(rows, lines)[:8]:
+        d = sum(s) / len(s)
+        out.append(f"[SLIDES] R{r:02d}-{r + len(s):02d} x {x}: `l` goes {' '.join(f'{v:+d}' for v in s)}: a chain of them is thin, and every piece stands a little beside the last. One `l`, two at the most, carry a shift between two blocks of `|`. The line itself: `|` in ONE block on one x, then it turns once, "
+                   + ("into `/`; or `√` under `√` (-3) where a tone fills 16 dots at its right" if d < 0 else "into `‘,` or `＼`" + ("; straight and long, 3 to 6 a row: `i,` under itself" if d >= 2.5 else "")) + " (glyphs.md 1)")
     for r, x, g, s in squeezed(rows, lines)[:8]:
         arm = skin(r, x)
         own, solid = (8, "/") if g == "／" else (6, "‘,") if arm else (7, "/∧")

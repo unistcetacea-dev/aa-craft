@@ -63,6 +63,8 @@ SET.setdefault("back_exact", 30.0)  # there a turn back is the form, but one sin
 SET.setdefault("uneven", 20.0)  # the same mark under itself off its step in such a line
 SET.setdefault("exact", 6.0)  # on white, `loose=3` and less: a dot beside the source costs so much more. Arms, legs, a neck keep their swell; without it a belly of 13 dots in nine rows came out as `|||||||||`
 SET.setdefault("one_bend", 12.0)  # on white, in a `taut` line: a wobble of the source under this many dots is no bend. The line keeps one sense from end to end and the source gives way
+SET.setdefault("slide", 14.0)  # an `l` under an `l` pushed aside, from the second time on in one line: 362 works of the diary have 12 lines with three such steps, ours came out as `l l l l l l` from end to end, thin and crooked (Tera)
+SET.setdefault("saw", 5.0)  # on white, each further `√` from the third on: its bar hangs in the paper there, a long edge of them is a saw; beside a tone the bar lies on the tone and the run costs nothing
 SET.setdefault("tread", 30.0)  # on white: an upright that goes on as an upright more than six dots aside is a stair, whatever thin `l` it is written with
 SET.setdefault("give", 1.8)  # there the marks that make a block (`| ＼ ／ /`) may stand this many times farther beside the source
 SET.setdefault("back_cloth", 60.0)  # the price of `＼ | ＼` and `| ＼ |` there, where the form itself does not turn
@@ -214,6 +216,10 @@ def after_total(a: str) -> float:
 def joint_cost(a: str, b: str, dx: int) -> float:
     """What it costs to set `b` at `dx` dots from `a` in the row below, as one line."""
     if a == b and a in "|│" and dx:
+        return SET["aslant"]
+    if a == b == "l" and dx:  # as a run it has its price there; here it would begin anew in every row
+        return SET["aslant"]
+    if WHITE.on and ({a, b} & set("{}")) and ({a, b} & set("|│l")) and abs(dx + pen(b)[0][1] - pen(a)[0][17]) > 3:  # `| { |` as a step from one upright block into the next: once in 489 works; they take `/`, `＼` or `八` in one row
         return SET["aslant"]
     t = joint_table(a, b)
     pa, pb = pen(a)[0], pen(b)[0]
@@ -1275,7 +1281,7 @@ class Line:
                     new[j, 0, now] = v[j]
                     frm[j, 0, now] = np.stack([i[j], fs[i[j], was], np.full(len(j), was)], 1)
             frm_i, w, ok = self.runs[k - 1]
-            on = np.array([SET["dots_run"] if WHITE.on and (c[0] in DOTTED or c[0] == "∧") else 0.0 for c in p.cand])
+            on = np.array([SET["slide"] if c[0] == "l" else SET["saw"] if WHITE.on and c[0] == "√" else SET["dots_run"] if WHITE.on and (c[0] in DOTTED or c[0] == "∧") else 0.0 for c in p.cand])  # a run of `l` is always one that slides: standing still it is none (`RUNS`)
             if ok.any():
                 j, s = np.nonzero(ok)
                 i = frm_i[j, s]

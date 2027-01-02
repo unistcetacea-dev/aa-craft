@@ -12,7 +12,7 @@ You get: `source.png`, `aa.alone.png`, `aa.txt`, the name of the part with its r
    - no corner marks `┘ ┐ └ ┌`, no `く 〉`: bends and tips written with slashes only;
    - fingers as parallel slashes, as uprights side by side, as wedges whose two sides lean differently, or as a mitten;
    - a frill as a column of one stamp at one x; a kanji as a stamp on white (`匂 必 ◆`); three crumbs instead of a crown;
-   - locks that end in `V` teeth or are closed in the air; an upright beside a cheek that slides; in toned hair `|` straight under `/` where a strand turns;
+   - locks that end in `V` teeth or are closed in the air; an upright beside a cheek that slides; an edge that is a thin chain of `l`, each a little beside the last; in toned hair `|` straight under `/` where a strand turns;
    - an outline that is a saw of smooth joints (`〕iト`, `_､rf〔`) or a chain of one mark;
    - forms closed below with a bowl (`｀ー-‐'´`), a picture that ends on a tray one row above its lower edge;
    - a round side as a box of `|` or a diamond of `／` and `＼`;

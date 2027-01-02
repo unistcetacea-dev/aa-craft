@@ -715,6 +715,35 @@ def cmd_look(a):
     print("open:", a.out)
 
 
+CROSSED = (("head", .08), ("middle", .5), ("foot", .92))  # heights of a row at which the lines of the source are read
+
+
+def crossings(im, r0, x0, z, rows):
+    """for each row and height where ink of the drawing stands: [[(first dot, last dot)], ..]; im = the crop from dot x0 and row r0, z times enlarged"""
+    dark = np.asarray(im.convert("L"))
+    out = []
+    for r in range(rows):
+        three = []
+        for _, part in CROSSED:
+            y = min(len(dark) - 1, round((r + part) * E.ROW * z))
+            ink = np.flatnonzero(np.diff(np.concatenate([[0], (dark[max(0, y - 1):y + 1].min(0) < 150).astype(int), [0]])))
+            three.append([(x0 + u / z, x0 + (v - 1) / z) for u, v in zip(ink[::2], ink[1::2])])
+        out.append(three)
+    return out
+
+
+def cmd_cross(a):
+    """where every line of the source crosses each row, in numbers: for a table or a `put` whose strokes are set by hand. Six sessions in a row each wrote such a list for themselves"""
+    d, meta, src = load(a.dir)
+    r0, r1 = pair(a.rows, 0, meta["rows"] - 1, one=True)
+    x0, x1 = pair(a.x, 0, meta["cols"])
+    z = 3
+    for r, three in enumerate(crossings(crop(d, meta, src, r0, r1, x0, x1, z), r0, x0, z, r1 + 1 - r0), r0):
+        for (name, _), q in zip(CROSSED, three):
+            print(f"R{r:02d} {name:6} " + (" ".join(f"{round((u + v) / 2)}" if v - u < 8 else f"{round(u)}-{round(v)}" for u, v in q) or "-"))
+    print("a number = a line there, a-b = a flat or thick one. Follow ONE edge down the rows first and write its dots a row (`T curve` for a round one); the mark is chosen from that, never from one row")
+
+
 def apart(ready, parts, face):
     """Candidates that differ in more than one part of the face are no choice: the one with the better mouth brings its jaw along. Only the first part that differs stays on the sheet, the jaw without nose and mouth; a jaw with marks of no finished jaw is not laid."""
     # the two eyes are one choice: they are judged as a pair
@@ -1066,7 +1095,7 @@ def marked(lines, which):
 
 OPTIONS = ("taut", "nosnap", "snap", "straight", "solid", "marks", "loose", "free", "tip", "nojoin", "gap", "open", "ladder", "fold", "left", "right")  # what a `line` understands
 
-RUNS = {"V/": (5, 8), "V∧": (6, 8), "/,": (3, 7), "/∧": (6, 8), "V": (6, 8), "￣_": (4, 6), "‘i,": (7, 10), "`､": (9, 12), "-_": (11, 14), "_7": (-6, -4)}  # the groups that carry a long edge by themselves, with the dots a row at which they still stand on each other
+RUNS = {"V/": (5, 8), "V∧": (6, 8), "/,": (3, 7), "/∧": (6, 8), "V": (6, 8), "￣_": (4, 6), "‘i,": (7, 10), "i,": (3, 6), "`､": (9, 12), "-_": (11, 14), "_7": (-6, -4)}  # the groups that carry a long edge by themselves, with the dots a row at which they still stand on each other
 
 
 def even(rest, n, raw, lines):
@@ -1432,7 +1461,7 @@ def pieces_as_lines(plan):
 
 
 TONED = ((-13, "／"), (-6, "/"), (-3, "√"), (2, "|"), (5, "ﾔ"), (9, "‘,"), (13, "｀､"), (99, "＼"))
-PALE = ((-13, "／"), (-5, "/"), (-1, "l"), (0, "|"), (4, "l"), (8, "‘,"), (13, "`､"), (99, "＼"))  # on white (bare.md 2): no `ﾔ`, and `√` only where its bar runs into something or a limb turns
+PALE = ((-13, "／"), (-5, "/"), (3, "|"), (8, "‘,"), (13, "`､"), (99, "＼"))  # on white (bare.md 2): no `ﾔ`, no `l` for a lean (`BETWEEN` in watch.py says how the line turns), and `√` only where its bar runs into something or a limb turns
 
 
 def stretches(s):
@@ -3609,6 +3638,8 @@ def cmd_seat(a):
     out.write_text("\n".join(rows) + "\n", encoding="utf-8")
     E.draw(rows, 1).save(out.with_suffix(".alone.png"))
     print(f"strokes on the master's step to the dot: {Z.on_step(before)} -> {Z.on_step(rows)} of 100 (the master's 67-92)")
+    if how := H.share("JOINT", len(Z.loose(rows)), len(rows)):  # a picture with 92 on step was sent back as untidy for these
+        print(f"strokes that miss the one above by three dots and more: {how}")
     print("\n".join(with_dots(rows)) or "too few white gaps to count their width dots")
     print("\n".join(H.ordered(sorted(notes, key=lambda s: Z.passing(s) if s.startswith("[JOINT]") else (False, 0)) + W.text(rows))) or "no joint is off by three dots and more")
     print(f"text: {out}\nopen: {out.with_suffix('.alone.png')} (real size)")
@@ -3902,6 +3933,12 @@ def main():
     c.add_argument("--out", required=True)
     c.add_argument("--colour", action="store_true", help="over the colour picture instead of the line drawing: for tones, never for lines")
     c.set_defaults(f=cmd_look)
+    c = sub.add_parser("cross", help="where every line of the source crosses each row, at head, middle and foot: numbers for strokes that are set by hand")
+    c.add_argument("--dir", required=True)
+    c.add_argument("--rows")
+    c.add_argument("--x")
+    c.add_argument("--colour", action="store_true", help="read the colour picture instead of the line drawing")
+    c.set_defaults(f=cmd_cross)
     c = sub.add_parser("try")
     c.add_argument("--dir", required=True)
     c.add_argument("--aa", "--text", dest="aa", help="the finished text of the last round, when there is one")
